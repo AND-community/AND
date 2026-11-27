@@ -502,6 +502,7 @@ kbd {
 .sayfa-ic { max-width: 800px; }
 .sayfa-yukleniyor { display: grid; place-items: center; min-height: 160px; }
 .sayfa-ic.genis { max-width: 1180px; }
+.sayfa-ic.tam { max-width: none; }
 .alan-durum.asim { color: var(--hata); }
 .alan.son { margin-bottom: 0; }
 .bolum { margin-bottom: 32px; }
@@ -566,16 +567,19 @@ kbd {
   .profil-yan { position: static; order: -1; }
 }
 
-.tema-izgarasi { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 12px; }
+/* Sütun sayısını temaIzgarasiniDengele seçer (satırlar dolu kalsın diye);
+   bu değer yalnızca o ölçene dek geçerlidir. */
+.tema-izgarasi { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 .tema-karti { padding: 0; border-radius: var(--r-b); border: 1px solid var(--cizgi-2); background: var(--yuzey-1); text-align: left; overflow: hidden; box-shadow: var(--parlak); transition: border-color .12s, transform .12s; }
 .tema-karti:hover { border-color: var(--cizgi-3); transform: translateY(-1px); }
 .tema-karti.etkin { border-color: var(--vurgu); box-shadow: 0 0 0 1px var(--vurgu), var(--parlak); }
 /* Önizlemenin zemini o temanın (etkin temanın değil) hafif tonunu taşır. */
 .tema-onizleme {
   --onizleme-zemin: color-mix(in srgb, var(--onizleme-vurgu, var(--vurgu)) 7%, #0a0a0c);
-  height: 84px; padding: 12px 14px; background: var(--onizleme-zemin); border-bottom: 1px solid var(--cizgi);
+  padding: 12px 14px; background: var(--onizleme-zemin); border-bottom: 1px solid var(--cizgi);
 }
-.tema-harita { display: block; width: 100%; height: 100%; overflow: visible; }
+/* Harita kartla birlikte büyür; yüksekliği genişliğinden gelir. */
+.tema-harita { display: block; width: 100%; height: auto; aspect-ratio: 160 / 64; overflow: visible; }
 .tema-harita path { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
 .tema-harita .aktarma { fill: #fff; stroke: var(--onizleme-zemin); stroke-width: 2.5; }
 .tema-harita .durak { stroke: var(--onizleme-zemin); stroke-width: 2.5; }
@@ -583,13 +587,21 @@ kbd {
 .tema-adi { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; font-weight: 600; }
 .tema-adi svg { width: 16px; height: 16px; color: var(--vurgu); }
 
+/* Özel renk: satırın tamamı; önizleme bir tema kartı genişliğinde (kartların
+   hizasında), açıklama ortada, denetimler sağ kenarda. Dar alanda denetimler
+   açıklamanın altına iner (space-between tek öğeli satırı başa yaslar). */
 .ozel-tema {
-  display: grid; grid-template-columns: 220px 1fr; align-items: center; gap: 20px; max-width: 560px; padding: 12px;
+  display: grid; grid-template-columns: var(--tema-kart, 220px) minmax(0, 1fr); align-items: center; gap: 16px 24px; padding: 12px 20px 12px 12px;
   border-radius: var(--r-b); border: 1px solid var(--cizgi-2); background: var(--yuzey-1); box-shadow: var(--parlak);
 }
 .ozel-tema.etkin { border-color: var(--vurgu); box-shadow: 0 0 0 1px var(--vurgu), var(--parlak); }
 .ozel-onizleme .tema-onizleme { border: 1px solid var(--cizgi); border-radius: var(--r); }
+.ozel-govde { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; }
+.ozel-govde .paragraf { flex: 1 1 260px; margin: 0; }
 .ozel-denetim { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+@media (max-width: 760px) {
+  .ozel-tema { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+}
 .renk-alani {
   display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px 0 4px; border-radius: var(--r);
   border: 1px solid var(--cizgi-2); background: var(--yuzey-2); cursor: pointer;

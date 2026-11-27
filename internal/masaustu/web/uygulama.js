@@ -1294,8 +1294,37 @@
     return kutu;
   }
 
+  // temaIzgarasiniDengele, tema ızgarasının sütun sayısını seçer: önce son
+  // satırda en az boş hücre kalsın, sonra kart genişliği sayfa yüksekliğinden
+  // gelen hedefe en yakın olsun (kartlar alçak pencerede küçülür, yüksek
+  // pencerede büyür; ekran boş kalmaz). 10 tema çoğu pencerede 5 + 5 dizilir.
+  // Bir kartın genişliği --tema-kart olarak köke yazılır; özel renk
+  // önizlemesi de bu genişliği kullanır.
+  function temaIzgarasiniDengele(izgara, adet, kok) {
+    const EN_DAR = 140, ARALIK = 12;
+    const sayfa = izgara.closest(".sayfa");
+    const gozlemci = new ResizeObserver(() => {
+      if (!izgara.isConnected) { gozlemci.disconnect(); return; }
+      const g = izgara.clientWidth;
+      if (!g || !adet) return;
+      const hedef = Math.max(180, (sayfa ? sayfa.clientHeight : 800) * 0.3);
+      const genislik = (c) => (g - ARALIK * (c - 1)) / c;
+      const enFazla = Math.min(adet, Math.max(1, Math.floor((g + ARALIK) / (EN_DAR + ARALIK))));
+      let sutun = enFazla, enIyi = Infinity;
+      for (let c = enFazla; c >= Math.ceil(enFazla / 2); c--) {
+        const puan = ((c - adet % c) % c) * 1e4 + Math.abs(genislik(c) - hedef);
+        if (puan < enIyi) { enIyi = puan; sutun = c; }
+      }
+      izgara.style.gridTemplateColumns = "repeat(" + sutun + ", minmax(0, 1fr))";
+      kok.style.setProperty("--tema-kart", genislik(sutun) + "px");
+    });
+    gozlemci.observe(izgara);
+    if (sayfa) gozlemci.observe(sayfa);
+  }
+
   async function gorunumSekmesi(ic) {
     const r = await api("/api/temalar");
+    ic.classList.add("tam");
     const ozelEtkin = r.etkin.ad === r.ozelAd;
 
     // Özel renk: renk seçilirken türetilen tema önizlenir, Uygula ile kaydedilir.
@@ -1322,22 +1351,27 @@
       }
     });
 
+    const izgara = el("div", { class: "tema-izgarasi" }, r.temalar.map((tm) => {
+      const etkin = tm.ad === r.etkin.ad;
+      return el("button", { class: "tema-karti" + (etkin ? " etkin" : ""), "aria-pressed": etkin ? "true" : "false", on: { click: () => temaSec(tm.ad) } },
+        temaOnizleme(tm), el("div", { class: "tema-adi" }, tm.etiket, etkin ? ikon("tamam") : null));
+    }));
+    // Özel renk kutusu da satırın tamamını kaplar: solda bir tema kartı
+    // genişliğinde önizleme, ortada açıklama, sağ kenarda denetimler.
     bosalt(ic,
       el("div", { class: "bolum" }, el("h3", null, t("Tema")),
         el("p", { class: "paragraf soluk" }, t("Tema, terminal arayüzünde ve eklentilerde de geçerlidir.")),
-        el("div", { class: "tema-izgarasi" }, r.temalar.map((tm) => {
-          const etkin = tm.ad === r.etkin.ad;
-          return el("button", { class: "tema-karti" + (etkin ? " etkin" : ""), "aria-pressed": etkin ? "true" : "false", on: { click: () => temaSec(tm.ad) } },
-            temaOnizleme(tm), el("div", { class: "tema-adi" }, tm.etiket, etkin ? ikon("tamam") : null));
-        }))),
+        izgara),
       el("div", { class: "bolum" }, el("h3", null, t("Özel renk")),
-        el("p", { class: "paragraf soluk" }, t("Kendi vurgu rengini seç; AND öteki renkleri okunur kalacak biçimde ondan türetir.")),
         el("div", { class: "ozel-tema" + (ozelEtkin ? " etkin" : "") },
           onizlemeYeri,
-          el("div", { class: "ozel-denetim" },
-            el("label", { class: "renk-alani" }, renk, kod),
-            uygula,
-            ozelEtkin ? el("span", { class: "ozel-etkin" }, ikon("tamam"), t("Özel")) : null))));
+          el("div", { class: "ozel-govde" },
+            el("p", { class: "paragraf soluk" }, t("Kendi vurgu rengini seç; AND öteki renkleri okunur kalacak biçimde ondan türetir.")),
+            el("div", { class: "ozel-denetim" },
+              ozelEtkin ? el("span", { class: "ozel-etkin" }, ikon("tamam"), t("Özel")) : null,
+              el("label", { class: "renk-alani" }, renk, kod),
+              uygula)))));
+    temaIzgarasiniDengele(izgara, r.temalar.length, ic);
   }
 
   async function temaSec(ad) {
