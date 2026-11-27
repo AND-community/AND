@@ -1148,12 +1148,12 @@
     }
   }
 
-  // Profil sekmesi: solda düzenleme formu, sağda profilin eşlere nasıl
-  // göründüğünün canlı önizlemesi ve kimlik bilgileri; değişiklik varken
-  // altta yapışkan bir kaydetme çubuğu.
+  // Profil sekmesi: solda düzenleme formu (geniş pencerede alanlar ve ilgi
+  // alanları yan yana iki kutu), sağda profilin eşlere nasıl göründüğünün
+  // canlı önizlemesi ve kimlik bilgileri; değişiklik varken altta yapışkan
+  // bir kaydetme çubuğu.
   async function profilSekmesi(ic) {
     const p = await api("/api/profil");
-    ic.classList.add("genis");
     const kayitli = { bio: p.bio || "", durum: p.durum || "", baglanti: p.baglanti || "", etiketler: [...(p.etiketler || [])] };
     const bio = el("textarea", { class: "metin-alani", rows: "4", placeholder: t("kendinden kısaca bahset…"), value: kayitli.bio });
     const durum = el("input", { class: "girdi", placeholder: t("şu an ne yapıyorsun?…"), value: kayitli.durum });
@@ -1252,15 +1252,17 @@
       el("code", null, deger || "—"));
 
     ciplerCiz();
-    bosalt(ic, el("div", { class: "profil-duzen" },
+    bosalt(ic, el("div", { class: "yanli profil-duzen" },
       el("div", { class: "profil-form" },
         el("div", { class: "bolum" }, el("h3", null, t("Herkese açık profil")),
           el("p", { class: "paragraf soluk" }, t("Profilin eşlere yayılır ve herkes görebilir.")),
-          el("div", { class: "kutu" }, el("div", { class: "kutu-ic" },
-            alan(t("Hakkında"), bio, sayac(bio, p.sinir.bio)),
-            alan(t("Durum"), durum, sayac(durum, p.sinir.durum)),
-            alan(t("Bağlantı"), baglanti, sayac(baglanti, p.sinir.baglanti)),
-            el("div", { class: "alan son" }, el("div", { class: "alan-ust" }, el("span", { class: "alan-etiket" }, t("İlgi alanları")), etiketSayaci), cipler)))),
+          el("div", { class: "profil-kutulari" },
+            el("div", { class: "kutu" }, el("div", { class: "kutu-ic" },
+              alan(t("Hakkında"), bio, sayac(bio, p.sinir.bio)),
+              alan(t("Durum"), durum, sayac(durum, p.sinir.durum)),
+              alan(t("Bağlantı"), baglanti, sayac(baglanti, p.sinir.baglanti)))),
+            el("div", { class: "kutu" }, el("div", { class: "kutu-ic" },
+              el("div", { class: "alan son" }, el("div", { class: "alan-ust" }, el("span", { class: "alan-etiket" }, t("İlgi alanları")), etiketSayaci), cipler))))),
         cubuk),
       el("aside", { class: "profil-yan" },
         el("div", { class: "yan-baslik" }, t("Profilin eşlere böyle görünür")),
@@ -1294,37 +1296,31 @@
     return kutu;
   }
 
-  // temaIzgarasiniDengele, tema ızgarasının sütun sayısını seçer: önce son
-  // satırda en az boş hücre kalsın, sonra kart genişliği sayfa yüksekliğinden
-  // gelen hedefe en yakın olsun (kartlar alçak pencerede küçülür, yüksek
-  // pencerede büyür; ekran boş kalmaz). 10 tema çoğu pencerede 5 + 5 dizilir.
-  // Bir kartın genişliği --tema-kart olarak köke yazılır; özel renk
-  // önizlemesi de bu genişliği kullanır.
-  function temaIzgarasiniDengele(izgara, adet, kok) {
-    const EN_DAR = 140, ARALIK = 12;
-    const sayfa = izgara.closest(".sayfa");
+  // izgarayiDengele, bir kart ızgarasının sütun sayısını seçer: kartlar
+  // enGenis'ten geniş olmasın, son satırda en az boş hücre kalsın, sonra
+  // kart genişliği hedefe en yakın olsun (kartlar sığabileceklerinin en
+  // fazla yarısına dek büyür). 10 tema geniş pencerede 5 + 5, 6 dil tek
+  // satır dizilir; yarım satır kalmaz.
+  function izgarayiDengele(izgara, adet, { enDar, hedef, enGenis, aralik = 12 }) {
     const gozlemci = new ResizeObserver(() => {
       if (!izgara.isConnected) { gozlemci.disconnect(); return; }
       const g = izgara.clientWidth;
       if (!g || !adet) return;
-      const hedef = Math.max(180, (sayfa ? sayfa.clientHeight : 800) * 0.3);
-      const genislik = (c) => (g - ARALIK * (c - 1)) / c;
-      const enFazla = Math.min(adet, Math.max(1, Math.floor((g + ARALIK) / (EN_DAR + ARALIK))));
+      const genislik = (c) => (g - aralik * (c - 1)) / c;
+      const enFazla = Math.min(adet, Math.max(1, Math.floor((g + aralik) / (enDar + aralik))));
       let sutun = enFazla, enIyi = Infinity;
       for (let c = enFazla; c >= Math.ceil(enFazla / 2); c--) {
-        const puan = ((c - adet % c) % c) * 1e4 + Math.abs(genislik(c) - hedef);
+        const puan = (genislik(c) > enGenis ? 1e8 : 0) + ((c - adet % c) % c) * 1e4 + Math.abs(genislik(c) - hedef);
         if (puan < enIyi) { enIyi = puan; sutun = c; }
       }
       izgara.style.gridTemplateColumns = "repeat(" + sutun + ", minmax(0, 1fr))";
-      kok.style.setProperty("--tema-kart", genislik(sutun) + "px");
     });
     gozlemci.observe(izgara);
-    if (sayfa) gozlemci.observe(sayfa);
   }
 
+  // Görünüm sekmesi: solda tema kartları, sağ sütunda özel renk.
   async function gorunumSekmesi(ic) {
     const r = await api("/api/temalar");
-    ic.classList.add("tam");
     const ozelEtkin = r.etkin.ad === r.ozelAd;
 
     // Özel renk: renk seçilirken türetilen tema önizlenir, Uygula ile kaydedilir.
@@ -1356,22 +1352,18 @@
       return el("button", { class: "tema-karti" + (etkin ? " etkin" : ""), "aria-pressed": etkin ? "true" : "false", on: { click: () => temaSec(tm.ad) } },
         temaOnizleme(tm), el("div", { class: "tema-adi" }, tm.etiket, etkin ? ikon("tamam") : null));
     }));
-    // Özel renk kutusu da satırın tamamını kaplar: solda bir tema kartı
-    // genişliğinde önizleme, ortada açıklama, sağ kenarda denetimler.
-    bosalt(ic,
+    bosalt(ic, el("div", { class: "yanli" },
       el("div", { class: "bolum" }, el("h3", null, t("Tema")),
         el("p", { class: "paragraf soluk" }, t("Tema, terminal arayüzünde ve eklentilerde de geçerlidir.")),
         izgara),
-      el("div", { class: "bolum" }, el("h3", null, t("Özel renk")),
+      el("aside", { class: "bolum" },
+        el("div", { class: "bolum-ust" }, el("h3", null, t("Özel renk")),
+          ozelEtkin ? el("span", { class: "ozel-etkin" }, ikon("tamam"), t("Özel")) : null),
+        el("p", { class: "paragraf soluk" }, t("Kendi vurgu rengini seç; AND öteki renkleri okunur kalacak biçimde ondan türetir.")),
         el("div", { class: "ozel-tema" + (ozelEtkin ? " etkin" : "") },
           onizlemeYeri,
-          el("div", { class: "ozel-govde" },
-            el("p", { class: "paragraf soluk" }, t("Kendi vurgu rengini seç; AND öteki renkleri okunur kalacak biçimde ondan türetir.")),
-            el("div", { class: "ozel-denetim" },
-              ozelEtkin ? el("span", { class: "ozel-etkin" }, ikon("tamam"), t("Özel")) : null,
-              el("label", { class: "renk-alani" }, renk, kod),
-              uygula)))));
-    temaIzgarasiniDengele(izgara, r.temalar.length, ic);
+          el("div", { class: "ozel-denetim" }, el("label", { class: "renk-alani" }, renk, kod), uygula)))));
+    izgarayiDengele(izgara, r.temalar.length, { enDar: 130, hedef: 220, enGenis: 300 });
   }
 
   async function temaSec(ad) {
@@ -1383,13 +1375,16 @@
     }
   }
 
+  // Dil sekmesi: diller tek satırda (dar pencerede dengeli satırlarda) kart.
   function dilSekmesi(ic) {
+    const izgara = el("div", { class: "dil-izgarasi", role: "radiogroup", "aria-label": t("Arayüz dili") }, D.diller.map((d) => el("button", {
+      class: "dil-karti" + (d.kod === DIL ? " etkin" : ""), role: "radio", "aria-checked": d.kod === DIL ? "true" : "false",
+      on: { click: () => diliDegistir(d.kod) },
+    }, el("span", { class: "daire" }), el("span", { class: "ad" }, d.ad), el("span", { class: "kod" }, d.kod))));
     bosalt(ic, el("div", { class: "bolum" }, el("h3", null, t("Arayüz dili")),
       el("p", { class: "paragraf soluk" }, t("Seçilen dil terminal arayüzünde ve eklentilerde de kullanılır.")),
-      el("div", { class: "kutu", role: "radiogroup" }, D.diller.map((d) => el("button", {
-        class: "liste-secenek" + (d.kod === DIL ? " etkin" : ""), role: "radio", "aria-checked": d.kod === DIL ? "true" : "false",
-        on: { click: () => diliDegistir(d.kod) },
-      }, el("span", { class: "daire" }), el("span", null, d.ad), el("span", { class: "kod" }, d.kod))))));
+      izgara));
+    izgarayiDengele(izgara, D.diller.length, { enDar: 150, hedef: 230, enGenis: 340, aralik: 10 });
   }
 
   // hariciBolumu, VS Code'daki AND eklentisinin bu AND'a bağlanmasını açıp
@@ -1447,12 +1442,14 @@
           el("label", { class: "anahtar" }, anahtar, el("span")),
           e.etkin && !e.tema ? el("button", { class: "dugme kucuk", on: { click: () => eklentiGoster(e.ad) } }, ikon(kategoriIkonu(e.kategoriKodu)), tb("aç")) : null));
     };
+    // Kategoriler sütunlara akar (gazete sütunu gibi): geniş pencerede yan
+    // yana dizilir, sayfanın sağı boş kalmaz.
     bosalt(ic, h && h.var ? hariciBolumu(h) : null, el("div", { class: "bolum" }, el("h3", null, t("Kurulu eklentiler")),
       el("p", { class: "paragraf soluk" }, t("Eklentiler AND'ın içinde açılır. Kapattığın eklenti menüde görünmez.")),
       r.eklentiler.length
-        ? bolumle(r.eklentiler).map((g) => el("div", { class: "eklenti-bolumu" },
+        ? el("div", { class: "eklenti-akisi" }, bolumle(r.eklentiler).map((g) => el("div", { class: "eklenti-bolumu" },
           el("h4", null, ikon(kategoriIkonu(g.ogeler[0].kategoriKodu)), g.kategori, el("span", { class: "sayi" }, String(g.ogeler.length))),
-          el("div", { class: "kutu" }, g.ogeler.map(kart))))
+          el("div", { class: "kutu" }, g.ogeler.map(kart)))))
         : bosDurum("eklenti", t("Eklenti yok"))));
   }
 
@@ -1464,15 +1461,17 @@
   async function agSekmesi(ic) {
     const a = await api("/api/ag");
     if (a.bos) { bosalt(ic, bosDurum("ag", a.bos)); return; }
-    bosalt(ic,
-      el("div", { class: "bolum" }, el("h3", null, a.dugum.baslik), el("div", { class: "kutu satirlar" }, a.dugum.satirlar.map(kvSatiri))),
+    // Solda bu düğüm ve keşif, sağda (uzayabilen) bağlı düğümler listesi.
+    bosalt(ic, el("div", { class: "ag-duzen" },
+      el("div", null,
+        el("div", { class: "bolum" }, el("h3", null, a.dugum.baslik), el("div", { class: "kutu satirlar" }, a.dugum.satirlar.map(kvSatiri))),
+        el("div", { class: "bolum" }, el("h3", null, a.kesif.baslik), el("div", { class: "kutu satirlar" }, a.kesif.satirlar.map(kvSatiri)))),
       el("div", { class: "bolum" }, el("h3", null, a.esler.baslik, "  ", el("span", { class: "rozet kategori" }, a.esler.ozet)),
         a.esler.liste.length
           ? el("div", { class: "kutu" }, a.esler.liste.map((e) => el("div", { class: "es-satiri" },
             el("span", { class: "id", title: e.id }, e.id), el("span", { class: "soluk" }, e.adres), el("span", null, e.tasiyici), el("span", null, e.gecikme),
             e.etiketler && e.etiketler.length ? el("span", { class: "etiketler" }, e.etiketler.join("  ·  ")) : null)))
-          : el("div", { class: "kutu kutu-ic soluk" }, a.esler.bos)),
-      el("div", { class: "bolum" }, el("h3", null, a.kesif.baslik), el("div", { class: "kutu satirlar" }, a.kesif.satirlar.map(kvSatiri))));
+          : el("div", { class: "kutu kutu-ic soluk" }, a.esler.bos))));
   }
 
   // ── Eklenti açma ──────────────────────────────────────────────────────
@@ -2537,26 +2536,90 @@
       return;
     }
     if (D.gorunum !== "hakkinda" || D.hakkindaSekmesi !== sekme) return;
+    // Maddeler sütunlara akar; giriş ve not paragrafı üstte ve altta.
+    const maddeli = (giris, maddeler, not) => [el("p", { class: "paragraf" }, giris),
+      el("ul", { class: "maddeler sutunlu" }, maddeler.map((m) => el("li", null, m))), el("p", { class: "paragraf soluk" }, not)];
     switch (sekme) {
       case "gizlilik":
-        bosalt(ic, el("p", { class: "paragraf" }, v.gizlilikGiris), el("ul", { class: "maddeler" }, v.gizlilik.map((m) => el("li", null, m))),
-          el("p", { class: "paragraf soluk" }, " "), el("p", { class: "paragraf soluk" }, v.gizlilikNot));
+        bosalt(ic, ...maddeli(v.gizlilikGiris, v.gizlilik, v.gizlilikNot));
         break;
       case "kurallar":
-        bosalt(ic, el("p", { class: "paragraf" }, v.kurallarGiris), el("ul", { class: "maddeler" }, v.kurallar.map((m) => el("li", null, m))),
-          el("p", { class: "paragraf soluk" }, " "), el("p", { class: "paragraf soluk" }, v.kurallarNot));
+        bosalt(ic, ...maddeli(v.kurallarGiris, v.kurallar, v.kurallarNot));
         break;
       case "lisans":
       case "ucuncu":
-        bosalt(ic, el("p", { class: "paragraf soluk" }, v.giris), el("pre", { class: "lisans-metni" }, v.metin));
+        bosalt(ic, el("p", { class: "paragraf soluk" }, v.giris), belgeGorunumu(v.metin));
         break;
       default:
-        bosalt(ic,
-          el("div", { class: "bolum" }, el("div", { class: "kutu satirlar" }, v.bilgiler.map(([k, d]) => kvSatiri({ etiket: k, deger: d })))),
-          el("div", { class: "bolum" }, el("h3", null, t("Yasal bildirim")), v.yasal.map((p) => el("p", { class: "paragraf" }, p))),
-          el("div", { class: "bolum" }, el("h3", null, t("Üçüncü taraf bileşenler")), el("p", { class: "paragraf" }, v.ucuncu)),
-          el("div", { class: "bolum" }, el("h3", null, t("Güvenlik açığı bildirimi")), el("p", { class: "paragraf" }, v.guvenlik)));
+        bosalt(ic, el("div", { class: "iki-sutun" },
+          el("div", null,
+            el("div", { class: "bolum" }, el("div", { class: "kutu satirlar" }, v.bilgiler.map(([k, d]) => kvSatiri({ etiket: k, deger: d })))),
+            el("div", { class: "bolum" }, el("h3", null, t("Üçüncü taraf bileşenler")), el("p", { class: "paragraf" }, v.ucuncu)),
+            el("div", { class: "bolum" }, el("h3", null, t("Güvenlik açığı bildirimi")), el("p", { class: "paragraf" }, v.guvenlik))),
+          el("div", { class: "bolum" }, el("h3", null, t("Yasal bildirim")), v.yasal.map((p) => el("p", { class: "paragraf" }, p)))));
     }
+  }
+
+  // belgeBasliklari, düz metin bir lisans belgesinin bölüm başlıklarını
+  // bulur: altı çizili başlıklar; bileşen notlarında "=====" ile başlayan
+  // her lisans grubu (ilk modülü ve kaç modül daha olduğu); tek lisans
+  // metninde boş satırlar arasındaki numaralı bölümler ("0. Definitions.")
+  // ve ortalanmış başlıklar ("Preamble").
+  function belgeBasliklari(satirlar) {
+    const bos = (i) => i < 0 || i >= satirlar.length || !satirlar[i].trim();
+    const gruplu = satirlar.some((x) => /^={60,}$/.test(x));
+    const sonuc = [];
+    for (let i = 0; i < satirlar.length; i++) {
+      const k = satirlar[i].trim();
+      if (!k) continue;
+      const alt = (satirlar[i + 1] || "").trim();
+      if (/^[-=]{3,}$/.test(alt) && alt.length === k.length) { sonuc.push({ satir: i, ad: k }); i++; continue; }
+      if (gruplu) {
+        if (/^={60,}$/.test(k)) {
+          let son = i + 1;
+          while (son < satirlar.length && !/^-{60,}$/.test(satirlar[son].trim())) son++;
+          const adet = son - i - 1;
+          if (adet > 0 && son < satirlar.length) sonuc.push({ satir: i, ad: satirlar[i + 1].trim().split(/\s+/)[0], ek: adet > 1 ? "+" + (adet - 1) : "" });
+          i = son;
+        }
+        continue;
+      }
+      if (!bos(i - 1) || !bos(i + 1)) continue;
+      if ((/^\d{1,2}\. \p{Lu}/u.test(k) && k.length <= 80) || (/^ {8,}\S/.test(satirlar[i]) && k.length <= 64)) sonuc.push({ satir: i, ad: k.replace(/\.$/, "") });
+    }
+    return sonuc;
+  }
+
+  // belgeGorunumu, uzun bir düz metni solda yapışkan içindekilerle gösterir;
+  // bir başlığa tıklamak metinde o bölüme gider. Başlık çoksa (bileşen
+  // notları) içindekilerin üstünde bir süzgeç olur.
+  function belgeGorunumu(metin) {
+    const satirlar = String(metin || "").replace(/\r/g, "").split("\n");
+    const basliklar = belgeBasliklari(satirlar);
+    if (basliklar.length < 3) return el("pre", { class: "lisans-metni" }, metin);
+    const parcalar = [];
+    const pre = el("pre", { class: "lisans-metni" });
+    if (basliklar[0].satir > 0) pre.append(satirlar.slice(0, basliklar[0].satir).join("\n") + "\n");
+    basliklar.forEach((b, i) => {
+      const son = i + 1 < basliklar.length ? basliklar[i + 1].satir : satirlar.length;
+      const parca = el("span", { class: "belge-parca" }, satirlar.slice(b.satir, son).join("\n") + (son < satirlar.length ? "\n" : ""));
+      parcalar.push(parca);
+      pre.append(parca);
+    });
+    const ogeler = basliklar.map((b, i) => el("button", { class: "icindekiler-oge", title: b.ad, on: { click: () => parcalar[i].scrollIntoView({ block: "start" }) } },
+      el("span", null, b.ad), b.ek ? el("span", { class: "sayi" }, b.ek) : null));
+    const liste = el("nav", { class: "icindekiler-liste", "aria-label": t("İçindekiler") }, ogeler);
+    let suzgec = null;
+    if (basliklar.length > 40) {
+      suzgec = el("input", { class: "girdi", type: "search", placeholder: t("Süz…"), "aria-label": t("Süz…") });
+      suzgec.addEventListener("input", () => {
+        const q = suzgec.value.trim().toLocaleLowerCase(DIL);
+        basliklar.forEach((b, i) => ogeler[i].classList.toggle("gizli", !!q && !b.ad.toLocaleLowerCase(DIL).includes(q)));
+      });
+    }
+    return el("div", { class: "belge" },
+      el("aside", { class: "icindekiler" }, el("div", { class: "icindekiler-baslik" }, t("İçindekiler")), suzgec, liste),
+      pre);
   }
 
   // ── Hızlı erişim (Ctrl+K) ─────────────────────────────────────────────

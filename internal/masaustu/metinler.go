@@ -87,6 +87,7 @@ var arayuzKaynaklari = []string{
 	dil.K("Hesap ya da sunucu yok: kimliğin bu cihazda üretilir ve şifrenle korunur."),
 	dil.K("Hızlı erişim"),
 	dil.K("İçerik eşler arasında doğrudan yayılır"),
+	dil.K("İçindekiler"),
 	dil.K("İlgi alanları"),
 	dil.K("İlk görülme"),
 	dil.K("İlk iletiyi sen yaz; bağlı eşlere hemen ulaşır."),
