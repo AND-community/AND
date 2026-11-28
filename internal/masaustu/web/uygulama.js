@@ -2080,11 +2080,19 @@
   }
 
   // durumuYakala / durumuGeriYukle: yeniden çizimde odak, imleç ve kaydırma
-  // konumları korunur (anahtar: öğe kimliği, yoksa ağaçtaki yolu).
+  // konumları korunur (anahtar: öğe kimliği, yoksa ağaçtaki yolu). Listelerin
+  // seçili öğesi de yakalanır: seçili öğe yalnızca seçim değiştiyse (ya da
+  // liste ilk kez çiziliyorsa) görünüme getirilir. Eskiden her çizimde
+  // getiriliyordu; eklenti ekranı aynı seçimle yeniden gönderince (canlı
+  // güncelleme) kullanıcının aşağı kaydırdığı liste seçili öğeye geri zıplardı.
   function durumuYakala(kok) {
-    const d = { kaydir: {}, odak: null };
+    const d = { kaydir: {}, odak: null, secim: {} };
     for (const k of kok.querySelectorAll("[data-kaydir]")) {
       d.kaydir[k.getAttribute("data-kaydir")] = [k.scrollTop, k.scrollLeft, k.scrollHeight - k.scrollTop - k.clientHeight < 24];
+    }
+    for (const l of kok.querySelectorAll(".a-liste[data-anahtar]")) {
+      const e = l.querySelector(".a-oge.etkin");
+      d.secim[l.getAttribute("data-anahtar")] = e ? e.getAttribute("data-oge") : null;
     }
     const a = document.activeElement;
     if (a && kok.contains(a) && a.hasAttribute("data-anahtar")) {
@@ -2100,6 +2108,12 @@
       // Mesaj akışı ilk çizimde ve en alttayken yeni mesajla en altta kalır.
       if (k.classList.contains("a-mesajlar") && (!v || v[2])) k.scrollTop = k.scrollHeight;
       else if (v) { k.scrollTop = v[0]; k.scrollLeft = v[1]; }
+    }
+    const secim = d.secim || {};
+    for (const l of kok.querySelectorAll(".a-liste[data-anahtar]")) {
+      const e = l.querySelector(".a-oge.etkin");
+      const a = l.getAttribute("data-anahtar");
+      if (e && (!(a in secim) || secim[a] !== e.getAttribute("data-oge"))) e.scrollIntoView({ block: "nearest" });
     }
     if (!d.odak) return;
     const a = [...kok.querySelectorAll("[data-anahtar]")].find((x) => x.getAttribute("data-anahtar") === d.odak.anahtar);
@@ -2357,9 +2371,9 @@
     ciz();
     const arama = o.arama ? el("input", { class: "girdi a-suz", type: "search", placeholder: t("Süz…"), "data-anahtar": anahtar + "/suz",
       on: { input: (ev) => { suzgec = ev.target.value.trim().toLocaleLowerCase(DIL); ciz(); } } }) : null;
-    const kap = el("div", { class: "a-liste-kap", "data-kaydir": anahtar }, arama, satirlar);
-    setTimeout(() => { const e = satirlar.querySelector(".a-oge.etkin"); if (e) e.scrollIntoView({ block: "nearest" }); }, 0);
-    return kap;
+    // Seçili öğeyi görünüme getirmek durumuGeriYukle'nin işidir (yalnızca
+    // seçim değişince).
+    return el("div", { class: "a-liste-kap", "data-kaydir": anahtar }, arama, satirlar);
   }
 
   function listeTusu(ev, s, o, satirlar) {
