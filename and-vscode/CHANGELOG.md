@@ -1,5 +1,13 @@
 # Değişiklik Günlüğü
 
+## Yayımlanmamış
+
+- **Üçüncü taraf lisans bildirimleri pakette.** `.vsix`, içine gömülen npm paketlerinin (jszip ve
+  alt bağımlılıkları, pako'nun zlib'den aktarılan kısmı dahil) telif ve lisans metinlerini
+  `THIRD_PARTY_NOTICES.txt` olarak taşıyor; önceden hiçbiri yoktu. Dosya her derlemede esbuild'in
+  pakete koyduğu dosyalardan üretiliyor, bir lisans metni bulunamazsa derleme duruyor; bir test de
+  depodaki dosyanın güncel olduğunu denetliyor.
+
 ## 0.10.0
 
 **Forum AND'daki gibi; bağlanmak için ortam değişkeni gerekmiyor.**
