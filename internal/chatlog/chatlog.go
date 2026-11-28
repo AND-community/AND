@@ -785,6 +785,7 @@ func (s *Store) Send(ctx context.Context, text string) (*Message, error) {
 	m.Sig = hex.EncodeToString(ed25519.Sign(s.identity.PrivateKey(), payload(m)))
 
 	s.persist(m)
+	_ = s.db.Kalicilastir() // kendi iletisi elektrik kesintisinde kaybolmasın
 
 	if s.topic == nil {
 		return m, nil

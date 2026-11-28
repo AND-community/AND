@@ -82,6 +82,26 @@ func ac(path string) (*DB, error) {
 
 func (s *DB) Close() error { return s.db.Close() }
 
+// Kalicilastir, şimdiye dek işlenmiş yazmaları elektrik kesintisine karşı
+// diske indirir. synchronous=NORMAL'da WAL her işlemde değil checkpoint'te
+// fsync edilir: işlem uygulama çökmesine dayanır ama kesintide son yazmalar
+// geri alınabilir. Ağdan gelen içerik böyle kaybolsa eşlerden yeniden gelir;
+// kullanıcının kendi yazdığı (belki henüz hiçbir eşe ulaşmamış) içerik ise
+// başka hiçbir yerde yoktur. Bu yüzden kendi yazma yolları (konu, yanıt,
+// silme, sohbet, profil, site) yerel yazmadan sonra bunu çağırır.
+// PASSIVE checkpoint kimseyi beklemez: checkpoint'e başlamadan önce WAL'ı
+// fsync eder, sonra yapabildiği kadar çerçeveyi veritabanına aktarır.
+func (s *DB) Kalicilastir() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	var mesgul, gunluk, aktarilan int
+	if err := s.db.QueryRow("PRAGMA wal_checkpoint(PASSIVE)").Scan(&mesgul, &gunluk, &aktarilan); err != nil {
+		return fmt.Errorf("storage: checkpoint: %w", err)
+	}
+	return nil
+}
+
 func (s *DB) migrate() error {
 	if _, err := s.db.Exec(`
 		CREATE TABLE IF NOT EXISTS schema_versions (

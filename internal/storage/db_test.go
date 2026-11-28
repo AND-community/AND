@@ -391,6 +391,35 @@ func TestDeleteChatMessage_RemovesOnlyThatMessage(t *testing.T) {
 	}
 }
 
+// TestKalicilastir: kendi yazmalardan sonra çağrılan checkpoint hata vermez,
+// WAL'daki çerçeveleri veritabanına aktarır ve nil DB'de güvenlidir.
+func TestKalicilastir(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "k.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+	if err := db.InsertPost(RawPost{ID: "p1", Category: "Go", AuthorName: "a", AuthorKey: "k", Title: "t", Body: "b",
+		CreatedAt: time.Now(), Sig: "s", ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatalf("InsertPost: %v", err)
+	}
+	if err := db.Kalicilastir(); err != nil {
+		t.Fatalf("Kalicilastir: %v", err)
+	}
+	// Checkpoint sonrası WAL'da aktarılmamış çerçeve kalmaz (okur yok).
+	var mesgul, gunluk, aktarilan int
+	if err := db.db.QueryRow("PRAGMA wal_checkpoint(PASSIVE)").Scan(&mesgul, &gunluk, &aktarilan); err != nil {
+		t.Fatal(err)
+	}
+	if mesgul != 0 || gunluk != aktarilan {
+		t.Fatalf("checkpoint tamamlanmadı: meşgul=%d günlük=%d aktarılan=%d", mesgul, gunluk, aktarilan)
+	}
+	var bos *DB
+	if err := bos.Kalicilastir(); err != nil {
+		t.Fatalf("nil DB: %v", err)
+	}
+}
+
 // TestOpen_AyarlarHerBaglantidaUygulanir: busy_timeout, WAL ve synchronous
 // havuzun açtığı her yeni bağlantıda geçerlidir.
 func TestOpen_AyarlarHerBaglantidaUygulanir(t *testing.T) {

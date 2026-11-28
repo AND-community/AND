@@ -396,6 +396,7 @@ func (s *Store) PublishPage(ctx context.Context, slug, title, body string) error
 		return err
 	}
 	s.persist(p)
+	_ = s.db.Kalicilastir() // kendi sayfası elektrik kesintisinde kaybolmasın
 
 	if s.topic == nil {
 		return nil
@@ -431,6 +432,7 @@ func (s *Store) DeletePage(ctx context.Context, slug string) error {
 		return err
 	}
 	s.applyDelete(d)
+	_ = s.db.Kalicilastir()
 
 	if s.topic == nil {
 		return nil

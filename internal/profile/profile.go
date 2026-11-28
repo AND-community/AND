@@ -359,6 +359,7 @@ func (s *Store) PublishOwn(ctx context.Context, u OwnUpdate) error {
 		return err
 	}
 	s.persist(p)
+	_ = s.db.Kalicilastir() // kendi profili elektrik kesintisinde kaybolmasın
 
 	if s.topic == nil {
 		return nil

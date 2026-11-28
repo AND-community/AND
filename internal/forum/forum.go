@@ -428,24 +428,69 @@ func (f *Forum) handleMessage(data []byte) {
 	}
 }
 
-func (f *Forum) CreatePost(ctx context.Context, category, title, body string) (*Post, error) {
-	name := f.identity.Name()
-	if name == "" {
-		name = "anonymous"
-	}
-	p := &Post{
-		Category:   category,
-		AuthorName: name,
-		AuthorKey:  hex.EncodeToString(f.identity.PublicKey()),
-		Title:      title,
-		Body:       body,
-		CreatedAt:  time.Now().UTC(),
-	}
-	p.ID = derivePostID(p)
-	sig := ed25519.Sign(f.identity.PrivateKey(), postPayload(p))
-	p.Sig = hex.EncodeToString(sig)
+// yinelemePenceresi, kullanıcının aynı konuyu ya da yanıtı yeniden
+// göndermesinin yeni bir gönderi değil, az önceki gönderinin yinelemesi
+// sayıldığı süredir. Konu yerelde saklandıktan sonra yayım hata verirse ya
+// da eklentinin isteği zaman aşımına uğrarsa kullanıcı "Gönder"e yeniden
+// basar; her gönderinin kimliği oluşturulma anından türediği için bu,
+// ağa yayılan ikinci bir kopya açıyordu (eşler aynı yazarın aynı metnine
+// 10 dakikada 6 kez izin verir, bkz. dupWindow). Pencere içinde aynı içerik
+// gelince aynı imzalı gönderi yeniden yayımlanır: eşler onu kimliğinden
+// tanıyıp ikinci kez saklamaz, ilk yayım ulaşmadıysa bu kez ulaşır.
+const yinelemePenceresi = 2 * time.Minute
 
-	f.storePost(p)
+// sonKendiKonusu, yerel kimliğin yinelemePenceresi içinde açtığı, aynı
+// kategori, başlık ve gövdeli konuyu döner; yoksa nil.
+func (f *Forum) sonKendiKonusu(yazar, category, title, body string) *Post {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	for i := len(f.posts) - 1; i >= 0; i-- {
+		p := f.posts[i]
+		if p.AuthorKey == yazar && p.Category == category && p.Title == title && p.Body == body &&
+			time.Since(p.CreatedAt) <= yinelemePenceresi {
+			return p
+		}
+	}
+	return nil
+}
+
+// sonKendiYaniti, sonKendiKonusu'nun yanıt karşılığıdır.
+func (f *Forum) sonKendiYaniti(yazar, postID, body string) *Reply {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	yanitlar := f.replies[postID]
+	for i := len(yanitlar) - 1; i >= 0; i-- {
+		r := yanitlar[i]
+		if r.AuthorKey == yazar && r.Body == body && time.Since(r.CreatedAt) <= yinelemePenceresi {
+			return r
+		}
+	}
+	return nil
+}
+
+func (f *Forum) CreatePost(ctx context.Context, category, title, body string) (*Post, error) {
+	yazar := hex.EncodeToString(f.identity.PublicKey())
+	p := f.sonKendiKonusu(yazar, category, title, body)
+	if p == nil {
+		name := f.identity.Name()
+		if name == "" {
+			name = "anonymous"
+		}
+		p = &Post{
+			Category:   category,
+			AuthorName: name,
+			AuthorKey:  yazar,
+			Title:      title,
+			Body:       body,
+			CreatedAt:  time.Now().UTC(),
+		}
+		p.ID = derivePostID(p)
+		sig := ed25519.Sign(f.identity.PrivateKey(), postPayload(p))
+		p.Sig = hex.EncodeToString(sig)
+
+		f.storePost(p)
+		_ = f.db.Kalicilastir() // kendi konusu elektrik kesintisinde kaybolmasın
+	}
 
 	data, err := json.Marshal(envelope{Type: "post", Post: p})
 	if err != nil {
@@ -458,22 +503,27 @@ func (f *Forum) CreatePost(ctx context.Context, category, title, body string) (*
 }
 
 func (f *Forum) CreateReply(ctx context.Context, postID, body string) (*Reply, error) {
-	name := f.identity.Name()
-	if name == "" {
-		name = "anonymous"
-	}
-	r := &Reply{
-		PostID:     postID,
-		AuthorName: name,
-		AuthorKey:  hex.EncodeToString(f.identity.PublicKey()),
-		Body:       body,
-		CreatedAt:  time.Now().UTC(),
-	}
-	r.ID = deriveReplyID(r)
-	sig := ed25519.Sign(f.identity.PrivateKey(), replyPayload(r))
-	r.Sig = hex.EncodeToString(sig)
+	yazar := hex.EncodeToString(f.identity.PublicKey())
+	r := f.sonKendiYaniti(yazar, postID, body)
+	if r == nil {
+		name := f.identity.Name()
+		if name == "" {
+			name = "anonymous"
+		}
+		r = &Reply{
+			PostID:     postID,
+			AuthorName: name,
+			AuthorKey:  yazar,
+			Body:       body,
+			CreatedAt:  time.Now().UTC(),
+		}
+		r.ID = deriveReplyID(r)
+		sig := ed25519.Sign(f.identity.PrivateKey(), replyPayload(r))
+		r.Sig = hex.EncodeToString(sig)
 
-	f.storeReply(r)
+		f.storeReply(r)
+		_ = f.db.Kalicilastir()
+	}
 
 	data, err := json.Marshal(envelope{Type: "reply", Reply: r})
 	if err != nil {
@@ -1061,6 +1111,7 @@ func (f *Forum) IssueModDelete(ctx context.Context, postID, reason string, isFou
 	if !f.applyModDelete(&d) {
 		return fmt.Errorf("forum: silme reddedildi (imza, sertifika ya da hız sınırı geçersiz)")
 	}
+	_ = f.db.Kalicilastir()
 	data, err := json.Marshal(envelope{Type: "mod_delete", ModDelete: &d})
 	if err != nil {
 		return fmt.Errorf("forum: silme mesajı kodlanamadı: %w", err)
@@ -1100,5 +1151,6 @@ func (f *Forum) DeleteOwnPost(ctx context.Context, postID string) error {
 	}
 	_ = f.topic.Publish(ctx, data)
 	f.applyDelete(postID, myKey, dJSON)
+	_ = f.db.Kalicilastir()
 	return nil
 }
