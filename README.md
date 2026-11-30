@@ -73,8 +73,7 @@ Eklentiler/         — plugins ("eklentiler" is Turkish for "plugins")
   site/             — personal site creation/editing plugin
   ornek/            — an example plugin that uses most of the API ("örnek" means "example")
   forum/            — the forum: categories, topics, replies, new topics and drafts
-  DeltaX/, Pembis/
-                    — separate repositories; clone them here to build them (see Building from source)
+  DeltaX/           — separate repository; clone it here to build it (see Building from source)
 
 pluginapi/          — PUBLIC plugin SDK: the plugin HTTP API client and server, types, manifest, permissions
   pluginapitest/    — a fake AND for plugin tests and "go run . --deneme"
@@ -258,11 +257,9 @@ go build -o Eklentiler/site/and-plugin-site            ./Eklentiler/site
 
 go build -o Eklentiler/forum/and-plugin-forum          ./Eklentiler/forum
 
-# DeltaX and Pembiş live in separate repositories; clone them under Eklentiler/ first
+# DeltaX lives in a separate repository; clone it under Eklentiler/ first
 git clone https://github.com/AND-community/DeltaX.git   Eklentiler/DeltaX
-git clone https://github.com/AND-community/Pembis.git   Eklentiler/Pembis
 go build -o Eklentiler/DeltaX/and-plugin-DeltaX    ./Eklentiler/DeltaX
-go build -o Eklentiler/Pembis/and-plugin-pembis    ./Eklentiler/Pembis
 ```
 
 On Windows add `.exe` to every binary name. Without the forum plugin there is no forum screen
@@ -533,8 +530,8 @@ bold headings, keys, the emblem and the frame. This is checked by the `ui` tests
 
 The chosen theme is written to `theme.json` in the data directory and reaches plugins through
 `GET /api/v1/theme`: every plugin reads it at startup and paints itself in the same colours, and the
-Live Panel of [and-vscode](and-vscode/README.md) takes its accent from it too. Theme plugins (e.g.
-`and-plugin-pembis`) can apply their own colours with `POST /api/v1/theme`. Older versions
+Live Panel of [and-vscode](and-vscode/README.md) takes its accent from it too. Theme plugins can apply
+their own colours with `POST /api/v1/theme`. Older versions
 mistakenly saved the blue-purple default under the name "Turkuaz" (Turquoise); such a `theme.json`
 is migrated to the Classic theme automatically.
 
@@ -566,7 +563,7 @@ skeleton of the missing translations of a new text is produced like this:
 DIL_ISKELET=eksik.json go test ./dil -run Kapsam
 ```
 
-All bundled plugins (Forum, DeltaX, Özel Chat, Site, Admin Panel, Pembiş, Example Plugin) open in
+All bundled plugins (Forum, DeltaX, Özel Chat, Site, Admin Panel, Example Plugin) open in
 AND's language: AND passes the active language to the plugin it starts through `AND_DIL`, and the
 plugin calls `dil.OrtamdanAyarla()` at startup. Each plugin keeps its own catalog in its own
 folder:
@@ -782,7 +779,6 @@ minute, and returns `429 Too Many Requests`.
 | `and-plugin-admin` | Admin Panel | Topics/Bans/History tabs (founder/moderator) + Moderators tab (founder only) — see [Eklentiler/admin/README.md](Eklentiler/admin/README.md) |
 | `and-plugin-forum` | Forum | Categories, topics (live), reading and replying with drafts, new topics with per-category drafts, deleting your own topics, author profiles — see [Eklentiler/forum/README.md](Eklentiler/forum/README.md) |
 | `and-plugin-ozel_chat` | Özel Chat (private chat) | Direct P2P messaging: conversation list with unread counts, session history, sending files and consenting to incoming ones (see [Eklentiler/ozel_chat/README.md](Eklentiler/ozel_chat/README.md)) |
-| `and-plugin-pembis` | Pembiş Theme | Paints the interface in shades of pink (separate repository: [AND-community/Pembis](https://github.com/AND-community/Pembis)) |
 | `and-plugin-DeltaX` | DeltaX | Private groups + their own version control system; end-to-end encrypted P2P sync (separate repository: [AND-community/DeltaX](https://github.com/AND-community/DeltaX)) |
 | `and-plugin-site` | Website | Create/edit/delete your own multi-page personal site — no role restriction (see [Eklentiler/site/README.md](Eklentiler/site/README.md)) |
 

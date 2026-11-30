@@ -42,7 +42,7 @@ type Cekirdek struct {
 	// onarıldı).
 	Uyari  string
 	Kurucu bool
-	// Guncelleme, indirilen yeni sürümü; Tema, bir eklentinin (Pembiş)
+	// Guncelleme, indirilen yeni sürümü; Tema, bir tema eklentisinin
 	// uyguladığı temayı bildirir. İkisi de nil olabilir.
 	Guncelleme <-chan tui.UpdateReadyMsg
 	Tema       <-chan pluginapi.ThemeReq

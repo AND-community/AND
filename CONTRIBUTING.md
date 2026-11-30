@@ -95,7 +95,7 @@ go build -o Eklentiler/ozel_chat/and-plugin-ozel_chat  ./Eklentiler/ozel_chat
 go build -o Eklentiler/site/and-plugin-site            ./Eklentiler/site
 ```
 
-DeltaX ve Pembiş ayrı depolardır; nasıl kurulacakları README'nin
+DeltaX ayrı bir depodur; nasıl kurulacağı README'nin
 [Kaynaktan derleme](README.tr.md#kaynaktan-derleme) bölümünde.
 
 ### Test

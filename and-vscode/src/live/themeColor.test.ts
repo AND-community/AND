@@ -22,7 +22,7 @@ test("ansiOrHexToCss: kod noktası, hex ve geçersiz değer", () => {
 
 test("readableTextOn: açık zeminde siyah, koyu zeminde beyaz yazı", () => {
   assert.equal(readableTextOn("#5fd7d7"), "#000000"); // Turkuaz vurgu
-  assert.equal(readableTextOn("#ff5faf"), "#000000"); // Pembiş vurgu
+  assert.equal(readableTextOn("#ff5faf"), "#000000"); // pembe vurgu (205)
   assert.equal(readableTextOn("#005f5f"), "#ffffff"); // Turkuaz seçim zemini
   assert.equal(readableTextOn("#5f00af"), "#ffffff"); // Gece Moru seçim zemini
   assert.equal(readableTextOn("geçersiz"), undefined);

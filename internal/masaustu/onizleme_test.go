@@ -134,7 +134,6 @@ func TestOnizleme(t *testing.T) {
 		{Manifest: pluginapi.Manifest{Name: "forum", Label: "Forum", Version: "1.0.0", Author: "AND", Category: pluginapi.KategoriIletisim, Description: "Kategoriler, konular ve yanıtlar.", Permissions: []string{pluginapi.IzinForum}}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "admin", Label: "Yönetici Paneli", Version: "4.2.0", Author: "AND", Category: pluginapi.KategoriYonetim, Description: "Konu yönetimi, yasaklar ve moderatörler.", Permissions: []string{pluginapi.IzinModerasyon}}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "DeltaX", Label: "DeltaX", Version: "0.9.0", Author: "AND", Category: pluginapi.KategoriGelistirme, Description: "Eşler arası sürüm denetimi."}, Enabled: true},
-		{Manifest: pluginapi.Manifest{Name: "pembis", Label: "Pembiş", Version: "1.0.0", Author: "AND", Category: pluginapi.KategoriTema, Description: "Tema paketi."}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "hava", Label: "Hava durumu", Version: "0.1.0", Author: "Ayşe"}, Enabled: false, Harici: true},
 	}
 	// ONIZLEME_TERMINAL, "--deneme" kipi olan bir eklenti programıdır (ör.

@@ -469,7 +469,7 @@ func TestEklentiler_KategoriyeGoreBolumlenir(t *testing.T) {
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "site", Label: "Site", Category: pluginapi.KategoriIcerik}, Enabled: true},
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat", Category: pluginapi.KategoriIletisim}, Enabled: true},
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "konu_ac", Label: "Konu Aç", Category: pluginapi.KategoriIcerik}, Enabled: true},
-		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "pembis", Label: "Pembiş", Category: pluginapi.KategoriTema}, Enabled: true},
+		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "gece", Label: "Gece Teması", Category: pluginapi.KategoriTema}, Enabled: true},
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "admin", Label: "Yönetici Paneli", Category: pluginapi.KategoriYonetim}, Enabled: false},
 	)
 	ozetle := func(liste []any) []string {
@@ -488,7 +488,7 @@ func TestEklentiler_KategoriyeGoreBolumlenir(t *testing.T) {
 	}
 
 	hepsi := ozetle(jsonCoz(t, d.al("/api/eklentiler"))["eklentiler"].([]any))
-	want = []string{"İletişim/Özel Chat", "İçerik/Konu Aç", "İçerik/Site", "Yönetim/Yönetici Paneli", "Geliştirme/DeltaX", "Görünüm/Pembiş", "Diğer/Hava"}
+	want = []string{"İletişim/Özel Chat", "İçerik/Konu Aç", "İçerik/Site", "Yönetim/Yönetici Paneli", "Geliştirme/DeltaX", "Görünüm/Gece Teması", "Diğer/Hava"}
 	if strings.Join(hepsi, ", ") != strings.Join(want, ", ") {
 		t.Errorf("ayarlar = %v\n  istenen %v", hepsi, want)
 	}
@@ -520,7 +520,7 @@ func TestEklentiler_KendiligindenBaslayacaklar(t *testing.T) {
 	}
 	kapali := eklenti("admin", "Yönetici Paneli", "moderation")
 	kapali.Enabled = false
-	tema := eklenti("pembis", "Pembiş", "theme")
+	tema := eklenti("gece", "Gece Teması", "theme")
 	tema.Manifest.Category = pluginapi.KategoriTema
 	yeni := eklenti("yeni", "Yeni", "dm")
 	yeni.Manifest.MinAPI = pluginapi.APIVersion + 1
@@ -538,7 +538,7 @@ func TestEklentiler_KendiligindenBaslayacaklar(t *testing.T) {
 		eklenti("eksik", "Eksik", "dm", "file"),
 	)
 	for ad, izinler := range map[string][]string{
-		"ozel_chat": {"dm", "file"}, "admin": {"moderation"}, "konu_ac": {"forum"}, "pembis": {"theme"},
+		"ozel_chat": {"dm", "file"}, "admin": {"moderation"}, "konu_ac": {"forum"}, "gece": {"theme"},
 		"yeni": {"dm"}, "disari": {"dm"}, "eksik": {"dm"}, // "file" onaylanmadı
 	} {
 		if err := pluginmgr.IzinOnayla(d.u.dir, ad, izinler); err != nil {

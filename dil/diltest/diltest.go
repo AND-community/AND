@@ -323,7 +323,7 @@ type Denetci struct {
 }
 
 // YeniDenetci, verilen kataloglar (AND'ınki her zaman katılır) için bir
-// denetçi kurar. ozelAdlar çevrilmeyen özel adlardır (ör. "Pembiş");
+// denetçi kurar. ozelAdlar çevrilmeyen özel adlardır (ör. "Gülşen" gibi bir ad);
 // Türkçe harf içerseler de kalıntı sayılmazlar.
 //
 // Ekranda görünmemesi gereken metinler: çevirisi kendisinden farklı, en az

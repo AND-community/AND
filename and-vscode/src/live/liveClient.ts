@@ -240,7 +240,7 @@ export class LiveClient {
     return this.post("/api/v1/file/consent", req);
   }
 
-  /** AND'ın o an aktif temasını okur (ör. pembis eklentisiyle değiştirilmiş olabilir). */
+  /** AND'ın o an aktif temasını okur (ör. bir tema eklentisiyle değiştirilmiş olabilir). */
   getTheme(): Promise<ThemeReq> {
     return this.get("/api/v1/theme");
   }

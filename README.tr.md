@@ -73,8 +73,7 @@ Eklentiler/
   site/             — kişisel site oluşturma/düzenleme eklentisi
   ornek/            — API'nin çoğunu kullanan örnek eklenti
   forum/            — forum: kategoriler, konular, yanıtlar, yeni konu ve taslaklar
-  DeltaX/, Pembis/
-                    — ayrı depolar; derlemek için buraya klonlanır (bkz. Kaynaktan derleme)
+  DeltaX/           — ayrı depo; derlemek için buraya klonlanır (bkz. Kaynaktan derleme)
 
 pluginapi/          — HERKESE AÇIK eklenti SDK'sı: eklenti HTTP API istemcisi ve sunucusu, tipler, manifest, izinler
   pluginapitest/    — eklenti testleri ve "go run . --deneme" için sahte AND
@@ -257,11 +256,9 @@ go build -o Eklentiler/site/and-plugin-site            ./Eklentiler/site
 
 go build -o Eklentiler/forum/and-plugin-forum          ./Eklentiler/forum
 
-# DeltaX ve Pembiş ayrı depolardır; önce Eklentiler/ altına klonla
+# DeltaX ayrı bir depodur; önce Eklentiler/ altına klonla
 git clone https://github.com/AND-community/DeltaX.git   Eklentiler/DeltaX
-git clone https://github.com/AND-community/Pembis.git   Eklentiler/Pembis
 go build -o Eklentiler/DeltaX/and-plugin-DeltaX    ./Eklentiler/DeltaX
-go build -o Eklentiler/Pembis/and-plugin-pembis    ./Eklentiler/Pembis
 ```
 
 Windows'ta her binary adına `.exe` uzantısı ekle. Forum eklentisi kurulu değilse forum ekranı
@@ -530,7 +527,7 @@ rengi için alt sınır 3:1'dir. Bunlar `ui` testlerinde doğrulanır.
 Seçilen tema veri dizinindeki `theme.json` dosyasına yazılır ve eklentilere
 `GET /api/v1/theme` ile ulaşır: her eklenti açılışta temayı okuyup kendini aynı renklerle boyar,
 [and-vscode](and-vscode/README.md)'nin Canlı Paneli de vurgusunu buradan alır. Tema eklentileri
-(ör. `and-plugin-pembis`) `POST /api/v1/theme` ile kendi renklerini uygulayabilir. Eski
+`POST /api/v1/theme` ile kendi renklerini uygulayabilir. Eski
 sürümler mavi-mor varsayılanı yanlışlıkla "Turkuaz" adıyla kaydediyordu; böyle bir `theme.json`
 otomatik olarak Klasik temaya taşınır.
 
@@ -560,7 +557,7 @@ doğrular. Yeni bir metnin eksik çevirilerinin iskeleti şöyle alınır:
 DIL_ISKELET=eksik.json go test ./dil -run Kapsam
 ```
 
-Paketle gelen bütün eklentiler (Forum, DeltaX, Özel Chat, Site, Yönetici Paneli, Pembiş,
+Paketle gelen bütün eklentiler (Forum, DeltaX, Özel Chat, Site, Yönetici Paneli,
 Örnek Eklenti) AND'ın diliyle açılır: AND etkin dili başlattığı eklentiye `AND_DIL` ile iletir,
 eklenti açılışta `dil.OrtamdanAyarla()` çağırır. Her eklentinin kendi kataloğu kendi klasöründedir:
 
@@ -783,7 +780,6 @@ otomatik/hatalı bir kullanımda devreye girip `429 Too Many Requests` döner.
 | `and-plugin-admin` | Yönetici Paneli | Konular/Banlar/Geçmiş sekmeleri (kurucu/moderatör) + Moderatörler sekmesi (yalnızca kurucu) — bkz. [Eklentiler/admin/README.md](Eklentiler/admin/README.md) |
 | `and-plugin-forum` | Forum | Kategoriler, konular (canlı), okuma ve taslaklı yanıt, kategori başına taslaklı yeni konu, kendi konusunu silme, yazar profili — bkz. [Eklentiler/forum/README.md](Eklentiler/forum/README.md) |
 | `and-plugin-ozel_chat` | Özel Chat | Doğrudan P2P mesajlaşma: konuşma listesi ve okunmamış sayıları, oturum geçmişi, dosya gönderme ve gelen dosya onayı (bkz. [Eklentiler/ozel_chat/README.md](Eklentiler/ozel_chat/README.md)) |
-| `and-plugin-pembis` | Pembiş Tema | Arayüzü pembe tonlarda kız temasına boyar (ayrı depo: [AND-community/Pembis](https://github.com/AND-community/Pembis)) |
 | `and-plugin-DeltaX` | DeltaX | Özel gruplar + kendi sürüm kontrol sistemi; P2P uçtan uca şifreli senkronizasyon (ayrı depo: [AND-community/DeltaX](https://github.com/AND-community/DeltaX)) |
 | `and-plugin-site` | Site | Kendi çok sayfalı kişisel siteni oluştur/düzenle/sil — rol kısıtlaması yok (bkz. [Eklentiler/site/README.md](Eklentiler/site/README.md)) |
 

@@ -18,8 +18,9 @@ import (
 	"github.com/lucian95511/and/pluginapi"
 )
 
-// ozelAdlar, çevrilmeyen özel adlardır (eklenti ve tema adları).
-var ozelAdlar = []string{"Pembiş"}
+// ozelAdlar, çevrilmeyen özel adlardır (eklenti ve tema adları). Denetlenen
+// ekranlarda şu an böyle bir ad yok.
+var ozelAdlar []string
 
 // ekranDokumDegiskeni bir dizinse TestEkranlarHerDilde çizdiği ekranları
 // oraya düz metin olarak yazar (gözle denetim için):
@@ -43,9 +44,11 @@ func dilTestModeli(t *testing.T, w, h int) appModel {
 			Description: "Kendi çok sayfalı kişisel sitenizi oluşturun, düzenleyin ve yayınlayın",
 			Permissions: []string{pluginapi.IzinSite}},
 			ExePath: "and-plugin-site.exe", Enabled: false},
-		{Manifest: pluginapi.Manifest{Name: "pembis", Label: "Pembiş Tema", Version: "1.0.0", Category: "theme",
-			Description: "AND arayüzünü pembe tonlarda kız temasına boyar"},
-			ExePath: "and-plugin-pembis.exe", Enabled: true},
+		{Manifest: pluginapi.Manifest{Name: "admin", Label: "Yönetici Paneli", Version: "4.2.0", Author: "AND",
+			Category:    pluginapi.KategoriYonetim,
+			Description: "Konu yönetimi, ban listesi, moderasyon geçmişi ve moderatör atama (kurucu/moderatör yetkisi gerekir)",
+			Permissions: []string{pluginapi.IzinModerasyon}},
+			ExePath: "and-plugin-admin.exe", Enabled: true},
 	}
 	m := newAppModel(context.Background(), id, nil, plugins, "127.0.0.1:1", nil, nil, nil, t.TempDir(), nil, nil, nil)
 	mm, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})

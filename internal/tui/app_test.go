@@ -296,7 +296,7 @@ func TestAppModel_MenuGroups_TreeStructure(t *testing.T) {
 		{Manifest: pluginapi.Manifest{Name: "admin", Label: "Yönetici Paneli", Category: pluginapi.KategoriYonetim}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "hava", Label: "Hava"}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat", Category: pluginapi.KategoriIletisim}, Enabled: true},
-		{Manifest: pluginapi.Manifest{Name: "pembis", Label: "Pembiş", Category: pluginapi.KategoriTema}, Enabled: true},
+		{Manifest: pluginapi.Manifest{Name: "gece", Label: "Gece Teması", Category: pluginapi.KategoriTema}, Enabled: true},
 	}
 	m := newAppModel(context.Background(), id, nil, plugins, "", nil, nil, nil, "", nil, nil, nil)
 
