@@ -9,6 +9,8 @@ No accounts, no sign-up, no central server. Your identity is a single recovery c
 
 Website: **[and-community.github.io](https://and-community.github.io/)**
 
+Instagram: **[@andcomunity.en](https://www.instagram.com/andcomunity.en/)** · [@andcomunity.tr](https://www.instagram.com/andcomunity.tr/) (Turkish)
+
 ---
 
 ## Contents
@@ -882,6 +884,8 @@ All data is stored under `%APPDATA%\and\` (Windows), `~/.config/and/` (Linux) or
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) (in Turkish) to contribute.
+
+For news and short videos, follow AND on Instagram: [@andcomunity.en](https://www.instagram.com/andcomunity.en/) (English) and [@andcomunity.tr](https://www.instagram.com/andcomunity.tr/) (Turkish).
 
 ---
 

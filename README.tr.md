@@ -9,6 +9,8 @@ Hesap yok, kayıt yok, merkezi sunucu yok. Kimliğin tek bir kurtarma kodundan i
 
 Web sitesi: **[and-community.github.io](https://and-community.github.io/tr/)**
 
+Instagram: **[@andcomunity.tr](https://www.instagram.com/andcomunity.tr/)** · [@andcomunity.en](https://www.instagram.com/andcomunity.en/) (İngilizce)
+
 ---
 
 ## İçindekiler
@@ -880,6 +882,8 @@ olduğu [GIZLILIK.md](GIZLILIK.md)'de anlatılır.
 ## Katkı
 
 Katkıda bulunmak için [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını oku.
+
+Haberler ve kısa videolar için AND'ı Instagram'da takip et: [@andcomunity.tr](https://www.instagram.com/andcomunity.tr/) (Türkçe) ve [@andcomunity.en](https://www.instagram.com/andcomunity.en/) (İngilizce).
 
 ---
 
