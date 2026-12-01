@@ -267,11 +267,12 @@ okunabilir. Verilmemiş bir izni gerektiren istek `403` döner (`pluginapi.IsFor
 | `site` | Kişisel sitede sayfa yayımlamak ve silmek (`/api/v1/site/publish`, `/site/delete`) |
 | `moderation` | Kurucu ya da moderatörün yetkisiyle konu silmek, ban kaldırmak, moderatör atamak (`/api/v1/forum/delete`, `/api/v1/mod/*`) |
 | `theme` | AND'ın temasını değiştirmek (`POST /api/v1/theme`) |
+| `sign` | Eklentinin kendi verisini kullanıcının AND kimliğiyle imzalatmak (`POST /api/v1/sign`); bkz. İmza |
 
 Yalnızca gerçekten kullandığın izinleri iste; kullanıcı her birini onay ekranında görür. Bir
 güncellemede yeni bir izin istersen AND kullanıcıya yeniden sorar.
 
-`pluginapi.APIVersion` eklenti API'sinin sürümüdür (şu an 2). API yalnızca geriye dönük uyumlu biçimde
+`pluginapi.APIVersion` eklenti API'sinin sürümüdür (şu an 3; 3 `sign` iznini ve `POST /api/v1/sign`'ı ekledi). API yalnızca geriye dönük uyumlu biçimde
 büyür; yeni bir uç noktaya dayanıyorsan `min_api` yaz. Bağlı AND'ın sürümü `client.APIVersion()` ile
 okunur; eski bir AND'da olmayan bir uç nokta `404` döner (`pluginapi.IsNotFound(err)`).
 
@@ -319,10 +320,25 @@ yöntemi vardır.
 | `GET /api/v1/mod/bans`, `/mod/history`, `/mod/grants`; `POST /mod/ban`, `/mod/unban`, `/mod/grant`, `/mod/revoke` | `moderation` | `AllBans`, `ModHistory`, `GrantedMods`, `Ban`, `Unban`, `GrantModerator`, `RevokeModerator` |
 | `GET /api/v1/theme` | — | `GetTheme` |
 | `POST /api/v1/theme` | `theme` | `SetTheme` |
+| `POST /api/v1/sign` | `sign` | `Sign(veri)` → `ImzaYaniti{Imza, PeerID, AcikAnahtar}` |
 
 `poll` uçları 5 saniyeye kadar bekleyen uzun yoklamalardır ve yalnızca istek açıkken geleni verir;
 kaçırmamak için `dm/history?from=<son kimlik>` kullan. İçerik yayımlayan uçlar yerel olarak hız
 sınırlıdır (`pluginapi/ratelimit.go`); insan temposunda hiç görülmez.
+
+### İmza
+
+`POST /api/v1/sign` (`sign` izni) veriyi kullanıcının AND kimliğinin Ed25519 anahtarıyla imzalar. AND
+veriyi olduğu gibi değil, `pluginapi.EklentiImzaVerisi(eklentiAdı, veri)` biçiminde — sabit bir alan
+ayırıcı (`AND-EKLENTI-IMZA/1`), eklentinin adı ve NUL'dan sonra veri — imzalar. Böylece bir eklenti
+imzası AND'ın kendi imzaladığı hiçbir mesajın (forum, sohbet, moderasyon) yerine geçemez ve bir
+eklentinin imzası başka bir eklentininki sayılamaz; eklentinin adı API anahtarından gelir. Doğrulayan
+aynı baytları kurar ve açık anahtarı imzalayanın Peer ID'sinden çıkarabilir (kimlik anahtarı Peer
+ID'nin içindedir). Harici dinleyicideki tam yetkili bir araç adı kendisi verir (`SignFor`).
+
+`pluginapi.NewHariciClient(veriDizini)`, AND'ın başlatmadığı güvenilir yerel araçların (ör. bir
+komut satırı aracı) harici dinleyiciye bağlanan, tam yetkili istemcisidir; harici bağlantı Ayarlar'dan
+kapalıysa ya da AND çalışmıyorsa istekler bağlantı hatası verir.
 
 ## Görünüm
 

@@ -33,6 +33,7 @@ func TestRouteTableIzinleri(t *testing.T) {
 		"/api/v1/chat/send":         IzinSohbet,
 		"/api/v1/site/publish":      IzinSite,
 		"/api/v1/theme":             IzinTema,
+		"/api/v1/sign":              IzinImza,
 	}
 	for _, r := range s.routeTable() {
 		if !gecerli[r.izin] {

@@ -18,7 +18,8 @@ import (
 //
 //	1: ilk sürüm (bu sabit ve /api/v1/version yoktu)
 //	2: izin modeli ve /api/v1/version
-const APIVersion = 2
+//	3: imza izni ve POST /api/v1/sign (bkz. imza.go)
+const APIVersion = 3
 
 // Eklenti izinleri. Her uç nokta routeTable'da bunlardan birini taşır.
 // IzinTemel herkese açık okumalardır (kimlik, eşler, forum ve site içeriği,
@@ -32,6 +33,7 @@ const (
 	IzinSite       = "site"
 	IzinModerasyon = "moderation"
 	IzinTema       = "theme"
+	IzinImza       = "sign"
 )
 
 // IzinBilgisi, onay ekranında bir iznin kullanıcıya nasıl anlatılacağıdır.
@@ -51,6 +53,7 @@ var IzinBilgileri = []IzinBilgisi{
 	{IzinSite, dil.K("Kişisel site"), dil.K("Kişisel sitende sayfa yayınlayabilir ve silebilir.")},
 	{IzinModerasyon, dil.K("Moderasyon"), dil.K("Kurucu ya da moderatörsen senin yetkinle konu silebilir, ban kaldırabilir, moderatör atayabilir.")},
 	{IzinTema, dil.K("Tema"), dil.K("AND'ın renk temasını değiştirebilir.")},
+	{IzinImza, dil.K("Kimliğinle imzalama"), dil.K("Kendi verilerini (ör. DeltaX kayıtları) senin kimliğinle imzalayabilir. Bu imzalar AND'ın kendi mesajlarının yerine geçemez.")},
 }
 
 // IzinBul, adı verilen iznin bilgisini döndürür.

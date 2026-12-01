@@ -12,6 +12,7 @@ package pluginapi
 // işletim sistemi dosya izinleri belirler.
 
 import (
+	"context"
 	"net"
 	"os"
 	"path/filepath"
@@ -48,4 +49,11 @@ func externalDescription(dataDir string) string { return socketPathFor(dataDir) 
 
 func cleanupExternal(dataDir string) {
 	_ = os.Remove(socketPathFor(dataDir))
+}
+
+// dialExternal, dataDir'in harici dinleyicisine (Unix soketi) bağlanır (bkz.
+// NewHariciClient).
+func dialExternal(ctx context.Context, dataDir string) (net.Conn, error) {
+	var d net.Dialer
+	return d.DialContext(ctx, "unix", socketPathFor(dataDir))
 }

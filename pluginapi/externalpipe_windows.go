@@ -25,6 +25,7 @@ package pluginapi
 // Windows'un kendisi verir.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -85,3 +86,9 @@ func externalDescription(dataDir string) string { return pipeNameFor(dataDir) }
 // cleanupExternal: named pipe'lar dinleyici kapatıldığında sistem tarafından
 // otomatik olarak kaldırılır, ek bir işlem gerekmez.
 func cleanupExternal(string) {}
+
+// dialExternal, dataDir'in harici dinleyicisine (named pipe) bağlanır (bkz.
+// NewHariciClient).
+func dialExternal(ctx context.Context, dataDir string) (net.Conn, error) {
+	return winio.DialPipeContext(ctx, pipeNameFor(dataDir))
+}

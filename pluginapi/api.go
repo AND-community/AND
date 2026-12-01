@@ -596,6 +596,8 @@ type Server struct {
 	chat        ChatBackend
 	mb          ModerationBackend
 	themeCh     chan<- ThemeReq
+	// imzalayici, AND kimliğiyle imzalar (bkz. imza.go, ImzalayiciAyarla).
+	imzalayici func([]byte) []byte
 	// hariciKapali, AND_ENABLE_EXTERNAL_API açık olsa bile harici dinleyicinin
 	// açılmamasıdır (bkz. HariciKapat).
 	hariciKapali bool
@@ -721,6 +723,7 @@ func (s *Server) routeTable() []route {
 		{pattern: "/api/v1/file/consent-poll", handler: onlyMethod(http.MethodGet, s.getConsentPoll), allowExternal: true, izin: IzinDosya},
 		{pattern: "/api/v1/file/consent", handler: onlyMethod(http.MethodPost, s.postConsent), allowExternal: true, izin: IzinDosya},
 		{pattern: "/api/v1/theme", handler: s.handleTheme, allowExternal: true, izin: IzinTema, okumaSerbest: true},
+		{pattern: "/api/v1/sign", handler: onlyMethod(http.MethodPost, s.postSign), allowExternal: true, izin: IzinImza},
 	}
 }
 

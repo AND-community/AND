@@ -482,6 +482,9 @@ func run() error {
 
 	themeCh := make(chan pluginapi.ThemeReq, 1)
 	apiSrv := pluginapi.NewServer(idBackend, fBackend, siteBackend, dmBroker, fileBroker, chatBackend, mBackend, dir, themeCh)
+	// Eklenti imzaları (IzinImza): pluginapi veriyi alan ayırıcıyla sarar,
+	// bu yüzden AND'ın kendi imzalı mesajlarıyla karışmaz (bkz. imza.go).
+	apiSrv.ImzalayiciAyarla(func(veri []byte) []byte { return ed25519.Sign(id.PrivateKey(), veri) })
 	// Start'ın döndürdüğü tam yetkili ana anahtar eklentilere verilmez: her
 	// eklenti başlatılırken yalnızca kullanıcının onayladığı izinleri taşıyan
 	// kendi anahtarını alır (bkz. tui.EklentiAnahtari).

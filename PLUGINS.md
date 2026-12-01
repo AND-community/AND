@@ -275,11 +275,12 @@ every plugin without a permission. A request that needs a permission the plugin 
 | `site` | Publishing and deleting pages of the personal site (`/api/v1/site/publish`, `/site/delete`) |
 | `moderation` | Deleting topics, lifting bans and appointing moderators with the founder's or a moderator's authority (`/api/v1/forum/delete`, `/api/v1/mod/*`) |
 | `theme` | Changing AND's theme (`POST /api/v1/theme`) |
+| `sign` | Having the plugin's own data signed with the user's AND identity (`POST /api/v1/sign`); see Signing |
 
 Ask only for what you use; the user sees every permission on the consent screen. If an update asks for a
 new permission, AND asks the user again.
 
-`pluginapi.APIVersion` is the plugin API's version (currently 2). The API only grows in backward
+`pluginapi.APIVersion` is the plugin API's version (currently 3; 3 added the `sign` permission and `POST /api/v1/sign`). The API only grows in backward
 compatible ways; if you depend on a newer endpoint, set `min_api`. `client.APIVersion()` reads the
 connected AND's version; an endpoint that an older AND lacks returns `404` (`pluginapi.IsNotFound(err)`).
 
@@ -327,10 +328,25 @@ every endpoint has a `Client` method.
 | `GET /api/v1/mod/bans`, `/mod/history`, `/mod/grants`; `POST /mod/ban`, `/mod/unban`, `/mod/grant`, `/mod/revoke` | `moderation` | `AllBans`, `ModHistory`, `GrantedMods`, `Ban`, `Unban`, `GrantModerator`, `RevokeModerator` |
 | `GET /api/v1/theme` | — | `GetTheme` |
 | `POST /api/v1/theme` | `theme` | `SetTheme` |
+| `POST /api/v1/sign` | `sign` | `Sign(data)` → `ImzaYaniti{Imza, PeerID, AcikAnahtar}` |
 
 The `poll` endpoints are long polls that wait up to 5 seconds and only return what arrives while the
 request is open; use `dm/history?from=<last id>` so nothing is missed. Endpoints that publish content are
 rate limited locally (`pluginapi/ratelimit.go`); at human pace you never notice.
+
+### Signing
+
+`POST /api/v1/sign` (`sign` permission) signs data with the Ed25519 key of the user's AND identity. AND
+does not sign the data as is but as `pluginapi.EklentiImzaVerisi(pluginName, data)` — a fixed domain
+separator (`AND-EKLENTI-IMZA/1`), the plugin's name and a NUL, then the data. So a plugin signature
+can never stand in for anything AND signs itself (forum, chat, moderation), and one plugin's signature
+can't pass for another's; the plugin name comes from the API key. A verifier builds the same bytes and
+can take the public key from the signer's Peer ID (the identity key is inside the Peer ID). A
+full-access tool on the external listener names the plugin itself (`SignFor`).
+
+`pluginapi.NewHariciClient(dataDir)` is a full-access client for trusted local tools that AND does not
+start (e.g. a command-line tool), connecting to the external listener; if the external connection is
+off in Settings or AND is not running, requests fail with a connection error.
 
 ## Look and feel
 
