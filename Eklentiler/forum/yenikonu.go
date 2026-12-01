@@ -60,8 +60,6 @@ func taslakYaz(dataDir, kategori string, ts []taslak) {
 	_ = dosya.AtomikYaz(taslakYolu(dataDir, kategori), data, 0o600)
 }
 
-// ─── Main ────────────────────────────────────────────────────────────────────
-
 // ─── Messages ────────────────────────────────────────────────────────────────
 
 type konuGonderildiMsg struct {

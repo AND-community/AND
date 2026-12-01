@@ -1423,7 +1423,6 @@
           // kalkınca ekranına ulaşılamaz.
           if (!anahtar.checked) await terminaliAt(e.ad);
           D.oturum.menu = s.menu;
-          D.oturum.konuAcabilir = s.konuAcabilir;
           gezinmeCiz();
           sayfaCiz();
         } catch (err) {

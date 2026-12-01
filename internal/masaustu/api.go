@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/lucian95511/and/dil"
-	"github.com/lucian95511/and/internal/bbcode"
 	"github.com/lucian95511/and/internal/chatlog"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/lisans"
@@ -264,18 +263,6 @@ func (u *Uygulama) forumOzeti(w http.ResponseWriter, r *http.Request, d *cekirde
 		"konular":     ozetler,
 	})
 }
-
-type yanitBilgisi struct {
-	ID        string         `json:"id"`
-	Yazar     string         `json:"yazar"`
-	YazarKisa string         `json:"yazarKisa"`
-	Rol       string         `json:"rol,omitempty"`
-	Zaman     time.Time      `json:"zaman"`
-	Govde     []bbcode.Parca `json:"govde"`
-	Kendi     bool           `json:"kendi,omitempty"`
-}
-
-const enUzunBaslik = 100 // Konu Aç'ınkiyle aynı (karakter)
 
 // ─── Sohbet ─────────────────────────────────────────────────────────────────
 

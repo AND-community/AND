@@ -511,7 +511,7 @@ func TestPlatformUyumlu(t *testing.T) {
 }
 
 func TestGecerliAd(t *testing.T) {
-	for _, ad := range []string{"hava", "DeltaX", "konu_ac", "a-b", "x1"} {
+	for _, ad := range []string{"hava", "DeltaX", "ozel_chat", "a-b", "x1"} {
 		if !GecerliAd(ad) {
 			t.Errorf("%q geçerli olmalı", ad)
 		}
