@@ -7,7 +7,7 @@
 **AND** — a serverless, peer-to-peer (P2P) forum community, with a desktop app and a terminal interface.  
 No accounts, no sign-up, no central server. Your identity is a single recovery code.
 
-Website: **[and-community.github.io](https://and-community.github.io/)**
+Website: **[and-community.vercel.app](https://and-community.vercel.app/)**
 
 Instagram: **[@andcomunity.en](https://www.instagram.com/andcomunity.en/)** · [@andcomunity.tr](https://www.instagram.com/andcomunity.tr/) (Turkish)
 

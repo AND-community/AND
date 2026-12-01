@@ -7,7 +7,7 @@
 **AND** — sunucusuz, eşten eşe (P2P) forum topluluğu; masaüstü uygulaması ve terminal arayüzüyle.  
 Hesap yok, kayıt yok, merkezi sunucu yok. Kimliğin tek bir kurtarma kodundan ibarettir.
 
-Web sitesi: **[and-community.github.io](https://and-community.github.io/tr/)**
+Web sitesi: **[and-community.vercel.app](https://and-community.vercel.app/tr/)**
 
 Instagram: **[@andcomunity.tr](https://www.instagram.com/andcomunity.tr/)** · [@andcomunity.en](https://www.instagram.com/andcomunity.en/) (İngilizce)
 
