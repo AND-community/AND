@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AND ile Giriş — örnek site</title>
+  <style>
+    body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f4f4f8; color: #18181b; }
+    main { max-width: 440px; margin: 10vh auto; background: #fff; border-radius: 16px; padding: 32px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    p { color: #52525b; margin: 0 0 24px; }
+    small { display: block; color: #71717a; margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Örnek siteye hoş geldin</h1>
+    <p>Parola ya da e-posta yok: AND kimliğinle tek tıkla hesap aç ya da giriş yap.</p>
+    <script src="/and-giris.js" defer></script>
+    <div data-and-giris data-adres="/and-giris" data-sonra="/hesabim"></div>
+    <small>Bu site yalnızca bu siteye özel bir kimlik ve (izin verirsen) görünen adını alır.</small>
+  </main>
+</body>
+</html>
