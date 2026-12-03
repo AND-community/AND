@@ -1,0 +1,135 @@
+package webgiris
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"syscall"
+	"time"
+
+	"github.com/lucian95511/and/dil"
+)
+
+// Ağ sınırları: AND'ın sitelere yaptığı istekler (yalnızca and:// ve kodla
+// girişte, yalnızca kullanıcının başlattığı iş için).
+const (
+	agZamanAsimi = 10 * time.Second
+	yanitSiniri  = 64 << 10
+)
+
+var (
+	errYonlendirme = errors.New("yönlendirme")
+	errOzelAdres   = errors.New("özel ağ adresi")
+	errBuyukYanit  = errors.New("büyük yanıt")
+)
+
+// adresIzinli, bağlanılacak IP'nin izinli olup olmadığıdır: özel ağ,
+// link-local ve belirtilmemiş adreslere hiç; loopback'e yalnızca
+// geliştirici kipinde bağlanılır.
+func adresIzinli(ip net.IP, gelistirici bool) bool {
+	if ip == nil || ip.IsUnspecified() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
+		return false
+	}
+	if ip.IsLoopback() {
+		return gelistirici
+	}
+	return true
+}
+
+// agIstemcisi, sitelere istek yapan HTTP istemcisidir: adres denetimi
+// bağlantı anında (DNS çözümünden sonra) yapılır, yönlendirme izlenmez.
+func (s *Servis) agIstemcisi() *http.Client {
+	s.mu.Lock()
+	gel := s.ayar.Gelistirici
+	tlsAyar := s.tlsAyar
+	s.mu.Unlock()
+	d := &net.Dialer{Timeout: agZamanAsimi, Control: func(_, adres string, _ syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(adres)
+		if err != nil || !adresIzinli(net.ParseIP(host), gel) {
+			return errOzelAdres
+		}
+		return nil
+	}}
+	return &http.Client{
+		Timeout:       agZamanAsimi,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return errYonlendirme },
+		Transport:     &http.Transport{DialContext: d.DialContext, TLSClientConfig: tlsAyar, ForceAttemptHTTP2: true, Proxy: nil},
+	}
+}
+
+// agHatasi, ağ hatasını kullanıcıya gösterilecek metne çevirir.
+func agHatasi(err error) error {
+	switch {
+	case errors.Is(err, errYonlendirme):
+		return errors.New(dil.T("site yönlendirme yaptı; güvenlik için izlenmez"))
+	case errors.Is(err, errOzelAdres):
+		return errors.New(dil.T("özel ağ adreslerine bağlanılmaz"))
+	case errors.Is(err, errBuyukYanit):
+		return errors.New(dil.T("siteden gelen yanıt çok büyük"))
+	}
+	return fmt.Errorf(dil.T("siteye ulaşılamadı: %v"), err)
+}
+
+// jsonAl, adresten JSON okur (200 değilse sitenin hata iletisiyle hata).
+func (s *Servis) jsonAl(ctx context.Context, yontem, adres string, govde, hedef any) error {
+	var g io.Reader
+	if govde != nil {
+		b, _ := json.Marshal(govde)
+		g = bytes.NewReader(b)
+	}
+	r, err := http.NewRequestWithContext(ctx, yontem, adres, g)
+	if err != nil {
+		return agHatasi(err)
+	}
+	r.Header.Set("User-Agent", "AND/"+s.surum)
+	r.Header.Set("Accept", "application/json")
+	if govde != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	y, err := s.agIstemcisi().Do(r)
+	if err != nil {
+		return agHatasi(err)
+	}
+	defer y.Body.Close()
+	veri, err := io.ReadAll(io.LimitReader(y.Body, yanitSiniri+1))
+	if err != nil {
+		return agHatasi(err)
+	}
+	if len(veri) > yanitSiniri {
+		return agHatasi(errBuyukYanit)
+	}
+	if y.StatusCode != http.StatusOK {
+		var h struct {
+			Hata  string `json:"hata"`
+			Ileti string `json:"ileti"`
+		}
+		_ = json.Unmarshal(veri, &h)
+		return &siteHatasi{kod: y.StatusCode, hata: h.Hata, ileti: h.Ileti}
+	}
+	if hedef != nil && json.Unmarshal(veri, hedef) != nil {
+		return errors.New(dil.T("site anlaşılmayan bir yanıt verdi"))
+	}
+	return nil
+}
+
+// siteHatasi, sitenin 200 dışı yanıtıdır.
+type siteHatasi struct {
+	kod         int
+	hata, ileti string
+}
+
+func (h *siteHatasi) Error() string {
+	if h.ileti != "" {
+		return h.ileti
+	}
+	if h.hata != "" {
+		return h.hata
+	}
+	return http.StatusText(h.kod)
+}

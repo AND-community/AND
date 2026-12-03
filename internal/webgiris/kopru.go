@@ -84,8 +84,8 @@ func (s *Servis) kokenKabul(origin string) (string, bool) {
 }
 
 // kopru, yerel köprünün HTTP işleyicisidir. Yalnızca tarayıcıdan (Origin
-// başlıklı) POST /giris/v1 ve ön kontrolü kabul eder; Task 10'daki devir
-// ucu da buradan geçer.
+// başlıklı) POST /giris/v1 ve ön kontrolü kabul eder; devir ucu (devir.go)
+// da buradan geçer.
 func (s *Servis) kopru(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/giris/v1/devir" {
 		s.devirAl(w, r)
@@ -265,9 +265,4 @@ func (s *Servis) sinirAsildi(koken string) string {
 	}
 	s.kokenSayac[koken] = append(son, simdi)
 	return ""
-}
-
-// devirAl, Task 10'da doldurulur.
-func (s *Servis) devirAl(w http.ResponseWriter, r *http.Request) {
-	http.NotFound(w, r)
 }

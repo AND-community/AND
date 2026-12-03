@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"net"
@@ -88,7 +89,11 @@ type Servis struct {
 	sunucu      *http.Server
 	port        int
 	devir       string // devir anahtarı (giris_devir.anahtar)
-	devirIsle   func(baglanti string)
+	// kuyruk, kimlik kilitliyken gelen and:// bağlantılarıdır; kilit
+	// açılınca işlenir.
+	kuyruk []string
+	// tlsAyar, ağ istemcisinin TLS ayarıdır (yalnızca testler değiştirir).
+	tlsAyar *tls.Config
 }
 
 // Yeni, veri dizinindeki ayar ve kayıtlarla servisi kurar; Baslat çağrılana
@@ -104,7 +109,16 @@ func Yeni(dataDir, surum string) (*Servis, error) {
 func (s *Servis) KimlikAyarla(id *stdcrypto.Identity) {
 	s.mu.Lock()
 	s.kimlik = id
+	kuyruk := s.kuyruk
+	s.kuyruk = nil
+	ctx := s.ctx
 	s.mu.Unlock()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	for _, b := range kuyruk {
+		go func(b string) { _ = s.BaglantiAc(ctx, b) }(b)
+	}
 }
 
 // Baslat, ayar açıksa yerel köprüyü dinlemeye başlar; ctx bitince durur.
