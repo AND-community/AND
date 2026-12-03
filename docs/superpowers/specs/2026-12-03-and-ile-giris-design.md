@@ -48,8 +48,8 @@ parola saklama ve sıfırlama derdi yok, doğrulanabilir kimlik var, entegrasyon
 - E-posta, telefon, doğrulanmış e-posta servisi.
 - Tarayıcı eklentisi (yol 3). Protokol, ileride eklenebilecek biçimde taşıyıcıdan bağımsızdır.
 - macOS'ta `and://` kaydı (`.app` paketi gerektirir); macOS'ta yerel köprü ve kodla giriş çalışır.
-- WordPress eklentisi, npm/Packagist/PyPI'ya paket yayını, canlı demo sunucusu (sonraki adımlar; paket
-  yayını kullanıcının hesaplarını ister).
+- npm/Packagist/PyPI'ya ve wordpress.org'a paket yayını, canlı demo sunucusu (sonraki adımlar; yayın
+  kullanıcının hesaplarını ister). WordPress eklentisi bu projede zip olarak yapılır.
 - Sitenin kullanıcıyı AND ağına (forum, sohbet) bağlaması; site yalnızca kimliği alır.
 - OAuth/OpenID Connect sağlayıcısı olmak (merkezi sunucu gerektirir).
 
@@ -261,8 +261,8 @@ Bağlantı reddedilirse (AND kapalı, izin yok) ya da 1,5 saniyede yanıt başla
 
 ### Yol 1 — `and://` + kod
 
-1. Aynı istek. `and-giris.js` bekleme panelini açar (kodu gösterir) ve `and://giris?site=<köken>&kod=<kod>`
-   açar. Tarayıcı ilk seferde "AND açılsın mı?" sorar ("her zaman izin ver" kutusuyla).
+1. Aynı istek. `and-giris.js` bekleme panelini açar (kodu gösterir) ve
+   `and://giris?site=<köken>&kod=<kod>&kesif=<keşif adresi>` açar. Tarayıcı ilk seferde "AND açılsın mı?" sorar ("her zaman izin ver" kutusuyla).
 2. AND (açık değilse başlar; açıksa devralır): keşif belgesini getirir, `GET <istek_adresi>?kod=<kod>`
    ile isteği alır, köken ve alanı denetler, onay penceresini açar.
 3. Onaylanınca giriş belgesini (`kanal: "baglanti"`) `POST <yanit_adresi>` ile sunucuya yollar ve
@@ -424,6 +424,41 @@ Her dilde aynı davranış ve aynı uç noktalar (önek yapılandırılabilir, v
 - Hepsi aynı **test vektörleriyle** (`giris/test-vektorleri.json`) sınanır: geçerli belgeler, her kuralın
   çiğnendiği belgeler, Peer ID örnekleri, alan kuralları.
 
+### Site sahibi için kolay kurulum
+
+Kullanıcının ek isteği (onayla birlikte): "web sitesinin sahibinin de kurulumunu kolaylaştır".
+
+- **Hedef:** en çok üç adım; hesap açma, anahtar üretme, yapılandırma dosyası yok. Tek zorunlu ayar sitenin
+  adresi (`koken`). Kütüphaneler yanlış yapılandırmayı açık iletiyle söyler ("koken https:// ile
+  başlamalı", "sunucu saati 3 dakika kaymış", "PHP'de sodium eklentisi kapalı" gibi).
+- **Her ortam için tek dosya, tek satır:**
+  - **PHP (paylaşımlı barındırma dahil):** `and-giris.php` hem kütüphane hem uç nokta. Sayfaya
+    `<?php require 'and-giris.php'; AndGiris::dugme(); ?>`; uç noktalar aynı dosyadan
+    (`/and-giris.php?u=baslat`) çalışır, sunucuda yönlendirme ayarı gerekmez. Yalnızca kodla başka
+    cihazdan giriş için `.well-known/and-giris.json` dosyası gerekir; yoksa panel, AND'a yazılacak adresi
+    tam olarak gösterir (bkz. aşağıda `kesif`).
+  - **Node.js:** `app.use(andGiris({ koken, girisYapildi }))` (Express) ya da çerçevesiz `http`
+    işleyicisi; `.well-known` kendiliğinden sunulur.
+  - **Python:** bağımlılıksız (Ed25519 doğrulaması saf Python; `cryptography` kuruluysa onu kullanır).
+    Flask için tek satırlık blueprint, Django için `urls` eklentisi, genel WSGI uygulaması.
+  - **Go:** `giris.Isleyici(ayar)` bir `http.Handler`'dır.
+  - **WordPress:** `and-giris` eklentisi (zip). Yükle → etkinleştir → giriş ve kayıt sayfalarında
+    düğme belirir. AND kullanıcısını WordPress kullanıcısına bağlar (yoksa açar; kullanıcı adı görünen
+    addan türetilir, rol sitenin varsayılan rolü). Ayarlar › AND ile giriş sayfası: istenenler, düğme
+    teması, "yalnızca yerel kanal", yeni kayda izin. Kullanıcının profil sayfasında "AND bağla / bağı
+    kaldır". PHP kütüphanesinin üstünde ince bir katman.
+- **Keşif adresi bağlantıda:** `and://giris?site=<köken>&kod=<kod>&kesif=<keşif adresi>`; AND,
+  `.well-known` yerine bu adresi kullanır (aynı kökende olmalı). Yalnızca kodu elle yazan (başka cihaz)
+  kullanıcı için AND önce `https://<alan>/.well-known/and-giris.json`'a bakar; kütüphane `.well-known`
+  sunmuyorsa panel "AND'da şunu yaz: `ornek.com/and-giris.php` · `K7Q4-M2XD`" der ve AND bu adresi keşif
+  adresi olarak dener.
+- **Sağlık uç noktası:** `GET …/saglik` → `{surum, koken, alan, saat, kesif}`. Bu uç ve keşif belgesi
+  `Access-Control-Allow-Origin: *` ile sunulur (herkese açık bilgi), böylece web'deki denetleyici okuyabilir.
+- **Kurulum sihirbazı ve denetleyici** (AND web sitesi › Geliştiriciler › AND ile giriş, TR/EN): platform
+  seç (WordPress, PHP, Node.js, Python, Go), site adresini yaz → kopyalanacak hazır kod ve adımlar.
+  **Kurulumu denetle** düğmesi sitenin sağlık uç noktasını ve keşif belgesini yoklar; saat kayması, yanlış
+  köken, https eksikliği gibi sorunları anlaşılır dille ve çözümüyle gösterir.
+
 ### Örnek site ve belgeler
 
 - `giris/ornek/`: Node.js ile en küçük çalışan site (kaydol, giriş, hesabım, çıkış); README'de 3 komutla
@@ -458,7 +493,12 @@ Her dilde aynı davranış ve aynı uç noktalar (önek yapılandırılabilir, v
 - Uçtan uca: örnek site + gerçek AND (önizleme düzeneği) + başsız Edge (CDP): yol 2 (izin önceden verilmiş
   profil), yol 1 (kod ile, `and://` yerine kodla giriş ekranı), reddetme, süre dolması.
 - Kütüphaneler: her dilin kendi test koşucusu (Go `testing`, Node `node:test`, PHP saf betik, Python
-  `unittest`); dil araçları makinede yoksa o dilin testleri CI'da koşar.
+  `unittest`). Bu bilgisayarda PHP ve Python kurulu değil: testleri için resmi taşınabilir PHP ve Python
+  geçici klasöre indirilir (sistem kurulumu yok); ayrıca AND'ın GitHub Actions'ına bu dillerin işleri eklenir.
+- WordPress eklentisi: PHP sözdizimi denetimi, WordPress işlevleri taklit edilerek birim testleri;
+  gerçek bir WordPress'te deneme (taşınabilir PHP + SQLite eklentisi) yapılabilirse yapılır, yapılamazsa
+  belirtilir.
+- Kurulum denetleyicisi: örnek siteye karşı başsız Edge ile.
 
 ## Uygulama sırası
 
@@ -466,9 +506,10 @@ Her dilde aynı davranış ve aynı uç noktalar (önek yapılandırılabilir, v
 2. Sunucu kütüphaneleri (Node, PHP, Python) + örnek site.
 3. `and-giris.js`.
 4. AND çekirdeği: yerel köprü, şema kaydı, devir, onay penceresi, Bağlı siteler, ayarlar, çeviriler.
-5. Uçtan uca testler, belgeler, web sitesi sayfası.
+5. WordPress eklentisi.
+6. Uçtan uca testler, belgeler, web sitesi sayfası (kurulum sihirbazı + denetleyici).
 
-1–3. adımlar AND çekirdeğine dokunmaz ve hemen başlayabilir. 4. adım, başka oturumun commit'lenmemiş
+1–3, 5 ve 6. adımların çoğu AND çekirdeğine dokunmaz ve hemen başlayabilir. 4. adım, başka oturumun commit'lenmemiş
 bildirim çalışmasının değiştirdiği dosyalara (`cmd/and`, `internal/masaustu`, `dil/ceviriler/tui.json`)
 dokunur: o iş commit'lendikten sonra yapılır ya da ayrı bir dalda (git worktree) yapılıp sonra
 birleştirilir.
@@ -494,7 +535,6 @@ birleştirilir.
 
 ## Sonraki adımlar (bu projenin dışında)
 
-- WordPress eklentisi (sitelerin büyük kısmı WordPress).
-- npm, Packagist, PyPI paketleri (kullanıcının hesaplarıyla).
+- npm, Packagist, PyPI ve wordpress.org yayını (kullanıcının hesaplarıyla).
 - Canlı demo (AND web sitesinin Vercel'inde sunucusuz işlevlerle).
 - Tarayıcı eklentisi (yol 3) ve macOS `and://` kaydı.
