@@ -42,7 +42,7 @@
 
 ## Aşama A — Protokol (Go)
 
-### Görev 1: `giris` paketi — belge, anahtar, kanıt, kod, köken/alan
+### Task 1: `giris` paketi — belge, anahtar, kanıt, kod, köken/alan
 
 **Files:**
 - Create: `giris/doc.go`, `giris/belge.go`, `giris/anahtar.go`, `giris/kod.go`, `giris/koken.go`, `giris/peer.go`
@@ -87,7 +87,7 @@
 - [ ] **Step 5: Koş** — `go test ./giris/` → PASS; `go vet ./giris/`.
 - [ ] **Step 6: Commit** — `git add giris/ && git commit` ("giris: AND ile giriş protokol paketi ve test vektörleri").
 
-### Görev 2: Go sunucu işleyicisi `giris.Isleyici`
+### Task 2: Go sunucu işleyicisi `giris.Isleyici`
 
 **Files:**
 - Create: `giris/sunucu.go`, `giris/depo.go`, `giris/sunucu_test.go`
@@ -115,14 +115,14 @@
 
 ## Aşama B — Site tarafı kütüphaneleri
 
-### Görev 3: Taşınabilir PHP ve Python (yalnızca test için)
+### Task 3: Taşınabilir PHP ve Python (yalnızca test için)
 
 **Files:** yok (scratchpad).
 
 - [ ] **Step 1:** Resmi taşınabilir PHP 8.3 NTS x64 zip'ini (windows.php.net) ve Python 3.12 embeddable zip'ini (python.org) scratchpad'de ayrı boş klasörlere indir; sha256'yı sitenin yayımladığıyla karşılaştır. PHP için `php.ini`'de `extension_dir="ext"` ve `extension=sodium`, `extension=openssl`.
 - [ ] **Step 2:** `php -r "var_dump(function_exists('sodium_crypto_sign_verify_detached'));"` → `bool(true)`; `python -c "import hashlib, hmac; print('tamam')"` → `tamam`.
 
-### Görev 4: Node.js kütüphanesi
+### Task 4: Node.js kütüphanesi
 
 **Files:**
 - Create: `giris/node/and-giris.js`, `giris/node/test.js`, `giris/node/package.json` (`"name":"and-giris"`, `"main":"and-giris.js"`, `"engines":{"node":">=18"}`, bağımlılık yok)
@@ -138,7 +138,7 @@
 - [ ] **Step 4:** `node --test giris/node/test.js` → PASS.
 - [ ] **Step 5: Commit** ("giris/node: Node.js kütüphanesi").
 
-### Görev 5: Python kütüphanesi
+### Task 5: Python kütüphanesi
 
 **Files:**
 - Create: `giris/python/and_giris.py`, `giris/python/test_and_giris.py`
@@ -151,7 +151,7 @@
 - [ ] **Step 4:** aynı komut → PASS.
 - [ ] **Step 5: Commit** ("giris/python: bağımlılıksız Python kütüphanesi").
 
-### Görev 6: PHP kütüphanesi (yönlendirmesiz tek dosya)
+### Task 6: PHP kütüphanesi (yönlendirmesiz tek dosya)
 
 **Files:**
 - Create: `giris/php/and-giris.php`, `giris/php/and-giris-ayar.ornek.php`, `giris/php/test.php`
@@ -167,7 +167,7 @@
 - [ ] **Step 4:** aynı komut → `TAMAM` ve çıkış 0; `<php> -l giris/php/and-giris.php`.
 - [ ] **Step 5: Commit** ("giris/php: yönlendirmesiz tek dosya PHP kütüphanesi").
 
-### Görev 7: Tarayıcı kitaplığı `and-giris.js`
+### Task 7: Tarayıcı kitaplığı `and-giris.js`
 
 **Files:**
 - Create: `giris/js/and-giris.js`, `giris/js/test.js`, `giris/js/logo.svg` (AND logosunun tek renkli SVG'si; dosyaya gömülür)
@@ -184,7 +184,7 @@
 - [ ] **Step 4:** `node --test giris/js/test.js` → PASS; dosya boyutu gzip ≤ 15 KB (`node -e` ile ölç).
 - [ ] **Step 5: Commit** ("giris/js: tarayıcı kitaplığı (düğme, yerel köprü, and:// + kod)").
 
-### Görev 8: Örnek site
+### Task 8: Örnek site
 
 **Files:**
 - Create: `giris/ornek/sunucu.js`, `giris/ornek/sayfalar/` (giris.html, hesabim.html), `giris/ornek/README.md`
@@ -198,7 +198,7 @@
 
 ## Aşama C — AND çekirdeği (`web-giris` dalında, git worktree)
 
-### Görev 9: `internal/webgiris` servisi ve yerel köprü
+### Task 9: `internal/webgiris` servisi ve yerel köprü
 
 **Files:**
 - Create: `internal/webgiris/servis.go`, `kopru.go`, `kayit.go`, `ayar.go`, `servis_test.go`, `kopru_test.go`
@@ -228,7 +228,7 @@
 - [ ] **Step 4:** → PASS; `go vet`.
 - [ ] **Step 5: Commit** ("webgiris: yerel köprü ve onay servisi").
 
-### Görev 10: `and://` bağlantısı, kodla giriş, devir, şema kaydı
+### Task 10: `and://` bağlantısı, kodla giriş, devir, şema kaydı
 
 **Files:**
 - Create: `internal/webgiris/baglanti.go`, `istemci.go`, `devir.go`, `sema_windows.go`, `sema_linux.go`, `sema_diger.go`, `baglanti_test.go`
@@ -245,7 +245,7 @@
 - [ ] **Step 2:** → FAIL. **Step 3:** yaz. **Step 4:** → PASS.
 - [ ] **Step 5: Commit** ("webgiris: and:// bağlantısı, kodla giriş, devir ve şema kaydı").
 
-### Görev 11: Masaüstü arayüzü
+### Task 11: Masaüstü arayüzü
 
 **Files:**
 - Modify: `internal/masaustu/cekirdek.go` (`Cekirdek.WebGiris *webgiris.Servis`), `internal/masaustu/api.go` (yollar), `internal/masaustu/metinler.go`, `internal/masaustu/web/uygulama.js`, `internal/masaustu/web/uygulama.css`, `internal/masaustu/pencere_windows.go` (öne getirme)
@@ -259,7 +259,7 @@
 - [ ] **Step 4:** → PASS; önizlemede (ONIZLEME) başsız Edge ile diyalog ve ayar kartının ekran görüntüsü, sayfa hatası yok.
 - [ ] **Step 5: Commit** ("masaustu: AND ile giriş onayı ve Bağlı siteler").
 
-### Görev 12: Terminal arayüzü
+### Task 12: Terminal arayüzü
 
 **Files:**
 - Create: `internal/tui/webgiris.go`, `internal/tui/webgiris_test.go`
@@ -271,7 +271,7 @@
 - [ ] **Step 2:** → FAIL. **Step 3:** yaz (çeviriler `tui.json`'a yalnızca ekleyerek). **Step 4:** → PASS.
 - [ ] **Step 5: Commit** ("tui: AND ile giriş onayı ve Bağlı siteler").
 
-### Görev 13: `cmd/and` bağlantısı, belgeler, gizlilik
+### Task 13: `cmd/and` bağlantısı, belgeler, gizlilik
 
 **Files:**
 - Modify: `cmd/and/main.go` (`--giris <bağlantı>`: kilitten önce `webgiris.Devret`; başarısızsa normal açılış ve bağlantı kimlik açılınca işlenir; servis kurulumu, `KimlikAyarla`, `SemaKaydet(os.Executable())`), `cmd/and/komut.go` (`--giris` bayrağı yardımda), `GIZLILIK.md`, `README.md`, `README.tr.md`, `SECURITY.md` (köprü ve tehdit özeti)
@@ -283,7 +283,7 @@
 
 ## Aşama D — Kolay kurulum, WordPress, uçtan uca, yayın
 
-### Görev 14: WordPress eklentisi
+### Task 14: WordPress eklentisi
 
 **Files:**
 - Create: `giris/wordpress/and-giris/and-giris.php` (eklenti başlığı: Plugin Name "AND ile Giriş", Requires PHP 7.4, Text Domain `and-giris`), `giris/wordpress/and-giris/readme.txt`, `giris/wordpress/and-giris/languages/` (tr/en … .po/.mo yerine PHP dizileri), `giris/wordpress/test.php`, `giris/wordpress/paketle.js` (kütüphane dosyalarını kopyalayıp `and-giris.zip` üretir)
@@ -296,7 +296,7 @@
 - [ ] **Step 5:** Mümkünse taşınabilir PHP + WordPress + SQLite Database Integration eklentisiyle gerçek kurulumda giriş denenir; yapılamazsa rapor edilir.
 - [ ] **Step 6: Commit** ("giris/wordpress: WordPress eklentisi").
 
-### Görev 15: Uçtan uca test
+### Task 15: Uçtan uca test
 
 **Files:**
 - Create: `giris/e2e/calistir.js` (örnek siteyi ve AND önizlemesini başlatır, başsız Edge'i CDP ile sürer), `giris/e2e/README.md`
@@ -305,7 +305,7 @@
 - [ ] **Step 2:** `node giris/e2e/calistir.js` → 4 senaryo `TAMAM`, sayfa hatası yok; ekran görüntüleri scratchpad'e.
 - [ ] **Step 3: Commit** ("giris/e2e: uçtan uca testler").
 
-### Görev 16: Belgeler ve CI
+### Task 16: Belgeler ve CI
 
 **Files:**
 - Create: `giris/README.md`, `giris/README.tr.md` (15 dakikada kurulum: WordPress, PHP, Node, Python, Go; SSS; güvenlik notları; `yalnizYerel`; alan seçimi)
@@ -314,7 +314,7 @@
 - [ ] **Step 2:** CI'daki her komut yerelde bir kez elle çalıştırılır (PHP/Python taşınabilir sürümlerle) ve geçer; işlerin GitHub'daki ilk koşusu push'tan sonradır (push kullanıcı onayıyla). README'lere jsDelivr adresi sabit sürümle ve SRI özetiyle yazılır.
 - [ ] **Step 3: Commit** ("giris: belgeler ve CI işleri").
 
-### Görev 17: Web sitesi — geliştirici sayfası, kurulum sihirbazı, denetleyici (AND web sitesi deposu)
+### Task 17: Web sitesi — geliştirici sayfası, kurulum sihirbazı, denetleyici (AND web sitesi deposu)
 
 **Files (AND web sitesi):**
 - Modify: `tools/olustur.js` (yeni sayfa çifti `gelistiriciler/and-ile-giris/` EN + `tr/gelistiriciler/and-ile-giris/` TR; bu sayfa için CSP `connect-src https:`), `tools/denetle.js` (EN/TR eşliği), `assets/css/site.css`
