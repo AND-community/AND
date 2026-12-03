@@ -123,6 +123,22 @@ func (s *Servis) BaglantiAc(ctx context.Context, b string) error {
 	return s.yol1(ctx, bg)
 }
 
+// KodDenetle, Kodla giriş'in adresini ve kodunu ağa çıkmadan denetler
+// (arayüz hatayı hemen gösterir; giriş KodlaGiris ile arka planda sürer).
+func (s *Servis) KodDenetle(adres, kod string) error {
+	a := s.Ayarlar()
+	if !a.Acik {
+		return errors.New(dil.T("AND ile Giriş kapalı (Ayarlar › Web siteleriyle giriş)"))
+	}
+	if _, _, err := adresCoz(adres, a.Gelistirici); err != nil {
+		return err
+	}
+	if _, ok := giris.KodNormalize(kod); !ok {
+		return errors.New(dil.T("kod geçersiz: 8 karakter olmalı (ör. K7Q4-M2XD)"))
+	}
+	return nil
+}
+
 // KodlaGiris, kullanıcının AND'a yazdığı site adresi ve kodla girişi
 // başlatır (başka cihazdaki sayfa için).
 func (s *Servis) KodlaGiris(ctx context.Context, adres, kod string) error {

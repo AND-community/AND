@@ -52,6 +52,7 @@ var (
 	pGetDpiForSystem               = user32.NewProc("GetDpiForSystem")
 	pGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	pIsIconic                      = user32.NewProc("IsIconic")
+	pFlashWindowEx                 = user32.NewProc("FlashWindowEx")
 	pGetClientRect                 = user32.NewProc("GetClientRect")
 	pGetForegroundWindow           = user32.NewProc("GetForegroundWindow")
 	pDwmSetWindowAttribute         = dwmapi.NewProc("DwmSetWindowAttribute")
@@ -70,6 +71,9 @@ const (
 
 	wsOverlappedWindow = 0x00CF0000
 	swShow             = 5
+	swRestore          = 9
+	flashwTray         = 0x2
+	flashwTimerNoFG    = 0xc
 	swShowNormal       = 1
 	smCxScreen         = 0
 	smCyScreen         = 1
@@ -143,6 +147,33 @@ var (
 )
 
 func (p *winPencere) kapandi() <-chan struct{} { return p.c }
+
+// flashBilgisi, FlashWindowEx'in FLASHWINFO yapısıdır.
+type flashBilgisi struct {
+	boyut  uint32
+	hwnd   uintptr
+	bayrak uint32
+	sayi   uint32
+	aralik uint32
+}
+
+// oneGetir, pencereyi öne getirir (ör. bir siteden giriş onayı gelince):
+// simge durumundaysa geri getirir; Windows başka bir uygulamanın önüne
+// geçmeye izin vermezse görev çubuğundaki düğmesini yanıp söndürür.
+func (p *winPencere) oneGetir() {
+	h := p.hwnd.Load()
+	if h == 0 {
+		return
+	}
+	if kucuk(h) {
+		pShowWindow.Call(h, swRestore)
+	}
+	if r, _, _ := pSetForegroundWindow.Call(h); r == 0 {
+		f := flashBilgisi{hwnd: h, bayrak: flashwTray | flashwTimerNoFG, sayi: 3}
+		f.boyut = uint32(unsafe.Sizeof(f))
+		pFlashWindowEx.Call(uintptr(unsafe.Pointer(&f)))
+	}
+}
 
 func (p *winPencere) kapat() {
 	if h := p.hwnd.Load(); h != 0 {

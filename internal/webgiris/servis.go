@@ -97,9 +97,13 @@ type Servis struct {
 }
 
 // Yeni, veri dizinindeki ayar ve kayıtlarla servisi kurar; Baslat çağrılana
-// dek dinlemez.
-func Yeni(dataDir, surum string) (*Servis, error) {
-	return &Servis{dataDir: dataDir, surum: surum, portlar: varsayilanPortlar, saat: time.Now,
+// dek dinlemez. portlar verilmezse köprü 47391, 47392, 47393'ü dener
+// (testler kendi boş portlarını verir).
+func Yeni(dataDir, surum string, portlar ...int) (*Servis, error) {
+	if len(portlar) == 0 {
+		portlar = varsayilanPortlar
+	}
+	return &Servis{dataDir: dataDir, surum: surum, portlar: portlar, saat: time.Now,
 		ayar: ayarOku(dataDir), siteler: sitelerOku(dataDir), bekleyenler: map[string]*bekleyen{},
 		kokenSayac: map[string][]time.Time{}, olaylar: make(chan Olay, 64)}, nil
 }

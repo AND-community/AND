@@ -16,20 +16,26 @@ package masaustu
 // başlatır.
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
+	agiris "github.com/lucian95511/and/giris"
 	"github.com/lucian95511/and/internal/chatlog"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
@@ -37,6 +43,7 @@ import (
 	"github.com/lucian95511/and/internal/profile"
 	"github.com/lucian95511/and/internal/storage"
 	"github.com/lucian95511/and/internal/tui"
+	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/pluginapi/pluginapitest"
 	"github.com/lucian95511/and/ui"
@@ -260,9 +267,11 @@ func TestOnizleme(t *testing.T) {
 		u.giris.mu.Lock()
 		u.giris.asama = asamaBasliyor
 		u.giris.mu.Unlock()
+		wg := onizlemeWebGiris(t, ben)
 		u.cek.Store(yeniCekirdek(dir, Cekirdek{Kimlik: ben, Forum: f, Sohbet: sohbet, Profil: prof, Eklentiler: eklentiler,
-			OkunmamisDM: func() int { return 2 }, Harici: &sahteHarici{}}))
+			OkunmamisDM: func() int { return 2 }, Harici: &sahteHarici{}, WebGiris: wg}))
 		go u.olaylariIlet(context.Background(), u.cek.Load())
+		go u.webGirisIlet(context.Background(), u.cek.Load())
 	}
 	u.sv.baslat()
 	defer u.sv.kapat()
@@ -277,4 +286,47 @@ func TestOnizleme(t *testing.T) {
 	t.Logf("ADRES http://%s/ac?kod=onizleme", u.sv.adres)
 	fmt.Printf("ADRES http://%s/ac?kod=onizleme\n", u.sv.adres)
 	time.Sleep(sure)
+}
+
+// onizlemeWebGiris, iki bağlı sitesi olan bir AND ile Giriş servisi kurar.
+// ONIZLEME_WEBGIRIS=1 ise açılıştan 6 sn sonra bir sitenin giriş isteği gelir
+// (onay diyaloğu); ONIZLEME_WEBGIRIS=baglanti ise istek and:// yolundan gelir
+// gibi (kanal baglanti) gösterilir.
+func onizlemeWebGiris(t *testing.T, ben *stdcrypto.Identity) *webgiris.Servis {
+	t.Helper()
+	dir := t.TempDir()
+	simdi := time.Now().UTC()
+	siteler := []webgiris.SiteKaydi{
+		{Alan: "ornek-magaza.com", Koken: "https://ornek-magaza.com", Ad: "Örnek Mağaza", Ilk: simdi.Add(-72 * time.Hour), Son: simdi.Add(-2 * time.Hour),
+			Istenenler: []string{"ad"}, Paylasilanlar: []string{"ad"}, Hatirla: true},
+		{Alan: "kodcu.dev", Koken: "https://kodcu.dev", Ad: "Kodcu", Ilk: simdi.Add(-240 * time.Hour), Son: simdi.Add(-50 * time.Hour),
+			Istenenler: []string{"ad", "and_kimligi"}, Paylasilanlar: []string{"ad", "and_kimligi"}},
+	}
+	veri, _ := json.Marshal(siteler)
+	if err := os.WriteFile(filepath.Join(dir, "giris_siteler.json"), veri, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wg, err := webgiris.Yeni(dir, "onizleme", bosPort(t), bosPort(t), bosPort(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wg.KimlikAyarla(ben)
+	if err := wg.Baslat(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("ONIZLEME_WEBGIRIS") != "" {
+		go func() {
+			time.Sleep(6 * time.Second)
+			ist, _ := agiris.IstekUret("https://ornek.com", "", "Örnek Site", []string{"ad", "and_kimligi"}, []string{"ad"}, time.Now())
+			b, _ := json.Marshal(ist)
+			r, _ := http.NewRequest("POST", "http://127.0.0.1:"+strconv.Itoa(wg.Port())+"/giris/v1", bytes.NewReader(b))
+			r.Header.Set("Origin", "https://ornek.com")
+			r.Header.Set("Content-Type", "application/json")
+			if y, err := http.DefaultClient.Do(r); err == nil {
+				io.Copy(io.Discard, y.Body)
+				y.Body.Close()
+			}
+		}()
+	}
+	return wg
 }

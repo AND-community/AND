@@ -368,6 +368,8 @@
     k.addEventListener("sohbet", (e) => iletiGeldi(JSON.parse(e.data)));
     k.addEventListener("sohbet-gecmis", () => { if (D.gorunum === "sohbet") sohbetYukle(); });
     k.addEventListener("forum", () => forumYukleGecikmeli());
+    // Bir web sitesinden "AND ile Giriş" isteği, iptali ya da sonucu.
+    k.addEventListener("webgiris", (e) => webGirisOlayi(JSON.parse(e.data)));
     // Açılışta arka planda başlayan eklentiler (kenar çubuğunda yeşil nokta).
     k.addEventListener("terminaller", () => { if (D.asama === "uygulama") oturumlariYukle(); });
   }
@@ -386,6 +388,7 @@
     await oturumlariYukle();
     forumYukle();
     ciz();
+    webGirisEsitle();
   }
 
   // ── Giriş ekranları ───────────────────────────────────────────────────
@@ -1087,6 +1090,7 @@
     ["gorunum", "palet", K("Görünüm")],
     ["dil", "dil", K("Dil")],
     ["eklentiler", "eklenti", K("Eklentiler")],
+    ["webgiris", "kure", K("Web siteleriyle giriş")],
     ["ag", "ag", K("Ağ")],
   ];
 
@@ -1123,6 +1127,7 @@
         case "gorunum": return await gorunumSekmesi(ic);
         case "dil": return dilSekmesi(ic);
         case "eklentiler": return await eklentilerSekmesi(ic);
+        case "webgiris": return await webGirisSekmesi(ic);
         case "ag": {
           await agSekmesi(ic);
           // Her 5 saniyede yenilenir; yeni içerik o an ekrandakinin yerine
@@ -1410,6 +1415,137 @@
           el("p", { class: "aciklama" }, t("Açıkken VS Code'daki AND eklentisi bu AND'a bağlanır: forum, mesajlar, sohbet, site ve DeltaX. Bağlantıya yalnızca bu bilgisayardaki kendi kullanıcı hesabın erişebilir.")),
           h.ortamdan ? el("p", { class: "aciklama soluk" }, t("AND_ENABLE_EXTERNAL_API ile açık; buradan kapatılamaz")) : null),
         el("div", { class: "islemler" }, el("label", { class: "anahtar" }, anahtar, el("span"))))));
+  }
+
+  // ── AND ile Giriş (web siteleri) ────────────────────────────────────────
+  // Bir site "AND ile kaydol / giriş yap" dediğinde AND kullanıcıya sorar:
+  // hangi site, eşleşme kodu, paylaşılacaklar. Karar /api/webgiris/karar'a
+  // gider; sayfa kapanırsa (iptal olayı) diyalog kendiliğinden kapanır.
+
+  const webGirisDiyaloglari = new Map(); // onay kimliği → kapat
+
+  function webGirisOlayi(v) {
+    if (v.tur === "onay") webGirisDiyalogu(v.onay);
+    else if (v.tur === "iptal") {
+      const kapat = webGirisDiyaloglari.get(v.id);
+      webGirisDiyaloglari.delete(v.id);
+      if (kapat) kapat();
+    } else if (v.tur === "bildirim") bildir(v.metin, v.hata ? "hata" : "iyi");
+  }
+
+  // webGirisEsitle, açılışta bekleyen onayları açar (akış bağlanmadan gelmiş olabilirler).
+  async function webGirisEsitle() {
+    try {
+      const r = await api("/api/webgiris");
+      for (const o of r.bekleyenler || []) webGirisDiyalogu(o);
+    } catch { /* AND ile Giriş yok */ }
+  }
+
+  function kisaKimlik(p) {
+    return p && p.length > 14 ? p.slice(0, 8) + "…" + p.slice(-4) : p || "";
+  }
+
+  function webGirisDiyalogu(o) {
+    if (webGirisDiyaloglari.has(o.id)) return;
+    const ist = o.istek;
+    const istenen = (x) => (ist.istenenler || []).includes(x);
+    const zorunlu = (x) => (ist.zorunlu || []).includes(x);
+    let karar = false;
+    const secim = (etiket, deger, varsayilan, kilitli) => {
+      const kutu = el("input", { type: "checkbox", checked: varsayilan || kilitli, disabled: kilitli });
+      return { kutu, satir: el("label", { class: "webgiris-secim" }, kutu, el("span", null, etiket), deger ? el("span", { class: "soluk es-aralikli" }, deger) : null,
+        kilitli ? el("span", { class: "rozet" }, t("site zorunlu tutuyor")) : null) };
+    };
+    const ad = istenen("ad") ? secim(t("Görünen ad"), o.ad || t("adsız"), true, zorunlu("ad")) : null;
+    const kimlik = istenen("and_kimligi") ? secim(t("AND kimliğin"), kisaKimlik(o.peer), false, zorunlu("and_kimligi")) : null;
+    const hatirla = o.kanal === "yerel" ? secim(t("Bu siteyi hatırla: bir dahaki sefere sormadan giriş yap"), "", false, false) : null;
+    const govde = el("div", { class: "webgiris" },
+      el("div", { class: "webgiris-ust" },
+        el("div", null, el("div", { class: "webgiris-site" }, ist.ad || ist.alan), el("div", { class: "soluk es-aralikli" }, ist.koken)),
+        el("div", { class: "webgiris-kod es-aralikli", title: t("Sayfadaki kod bununla aynı olmalı") }, ist.kod || "")),
+      o.kanal === "yerel"
+        ? el("p", { class: "webgiris-dogrulandi" }, ikon("muhur"), tf("Tarayıcın bu isteğin %s adresinden geldiğini doğruladı.", ist.koken))
+        : el("p", { class: "webgiris-uyari" }, ikon("uyari"), tf("Bu isteği tarayıcında %s sitesinde sen başlattıysan ve sayfadaki kod bununla aynıysa onayla.", ist.alan)),
+      o.gelistirici ? el("p", { class: "rozet uyari" }, t("geliştirici kipi")) : null,
+      ad || kimlik ? el("h4", null, t("Paylaşılacaklar")) : null,
+      ad ? ad.satir : null,
+      kimlik ? kimlik.satir : null,
+      el("p", { class: "paragraf soluk" }, t("Site yalnızca bu siteye özel bir kimlik alır; siteler seni birbirleriyle eşleştiremez. E-posta ya da parola paylaşılmaz.")),
+      hatirla ? hatirla.satir : null);
+    const gonder = async (onay) => {
+      karar = true;
+      try {
+        await api("/api/webgiris/karar", { id: o.id, onay, ad: !!(ad && ad.kutu.checked), and_kimligi: !!(kimlik && kimlik.kutu.checked), hatirla: !!(hatirla && hatirla.kutu.checked) });
+        if (onay && o.kanal === "yerel") bildir(tf("%s sitesine giriş yapılıyor…", ist.alan), "iyi");
+      } catch (e) { bildir(e.message, "hata"); }
+    };
+    const kapat = pencereAc({
+      baslik: tf(o.ilk ? "%s hesap açmak istiyor" : "%s giriş yapmak istiyor", ist.alan),
+      govde,
+      dugmeler: [
+        el("button", { class: "dugme", on: { click: () => { gonder(false); kapat(); } } }, tb("vazgeç")),
+        el("button", { class: "dugme birincil", on: { click: () => { gonder(true); kapat(); } } }, ikon("muhur"), o.ilk ? t("Kaydol") : t("Giriş yap")),
+      ],
+      kapaninca: () => {
+        // Diyalog kararsız kapandıysa (Esc, perde) reddedilmiş sayılır;
+        // iptal olayıyla kapandıysa onay zaten yok.
+        if (!karar && webGirisDiyaloglari.has(o.id)) api("/api/webgiris/karar", { id: o.id, onay: false }).catch(() => {});
+        webGirisDiyaloglari.delete(o.id);
+      },
+    });
+    webGirisDiyaloglari.set(o.id, kapat);
+  }
+
+  async function webGirisSekmesi(ic) {
+    const r = await api("/api/webgiris");
+    if (!r.var) { bosalt(ic, bosDurum("kure", t("AND ile Giriş bu AND'da yok"))); return; }
+    const anahtarli = (baslik, aciklama, deger, degisti) => {
+      const k = el("input", { type: "checkbox", checked: deger, "aria-label": baslik });
+      k.addEventListener("change", () => degisti(k));
+      return el("div", { class: "eklenti-karti" },
+        el("div", { class: "bilgi" }, el("div", { class: "ad" }, baslik), el("p", { class: "aciklama" }, aciklama)),
+        el("div", { class: "islemler" }, el("label", { class: "anahtar" }, k, el("span"))));
+    };
+    const ayarla = async (k, alan) => {
+      try {
+        const g = { acik: r.acik, gelistirici: r.gelistirici };
+        g[alan] = k.checked;
+        const y = await api("/api/webgiris/ayar", g);
+        r.acik = y.acik; r.gelistirici = y.gelistirici;
+        bildir(t("Kaydedildi."), "iyi");
+      } catch (e) { k.checked = !k.checked; bildir(e.message, "hata"); }
+    };
+    const adres = el("input", { class: "girdi", placeholder: "ornek.com", "aria-label": t("Site adresi"), autocomplete: "off" });
+    const kod = el("input", { class: "girdi es-aralikli", placeholder: "K7Q4-M2XD", "aria-label": t("Kod"), autocomplete: "off", maxlength: 12 });
+    const kodGonder = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/webgiris/kod", { adres: adres.value, kod: kod.value });
+        bildir(t("Siteyle bağlantı kuruluyor; onay penceresi birazdan açılır."), "bilgi");
+        kod.value = "";
+      } catch (err) { bildir(err.message, "hata"); }
+    };
+    const siteKarti = (s) => el("div", { class: "eklenti-karti" },
+      el("div", { class: "eklenti-simgesi" }, ikon("kure")),
+      el("div", { class: "bilgi" },
+        el("div", { class: "ad" }, s.ad || s.alan, s.hatirla ? el("span", { class: "rozet" }, t("hatırlanıyor")) : null),
+        el("div", { class: "ust-bilgi" }, s.alan + " · " + tf("son giriş %s", neZaman(s.son))),
+        el("div", { class: "izinler" }, (s.paylasilanlar || []).map((p) => el("span", { class: "rozet kategori" }, p === "ad" ? t("görünen ad") : t("AND kimliği"))))),
+      el("div", { class: "islemler" }, el("button", { class: "dugme kucuk", on: { click: async () => {
+        if (!await onayla(tf("%s unutulsun mu?", s.alan), t("Bu bilgisayardaki kaydı ve hatırlamayı siler. Sitedeki hesabın silinmez; ona yeniden AND ile girebilirsin."), t("Unut"), true)) return;
+        try { await api("/api/webgiris/unut", { alan: s.alan }); sayfaCiz(); } catch (e) { bildir(e.message, "hata"); }
+      } } }, t("Unut"))));
+    bosalt(ic,
+      el("div", { class: "bolum" }, el("h3", null, t("Web sitelerine AND ile giriş")),
+        el("div", { class: "kutu" },
+          anahtarli(t("AND ile Giriş"), t("Açıkken \"AND ile kaydol\" düğmesi olan siteler, senin onayınla seni AND kimliğinle tanır. Her siteye ayrı bir kimlik verilir; e-posta ya da parola paylaşılmaz."), r.acik, (k) => ayarla(k, "acik")),
+          anahtarli(t("Geliştirici kipi"), t("http://localhost adreslerindeki sitelere de izin verir. Yalnızca kendi bilgisayarında site geliştirirken aç."), r.gelistirici, (k) => ayarla(k, "gelistirici")))),
+      el("div", { class: "bolum" }, el("h3", null, t("Kodla giriş")),
+        el("p", { class: "paragraf soluk" }, t("Başka bir cihazdaki (ör. telefondaki) sayfada AND ile giriş yapıyorsan, sayfanın gösterdiği adresi ve kodu buraya yaz.")),
+        el("form", { class: "kodla-giris", on: { submit: kodGonder } }, adres, kod, el("button", { class: "dugme birincil", type: "submit" }, ikon("muhur"), t("Giriş yap")))),
+      el("div", { class: "bolum" }, el("h3", null, t("Bağlı siteler")),
+        el("p", { class: "paragraf soluk" }, t("AND ile giriş yaptığın siteler. Bu kayıt yalnızca bu bilgisayardadır.")),
+        r.siteler && r.siteler.length ? el("div", { class: "kutu" }, r.siteler.map(siteKarti)) : el("p", { class: "soluk" }, t("Henüz AND ile giriş yaptığın bir site yok."))));
   }
 
   async function eklentilerSekmesi(ic) {

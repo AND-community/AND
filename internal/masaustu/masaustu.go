@@ -36,6 +36,8 @@ type pencere interface {
 	kapandi() <-chan struct{}
 	// kapat, pencereyi kapatır; birden çok kez çağrılabilir.
 	kapat()
+	// oneGetir, pencereyi öne getirir (ör. bir siteden giriş onayı gelince).
+	oneGetir()
 }
 
 // Uygulama, açık bir masaüstü arayüzüdür.
@@ -132,6 +134,7 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	u.cek.Store(d)
 	u.yayin.gonder("hazir", true)
 	go u.olaylariIlet(ctx, d)
+	go u.webGirisIlet(ctx, d)
 	// İzinleri onaylı eklentiler AND açılınca arka planda başlar (bkz.
 	// eklentileriBaslat).
 	go u.eklentileriBaslat(d)
@@ -186,6 +189,9 @@ type tarayiciPenceresi struct {
 
 func (t *tarayiciPenceresi) kapandi() <-chan struct{} { return t.c }
 func (t *tarayiciPenceresi) kapat()                   { t.once.Do(func() { close(t.c) }) }
+
+// oneGetir, tarayıcı sekmesini öne getiremez (tarayıcı izin vermez).
+func (t *tarayiciPenceresi) oneGetir() {}
 
 // kimlikVar, kimlik dosyasının bulunup bulunmadığıdır.
 func kimlikVar(yol string) bool {

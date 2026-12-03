@@ -18,6 +18,7 @@ import (
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/profile"
 	"github.com/lucian95511/and/internal/tui"
+	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/ui"
 )
@@ -49,6 +50,11 @@ type Cekirdek struct {
 	// Harici, VS Code bağlantısını (eklenti API'sinin harici dinleyicisi)
 	// açıp kapatır; nil ise Ayarlar'da gösterilmez.
 	Harici HariciDenetim
+	// WebGiris, "AND ile Giriş"tir (web sitelerine AND kimliğiyle giriş);
+	// nil ise Ayarlar'da gösterilmez. WebGirisSema, ayar açılıp kapanınca
+	// and:// kaydını yapar ya da siler (nil olabilir).
+	WebGiris     *webgiris.Servis
+	WebGirisSema func(acik bool)
 }
 
 // cekirdek, Cekirdek'in arayüz tarafındaki çalışma durumudur.

@@ -949,3 +949,18 @@ h3.a-baslik { font-size: 15px; }
 @media (prefers-reduced-motion: reduce) {
   .a-mesgul::after, .a-ilerleme.belirsiz > div { animation: none; }
 }
+
+/* AND ile Giriş: onay diyaloğu ve Ayarlar › Web siteleriyle giriş */
+.webgiris { display: flex; flex-direction: column; gap: 10px; min-width: min(440px, 80vw); }
+.webgiris-ust { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.webgiris-site { font-weight: 700; font-size: 16px; color: var(--baslik); }
+.webgiris-kod { font-weight: 700; font-size: 18px; letter-spacing: 2px; padding: 6px 10px; border-radius: var(--r-k); background: var(--vurgu-zemin); color: var(--vurgu-yazi); white-space: nowrap; }
+.webgiris-dogrulandi, .webgiris-uyari { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
+.webgiris-dogrulandi { color: var(--iyi); }
+.webgiris-uyari { color: var(--uyari); }
+.webgiris-dogrulandi svg, .webgiris-uyari svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.webgiris h4 { margin: 6px 0 0; }
+.webgiris-secim { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.kodla-giris { display: flex; gap: 8px; flex-wrap: wrap; max-width: 640px; }
+.kodla-giris .girdi { flex: 1 1 220px; }
+.kodla-giris .girdi.es-aralikli { flex: 0 1 150px; letter-spacing: 1px; text-transform: uppercase; }

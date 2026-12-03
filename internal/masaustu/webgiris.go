@@ -1,0 +1,164 @@
+package masaustu
+
+// webgiris.go — "AND ile Giriş"in masaüstü yüzü: web sitelerinden gelen giriş
+// isteklerinin onay diyaloğu (canlı akışta "webgiris" olayı), Ayarlar › Web
+// siteleriyle giriş (aç/kapat, geliştirici kipi, Bağlı siteler, kodla giriş).
+// İşin kendisi internal/webgiris'tedir.
+
+import (
+	"context"
+	"crypto/ed25519"
+	"net/http"
+
+	"github.com/lucian95511/and/dil"
+	agiris "github.com/lucian95511/and/giris"
+	"github.com/lucian95511/and/internal/webgiris"
+)
+
+// onayJSON, onay diyaloğunun verisidir: istek, kanal ve kullanıcının
+// paylaşabileceği ad ve AND kimliği.
+func onayJSON(o webgiris.Onay, d *cekirdek) map[string]any {
+	ad, peer := "", ""
+	if d.Kimlik != nil {
+		ad = d.Kimlik.Name()
+		peer = agiris.PeerID(d.Kimlik.PrivateKey().Public().(ed25519.PublicKey))
+	}
+	return map[string]any{"id": o.ID, "istek": o.Istek, "kanal": o.Kanal, "ilk": o.Ilk, "gelistirici": o.Gelistirici, "ad": ad, "peer": peer}
+}
+
+// webGirisIlet, servisin olaylarını arayüze iletir; yeni bir onayda
+// pencere öne gelir.
+func (u *Uygulama) webGirisIlet(ctx context.Context, d *cekirdek) {
+	if d == nil || d.WebGiris == nil {
+		return
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-u.bitti:
+			return
+		case o := <-d.WebGiris.Olaylar():
+			switch {
+			case o.Onay != nil:
+				u.yayin.gonder("webgiris", map[string]any{"tur": "onay", "onay": onayJSON(*o.Onay, d)})
+				if u.pen != nil {
+					u.pen.oneGetir()
+				}
+			case o.Iptal != "":
+				u.yayin.gonder("webgiris", map[string]any{"tur": "iptal", "id": o.Iptal})
+			case o.Bildirim != "":
+				u.yayin.gonder("webgiris", map[string]any{"tur": "bildirim", "metin": o.Bildirim, "hata": o.Hata})
+			}
+		}
+	}
+}
+
+func webGirisDurumu(d *cekirdek) map[string]any {
+	if d.WebGiris == nil {
+		return map[string]any{"var": false}
+	}
+	a := d.WebGiris.Ayarlar()
+	bekleyenler := []map[string]any{}
+	for _, o := range d.WebGiris.Bekleyenler() {
+		bekleyenler = append(bekleyenler, onayJSON(o, d))
+	}
+	return map[string]any{"var": true, "acik": a.Acik, "gelistirici": a.Gelistirici, "siteler": d.WebGiris.Siteler(), "bekleyenler": bekleyenler}
+}
+
+func (u *Uygulama) webGirisGetir(w http.ResponseWriter, _ *http.Request, d *cekirdek) {
+	jsonYaz(w, webGirisDurumu(d))
+}
+
+// webGirisYok, servis yoksa (ör. çekirdek onsuz kuruldu) yanıtı yazar.
+func webGirisYok(w http.ResponseWriter, d *cekirdek) bool {
+	if d.WebGiris == nil {
+		hataYaz(w, http.StatusConflict, dil.T("AND ile Giriş bu AND'da yok"))
+		return true
+	}
+	return false
+}
+
+func (u *Uygulama) webGirisAyar(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	var istek struct {
+		Acik        bool `json:"acik"`
+		Gelistirici bool `json:"gelistirici"`
+	}
+	if jsonOku(r, &istek) != nil {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	if webGirisYok(w, d) {
+		return
+	}
+	if err := d.WebGiris.AyarlarKaydet(webgiris.Ayarlar{Acik: istek.Acik, Gelistirici: istek.Gelistirici}); err != nil {
+		hataYaz(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if d.WebGirisSema != nil {
+		d.WebGirisSema(istek.Acik)
+	}
+	jsonYaz(w, webGirisDurumu(d))
+}
+
+func (u *Uygulama) webGirisKarar(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	var istek struct {
+		ID         string `json:"id"`
+		Onay       bool   `json:"onay"`
+		Ad         bool   `json:"ad"`
+		AndKimligi bool   `json:"and_kimligi"`
+		Hatirla    bool   `json:"hatirla"`
+	}
+	if jsonOku(r, &istek) != nil {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	if webGirisYok(w, d) {
+		return
+	}
+	if err := d.WebGiris.Karar(istek.ID, webgiris.Secim{Onay: istek.Onay, Ad: istek.Ad, AndKimligi: istek.AndKimligi, Hatirla: istek.Hatirla}); err != nil {
+		hataYaz(w, http.StatusConflict, dil.T("Bu giriş isteği artık açık değil."))
+		return
+	}
+	jsonYaz(w, map[string]bool{"tamam": true})
+}
+
+func (u *Uygulama) webGirisUnut(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	var istek struct {
+		Alan string `json:"alan"`
+	}
+	if jsonOku(r, &istek) != nil || istek.Alan == "" {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	if webGirisYok(w, d) {
+		return
+	}
+	if err := d.WebGiris.Unut(istek.Alan); err != nil {
+		hataYaz(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	jsonYaz(w, webGirisDurumu(d))
+}
+
+// webGirisKod, Kodla giriş'i başlatır: adres ve kod hemen denetlenir, giriş
+// arka planda sürer (onay diyaloğu ve sonuç bildirimi canlı akıştan gelir).
+func (u *Uygulama) webGirisKod(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	var istek struct {
+		Adres string `json:"adres"`
+		Kod   string `json:"kod"`
+	}
+	if jsonOku(r, &istek) != nil {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	if webGirisYok(w, d) {
+		return
+	}
+	if err := d.WebGiris.KodDenetle(istek.Adres, istek.Kod); err != nil {
+		hataYaz(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	go func() { _ = d.WebGiris.KodlaGiris(context.Background(), istek.Adres, istek.Kod) }()
+	jsonYaz(w, map[string]bool{"tamam": true})
+}

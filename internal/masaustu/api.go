@@ -62,6 +62,11 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/eklenti/ac", u.cekirdekle(u.eklentiAc))
 	m.HandleFunc("GET /api/harici", u.cekirdekle(u.hariciDurumu))
 	m.HandleFunc("POST /api/harici", u.cekirdekle(u.hariciAyarla))
+	m.HandleFunc("GET /api/webgiris", u.cekirdekle(u.webGirisGetir))
+	m.HandleFunc("POST /api/webgiris/ayar", u.cekirdekle(u.webGirisAyar))
+	m.HandleFunc("POST /api/webgiris/karar", u.cekirdekle(u.webGirisKarar))
+	m.HandleFunc("POST /api/webgiris/unut", u.cekirdekle(u.webGirisUnut))
+	m.HandleFunc("POST /api/webgiris/kod", u.cekirdekle(u.webGirisKod))
 	// AND'ın içinde çalışan eklentilerin terminalleri (bkz. terminal.go).
 	m.HandleFunc("GET /api/terminal/akis", u.term.yayin.isle)
 	m.HandleFunc("GET /api/terminal/liste", u.terminalListesi)
