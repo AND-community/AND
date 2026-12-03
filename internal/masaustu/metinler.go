@@ -201,6 +201,8 @@ var arayuzKaynaklari = []string{
 	dil.K("Unut"),
 	dil.K("Web sitelerine AND ile giriş"),
 	dil.K("Web siteleriyle giriş"),
+	dil.K("%s giriş yapmak istiyor"),
+	dil.K("%s hesap açmak istiyor"),
 }
 
 // arayuzMetinleri, arayüz metinlerinin etkin dildeki karşılıklarıdır.

@@ -156,12 +156,12 @@ func TestAyarlarAgSekmesi(t *testing.T) {
 	mm, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m = mm.(appModel)
 	m.screen = screenSettings
-	for range settingsTabSayisi - 1 {
+	for range 4 {
 		mm, _ = m.handleSettingsKey(tea.KeyMsg{Type: tea.KeyRight})
 		m = mm.(appModel)
 	}
 	if m.settingsTab != 4 {
-		t.Fatalf("son sekme Ağ olmalı; sekme %d", m.settingsTab)
+		t.Fatalf("dört sağ ok Ağ sekmesini açmalı; sekme %d", m.settingsTab)
 	}
 	ekran := m.View()
 	duz := ansi.Strip(ekran)

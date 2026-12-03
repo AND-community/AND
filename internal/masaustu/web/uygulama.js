@@ -1480,7 +1480,7 @@
       } catch (e) { bildir(e.message, "hata"); }
     };
     const kapat = pencereAc({
-      baslik: tf(o.ilk ? "%s hesap açmak istiyor" : "%s giriş yapmak istiyor", ist.alan),
+      baslik: o.ilk ? tf("%s hesap açmak istiyor", ist.alan) : tf("%s giriş yapmak istiyor", ist.alan),
       govde,
       dugmeler: [
         el("button", { class: "dugme", on: { click: () => { gonder(false); kapat(); } } }, tb("vazgeç")),

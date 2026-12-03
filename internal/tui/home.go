@@ -227,6 +227,13 @@ func (m appModel) homeFooter(w int) string {
 	if m.updateNotice != "" {
 		b.WriteString(ui.Notice(ui.KindSuccess, m.updateNotice) + "\n")
 	}
+	if m.wgBildirim != "" {
+		tur := ui.KindSuccess
+		if m.wgHata {
+			tur = ui.KindError
+		}
+		b.WriteString(ui.Notice(tur, ui.Truncate(m.wgBildirim, max(w-2, 10))) + "\n")
+	}
 	hints := []ui.Hint{ui.H("↑↓", dil.T("gezin")), ui.H("enter", dil.T("aç"))}
 	if m.menuIndex < len(m.pluginByIdx) && m.pluginByIdx[m.menuIndex] != nil {
 		hints = append(hints, ui.H("space", dil.T("eklentiyi aç/kapat")))

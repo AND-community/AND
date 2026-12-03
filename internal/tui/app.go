@@ -28,6 +28,7 @@ import (
 	"github.com/lucian95511/and/internal/profile"
 	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/ui"
@@ -43,6 +44,7 @@ const (
 	screenIzin     // eklenti izin onayı (bkz. izin.go)
 	screenHakkinda // sürüm, yasal bildirim ve lisanslar (bkz. hakkinda.go)
 	screenKurallar // açılışta kurallar ve gizlilik onayı (bkz. hakkinda.go)
+	screenWebGiris // bir sitenin AND ile giriş isteğinin onayı (bkz. webgiris.go)
 )
 
 type chatMsg struct {
@@ -188,7 +190,7 @@ type appModel struct {
 	banNoticeErr    bool
 
 	settingsIdx  int
-	settingsTab  int // 0=Bilgi 1=Eklentiler 2=Temalar 3=Dil 4=Ağ
+	settingsTab  int // 0=Bilgi 1=Eklentiler 2=Temalar 3=Dil 4=Ağ 5=Web siteleriyle giriş
 	dilIdx       int // Dil sekmesinde seçili dil (dil.Diller içinde)
 	settingsVP   viewport.Model
 	showMnemonic bool
@@ -198,6 +200,22 @@ type appModel struct {
 
 	// izinIstegi, onay ekranında (screenIzin) bekleyen eklenti başlatmasıdır.
 	izinIstegi *izinIstegi
+
+	// AND ile Giriş (bkz. webgiris.go): ekrandaki onay, sıradakiler, onaydan
+	// önceki ekran, ana menüdeki son sonuç (wgBildirim) ve Ayarlar sekmesinin
+	// geri bildirimi (wgNot), Kodla giriş formu ve unutma onayı.
+	wgOnay       *wgOnayDurumu
+	wgKuyruk     []webgiris.Onay
+	wgOnceki     appScreen
+	wgBildirim   string
+	wgHata       bool
+	wgNot        string
+	wgNotHata    bool
+	wgKodFormu   bool
+	wgKodOdak    int // 0: adres, 1: kod
+	wgAdres      textinput.Model
+	wgKod        textinput.Model
+	wgUnutulecek string
 
 	// hakkindaTab/hakkindaVP: "AND hakkında" ekranının seçili sekmesi ve
 	// kaydırılan içeriği; kurallarVP açılıştaki onay ekranınınkidir.
@@ -433,6 +451,8 @@ func newAppModel(ctx context.Context, id *stdcrypto.Identity, node *network.Node
 		linkInput:       linkIn,
 		banReasonInput:  banIn,
 		tagSelected:     make(map[string]bool),
+		wgAdres:         yeniWgGirdisi("ornek.com", 253),
+		wgKod:           yeniWgGirdisi("K7Q4-M2XD", 12),
 	}
 }
 
@@ -452,6 +472,7 @@ func (m appModel) Init() tea.Cmd {
 			}
 			return nil
 		},
+		webGirisDinleyici(),
 	)
 }
 
@@ -489,6 +510,15 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.syncSettingsVP()
 		}
 		return m, peerTick()
+
+	case webGirisOlayMsg:
+		return m.webGirisOlayi(msg.o)
+
+	case wgBildirimTemizleMsg:
+		if m.wgBildirim == msg.metin {
+			m.wgBildirim = ""
+		}
+		return m, nil
 
 	case chatBildirimTemizleMsg:
 		m.banNotice = ""
@@ -745,6 +775,8 @@ func (m appModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch m.screen {
 	case screenIzin:
 		return m.handleIzinKey(msg)
+	case screenWebGiris:
+		return m.handleWebGirisKey(msg)
 	case screenMenu:
 		return m.handleMenuKey(msg)
 	case screenChat:
@@ -1042,7 +1074,7 @@ func (m *appModel) ensureChatCursorVisible() {
 // tema çalışma anında değiştiğinde (bkz. themeChangedMsg, Temalar sekmesi)
 // kutuların istem/yer tutucu renkleri eski temada kalmasın diye.
 func (m *appModel) restyleInputs() {
-	for _, in := range []*textinput.Model{&m.chatInput, &m.bioInput, &m.statusInput, &m.linkInput, &m.banReasonInput} {
+	for _, in := range []*textinput.Model{&m.chatInput, &m.bioInput, &m.statusInput, &m.linkInput, &m.banReasonInput, &m.wgAdres, &m.wgKod} {
 		styleInput(in)
 	}
 }
@@ -1184,6 +1216,8 @@ func (m appModel) View() string {
 		return m.viewSettings()
 	case screenIzin:
 		return m.viewIzin()
+	case screenWebGiris:
+		return m.viewWebGiris()
 	case screenHakkinda:
 		return m.viewHakkinda()
 	case screenKurallar:
@@ -1316,6 +1350,9 @@ func (m appModel) handleSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.profileEdit != profileFieldNone {
 		return m.handleProfileEditKey(msg)
 	}
+	if m.settingsTab == settingsWebGiris && WebGiris != nil && (m.wgKodFormu || m.wgUnutulecek != "") {
+		return m.handleWebGirisFormKey(msg)
+	}
 
 	oncekiTab := m.settingsTab
 	switch msg.String() {
@@ -1349,6 +1386,10 @@ func (m appModel) handleSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch m.settingsTab {
+	case settingsWebGiris:
+		cmd := m.webGirisSekmeTusu(msg)
+		m.syncSettingsVP()
+		return m, cmd
 	case 3: // Dil
 		switch msg.String() {
 		case "up", "k":
@@ -1792,6 +1833,11 @@ func (m *appModel) syncSettingsVP() {
 
 	case 4: // ── Ağ ────────────────────────────────────────────
 		b.WriteString(m.agSekmesi(w))
+
+	case settingsWebGiris: // ── Web siteleriyle giriş ─────────────
+		icerik, ilk, son := m.webGirisSekmesi(w)
+		b.WriteString(icerik)
+		defer m.wgGorunurTut(ilk, son)
 	}
 
 	m.settingsVP.SetContent(b.String())
@@ -2042,7 +2088,7 @@ func (m appModel) viewSettings() string {
 
 	var b strings.Builder
 	b.WriteString(ui.Header(iw, []string{dil.T("Ayarlar")}, ui.S.Muted.Render(dil.F("%s teması", dil.T(ActiveThemeName)))) + "\n")
-	b.WriteString(ui.Tabs(m.settingsTab, dil.T("Bilgi"), dil.T("Eklentiler"), dil.T("Temalar"), dil.T("Dil"), dil.T("Ağ")) + "\n\n")
+	b.WriteString(ui.Tabs(m.settingsTab, dil.T("Bilgi"), dil.T("Eklentiler"), dil.T("Temalar"), dil.T("Dil"), dil.T("Ağ"), dil.T("Web siteleriyle giriş")) + "\n\n")
 
 	b.WriteString(m.settingsVP.View())
 	b.WriteString("\n")
@@ -2076,6 +2122,8 @@ func (m appModel) viewSettings() string {
 		hints = append(hints, sekme, geri)
 	case m.settingsTab == 4:
 		hints = []ui.Hint{ui.H("↑↓", dil.T("kaydır")), sekme, geri}
+	case m.settingsTab == settingsWebGiris:
+		hints = m.webGirisIpuclari(sekme, geri)
 	case m.settingsTab == 3:
 		hints = []ui.Hint{ui.H("↑↓", dil.T("seç")), ui.H("enter", dil.T("uygula")), sekme, geri}
 	default:

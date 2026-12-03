@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -13,8 +14,10 @@ import (
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/dil/diltest"
+	agiris "github.com/lucian95511/and/giris"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/pluginmgr"
+	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
 )
 
@@ -64,6 +67,8 @@ func dilEkranlari(t *testing.T, w, h int) map[string]string {
 	hariciyle(t, &sahteHarici{})
 
 	m := dilTestModeli(t, w, h)
+	// Ayarlar › Web siteleriyle giriş ve onay ekranı da denetlensin.
+	webGirisle(t, m, false)
 	for i, oge := range m.menuItems {
 		m.menuIndex = i
 		ekranlar["ana_"+strings.ReplaceAll(strings.ToLower(oge), " ", "_")] = m.View()
@@ -89,6 +94,29 @@ func dilEkranlari(t *testing.T, w, h int) map[string]string {
 
 	m.screen = screenChat
 	ekranlar["sohbet"] = m.View()
+
+	// İki onay: ilki (geliştirici kipinde, tarayıcıdan) açık, ikincisi sırada.
+	m.screen = screenMenu
+	ist, _ := agiris.IstekUret("http://localhost:8080", "", "Kitap Evi", []string{agiris.IstenenAd, agiris.IstenenAndKimligi}, []string{agiris.IstenenAd}, time.Now())
+	ist2, _ := agiris.IstekUret("https://kodcu.dev", "", "", []string{agiris.IstenenAd}, nil, time.Now())
+	om, _ := m.Update(webGirisOlayMsg{webgiris.Olay{Onay: &webgiris.Onay{ID: "a", Istek: ist, Kanal: agiris.KanalYerel, Ilk: true, Gelistirici: true}}})
+	om, _ = om.Update(webGirisOlayMsg{webgiris.Olay{Onay: &webgiris.Onay{ID: "b", Istek: ist2, Kanal: agiris.KanalBaglanti}}})
+	ekranlar["webgiris_onay"] = om.View()
+	om, _ = om.Update(webGirisOlayMsg{webgiris.Olay{Iptal: "a"}})
+	ekranlar["webgiris_onay_baglanti"] = om.View()
+	om, _ = om.Update(webGirisOlayMsg{webgiris.Olay{Iptal: "b"}})
+	om, _ = om.Update(webGirisOlayMsg{webgiris.Olay{Bildirim: "kodcu.dev", Hata: true}})
+	ekranlar["webgiris_bildirim"] = om.View()
+	m.screen = screenSettings
+	m.settingsTab, m.settingsIdx = settingsWebGiris, 2
+	m.wgKodFormuAc()
+	m.syncSettingsVP()
+	ekranlar["ayarlar_kodla_giris"] = m.View()
+	m.wgKodFormu = false
+	m.settingsIdx, m.wgUnutulecek = wgSabitSatir+1, "kodcu.dev" // ikinci site (daha eski)
+	m.syncSettingsVP()
+	ekranlar["ayarlar_unut"] = m.View()
+	m.wgUnutulecek = ""
 
 	mm, _ := m.eklentiAc(m.eklentiIndeksi("ozel_chat"), nil)
 	ekranlar["izin"] = mm.(appModel).View()
