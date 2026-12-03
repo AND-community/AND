@@ -21,7 +21,10 @@ Hazır kütüphaneler (Go, Node.js, PHP, Python) bunu zaten uygular; kendi küt�
 2. İstek AND'a iki yoldan biriyle ulaşır:
    - **Yerel köprü:** sayfa isteği `http://127.0.0.1:47391` (ya da 47392, 47393) adresine `POST
      /giris/v1` ile gönderir. Tarayıcı `Origin` başlığıyla sayfanın gerçek kökenini bildirir; AND bunu
-     isteğin kökeniyle karşılaştırır. Belge sayfaya döner; sayfa onu sunucusuna verir.
+     isteğin kökeniyle karşılaştırır. AND isteği kabul edince `200` başlıklarını hemen gönderir, kullanıcının
+     kararını gövdede bildirir: `{"belge": "…"}` ya da `{"hata": "reddedildi"}`. Kabul edilmeyen istek
+     hemen yanıtlanır: `409 {"hata":"bekleyen"}` (aynı kökenden açık onay var), `429` (sınır), `503
+     {"hata":"kilitli"}` (AND kilitli), `400` (geçersiz). Belge sayfaya döner; sayfa onu sunucusuna verir.
    - **`and://` bağlantısı / kod:** sayfa `and://giris?site=<köken>&kod=<kod>&kesif=<keşif adresi>`
      açar ya da kullanıcı kodu AND'a yazar. AND keşif belgesini ve isteği siteden alır, belgeyi sitenin
      `yanit_adresi`ne gönderir; sayfa sunucusunu yoklar.
