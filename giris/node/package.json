@@ -1,0 +1,10 @@
+{
+  "name": "and-giris",
+  "version": "1.0.0",
+  "description": "AND ile Giriş — Node.js sunucu kütüphanesi (protokol 1). Bağımlılıksız.",
+  "main": "and-giris.js",
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test.js" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/AND-community/AND.git", "directory": "giris/node" }
+}
