@@ -37,11 +37,11 @@ var varsayilanPortlar = []int{47391, 47392, 47393}
 
 // Onay, kullanıcıya sorulacak bir giriş isteğidir (onay penceresi).
 type Onay struct {
-	ID          string       `json:"id"`
-	Istek       giris.Istek  `json:"istek"`
-	Kanal       string       `json:"kanal"`       // giris.KanalYerel ya da giris.KanalBaglanti
-	Ilk         bool         `json:"ilk"`         // bu sitede ilk giriş (hesap açma)
-	Gelistirici bool         `json:"gelistirici"` // geliştirici kipinde (http://localhost)
+	ID          string      `json:"id"`
+	Istek       giris.Istek `json:"istek"`
+	Kanal       string      `json:"kanal"`       // giris.KanalYerel ya da giris.KanalBaglanti
+	Ilk         bool        `json:"ilk"`         // bu sitede ilk giriş (hesap açma)
+	Gelistirici bool        `json:"gelistirici"` // geliştirici kipinde (http://localhost)
 	sira        int
 }
 
