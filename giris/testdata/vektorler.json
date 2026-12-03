@@ -1,0 +1,653 @@
+{
+  "aciklama": "AND ile Giriş protokol 1 test vektörleri; giris/vektor_test.go üretir (go test ./giris/ -run Vektor -guncelle).",
+  "kimlik_tohumu_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "peer_id": "12D3KooWJ1TsijH7H5F74hfAD5XishQz3sxrmAtVY37GtNd9CqYf",
+  "alan_vektorleri": [
+    {
+      "alan": "ornek.com",
+      "sub": "3oiIZV7DAsMy8zbmg6_3ObyewkVeQSRTt6IRufoFINg"
+    },
+    {
+      "alan": "baska.com",
+      "sub": "WT_pmpOiMl1TZyN9YyS9FQzTfP_gnC2pLsBZJsjA7U0"
+    },
+    {
+      "alan": "giris.ornek.com",
+      "sub": "1rJRCp7I9ZfSgLJuRTp_V1P3At3cfVGOMfjg_n3wMlU"
+    },
+    {
+      "alan": "localhost",
+      "sub": "Iz1GE_a5hq5SV2doxIx4zQNkUzRLqqV51cdxRmDuINo"
+    }
+  ],
+  "belgeler": [
+    {
+      "ad": "geçerli yerel",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCJ9.46C_bpA_WHVpr1x9tOvFj2UliKMAPGHuBD11s_4qOI43UqrCif20YUXKoFKPOb63vRQtlfV3_AOpSiaM76cnDg",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756030,
+      "sonuc": {
+        "kimlik": "3oiIZV7DAsMy8zbmg6_3ObyewkVeQSRTt6IRufoFINg",
+        "ad": "Umut",
+        "kanal": "yerel"
+      },
+      "hata": ""
+    },
+    {
+      "ad": "geçerli bağlantı ve AND kimliği",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJiYWdsYW50aSIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCIsImFuZF9pZCI6IjEyRDNLb29XSjFUc2lqSDdINUY3NGhmQUQ1WGlzaFF6M3N4cm1BdFZZMzdHdE5kOUNxWWYiLCJhbmRfa2FuaXQiOiJ6QzFOQ0dlbGdiZ196eUJYeHdHdUliUmhqTVdHTm16WUJjWEthX3VzLXFPSHBsbEVvUkdIQmhLQ3hueWliNUduSlZWNGJ1Vi13NVJJSlFtaUtQendEUSJ9.o2PQWuEASxKjJbSfMkYS6ffEOZROUzhpqu3KET2OU5O-K3IXKEDLSQlGskvBSFtofBF4RKQiuNjwG0GBJ1-lAA",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad",
+          "and_kimligi"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": {
+        "kimlik": "3oiIZV7DAsMy8zbmg6_3ObyewkVeQSRTt6IRufoFINg",
+        "ad": "Umut",
+        "and_kimligi": "12D3KooWJ1TsijH7H5F74hfAD5XishQz3sxrmAtVY37GtNd9CqYf",
+        "kanal": "baglanti"
+      },
+      "hata": ""
+    },
+    {
+      "ad": "Türkçe ve emojili ad",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiw5xtaXQgw4dhxJ9yxLEg8J-OiSA8Yj4mIn0.pPtxMVphKZAxObEcR58tPKbjduyGgv2_dUWrlgwgULuLmfhANyus79jhnPWh7C44upYhUnyApls8AGiUDiCzBg",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": {
+        "kimlik": "3oiIZV7DAsMy8zbmg6_3ObyewkVeQSRTt6IRufoFINg",
+        "ad": "Ümit Çağrı 🎉 <b>&",
+        "kanal": "yerel"
+      },
+      "hata": ""
+    },
+    {
+      "ad": "uzun ad kırpılır",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoixZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ4ifQ.sda5K-Rfh5X6wzj-KiTx7AmBueO7s6IFJNYgaXt2AzF_ac9PgDCmASpLFcAWgh4JcSCI3lZT5p6pm7BuBG_ZAA",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": {
+        "kimlik": "3oiIZV7DAsMy8zbmg6_3ObyewkVeQSRTt6IRufoFINg",
+        "ad": "ŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞ",
+        "kanal": "yerel"
+      },
+      "hata": ""
+    },
+    {
+      "ad": "ad paylaşılmadı",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwfQ.2LJls290qnsQoV0oTSkG5ljm1VEXMJeWUcRMz-IPOZNB3R_rMCOa6eYhokgDyfNAFP6e_34wv6ojZZPDUrQVBw",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": {
+        "kimlik": "3oiIZV7DAsMy8zbmg6_3ObyewkVeQSRTt6IRufoFINg",
+        "kanal": "yerel"
+      },
+      "hata": ""
+    },
+    {
+      "ad": "bicim: başka tür",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCJ9.769O996CrdgvYppv-gXhVGgqqpKsxcFqWsM3UTBnZ3oZdZj2CXJqxih6opd2dEdwnsOgbyh-frppDZ2vvYYCDA",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": null,
+      "hata": "bicim"
+    },
+    {
+      "ad": "bicim: iki parça",
+      "belge": "a.b",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": null,
+      "hata": "bicim"
+    },
+    {
+      "ad": "imza: değişmiş yük",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW1hdCJ9.46C_bpA_WHVpr1x9tOvFj2UliKMAPGHuBD11s_4qOI43UqrCif20YUXKoFKPOb63vRQtlfV3_AOpSiaM76cnDg",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": null,
+      "hata": "imza"
+    },
+    {
+      "ad": "koken: başka site",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCJ9.46C_bpA_WHVpr1x9tOvFj2UliKMAPGHuBD11s_4qOI43UqrCif20YUXKoFKPOb63vRQtlfV3_AOpSiaM76cnDg",
+      "beklenen": {
+        "koken": "https://baska.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": null,
+      "hata": "koken"
+    },
+    {
+      "ad": "alan: başka alan",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCJ9.46C_bpA_WHVpr1x9tOvFj2UliKMAPGHuBD11s_4qOI43UqrCif20YUXKoFKPOb63vRQtlfV3_AOpSiaM76cnDg",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "baska.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": null,
+      "hata": "alan"
+    },
+    {
+      "ad": "istek: başka nonce",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCJ9.46C_bpA_WHVpr1x9tOvFj2UliKMAPGHuBD11s_4qOI43UqrCif20YUXKoFKPOb63vRQtlfV3_AOpSiaM76cnDg",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "YmFza2E",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": null,
+      "hata": "istek"
+    },
+    {
+      "ad": "saat: süresi geçmiş",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCJ9.46C_bpA_WHVpr1x9tOvFj2UliKMAPGHuBD11s_4qOI43UqrCif20YUXKoFKPOb63vRQtlfV3_AOpSiaM76cnDg",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756300,
+      "sonuc": null,
+      "hata": "saat"
+    },
+    {
+      "ad": "saat: gelecekten",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCJ9.46C_bpA_WHVpr1x9tOvFj2UliKMAPGHuBD11s_4qOI43UqrCif20YUXKoFKPOb63vRQtlfV3_AOpSiaM76cnDg",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764755820,
+      "sonuc": null,
+      "hata": "saat"
+    },
+    {
+      "ad": "kanal: yalnız yerel",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJiYWdsYW50aSIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCIsImFuZF9pZCI6IjEyRDNLb29XSjFUc2lqSDdINUY3NGhmQUQ1WGlzaFF6M3N4cm1BdFZZMzdHdE5kOUNxWWYiLCJhbmRfa2FuaXQiOiJ6QzFOQ0dlbGdiZ196eUJYeHdHdUliUmhqTVdHTm16WUJjWEthX3VzLXFPSHBsbEVvUkdIQmhLQ3hueWliNUduSlZWNGJ1Vi13NVJJSlFtaUtQendEUSJ9.o2PQWuEASxKjJbSfMkYS6ffEOZROUzhpqu3KET2OU5O-K3IXKEDLSQlGskvBSFtofBF4RKQiuNjwG0GBJ1-lAA",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": true,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad",
+          "and_kimligi"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": null,
+      "hata": "kanal"
+    },
+    {
+      "ad": "eksik: zorunlu ad",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwfQ.2LJls290qnsQoV0oTSkG5ljm1VEXMJeWUcRMz-IPOZNB3R_rMCOa6eYhokgDyfNAFP6e_34wv6ojZZPDUrQVBw",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": [
+          "ad"
+        ]
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": null,
+      "hata": "eksik"
+    },
+    {
+      "ad": "kanit: başka alanın kanıtı",
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJiYWdsYW50aSIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCIsImFuZF9pZCI6IjEyRDNLb29XSjFUc2lqSDdINUY3NGhmQUQ1WGlzaFF6M3N4cm1BdFZZMzdHdE5kOUNxWWYiLCJhbmRfa2FuaXQiOiJsVVp3UlhWQ3lVUzZVWmhyTWhEQjVDUjFoejI1cEJvbEh3RHBHOU9Ca1VvTFZjM0JWYmV5T0hUZ3dIQTN1OUF0SEE2aWUxeEdPS2ZNYU9IQXNBQWdEdyJ9.z3Y6BTFvkMYswvHOxGwa_fJn9me1jZVASBi2jE_RvUxG7jeMlLMWPViIE9DUfTvUZpNQAW1NYA1zukGgFhGTDA",
+      "beklenen": {
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "yalniz_yerel": false,
+        "zorunlu": []
+      },
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad",
+          "and_kimligi"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "simdi": 1764756000,
+      "sonuc": null,
+      "hata": "kanit"
+    }
+  ],
+  "peer_idler": [
+    {
+      "peer_id": "12D3KooWJ1TsijH7H5F74hfAD5XishQz3sxrmAtVY37GtNd9CqYf",
+      "acik_anahtar_hex": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+    },
+    {
+      "peer_id": "12D3KooWGzBBy3Bq7Bz7Mc5bVuMd8ftxcnxxCa4VvkWU1LNZ2A3s",
+      "acik_anahtar_hex": "6a8533e2192d1fc9f621ecf61f96d3ea233028965beb941f26f1dac6cd1b50f2"
+    },
+    {
+      "peer_id": "QmYyQSo1c1Ym7orWxLYvCrM2EmxFTANf8wXmmE7DWjhx5N",
+      "acik_anahtar_hex": null
+    },
+    {
+      "peer_id": "12D3KooW0OIl",
+      "acik_anahtar_hex": null
+    },
+    {
+      "peer_id": "",
+      "acik_anahtar_hex": null
+    }
+  ],
+  "kodlar": [
+    {
+      "girdi": "k7q4 m2xd",
+      "normal": "K7Q4M2XD"
+    },
+    {
+      "girdi": "K7Q4-M2XD",
+      "normal": "K7Q4M2XD"
+    },
+    {
+      "girdi": "O0I1-L000",
+      "normal": "00111000"
+    },
+    {
+      "girdi": "K7Q4-M2X",
+      "normal": null
+    },
+    {
+      "girdi": "K7Q4-M2XU",
+      "normal": null
+    },
+    {
+      "girdi": "",
+      "normal": null
+    }
+  ],
+  "uretim": [
+    {
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "kanal": "yerel",
+      "paylasim": {
+        "ad": true,
+        "and_kimligi": false
+      },
+      "ad": "Umut",
+      "simdi": 1764756000,
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCJ9.46C_bpA_WHVpr1x9tOvFj2UliKMAPGHuBD11s_4qOI43UqrCif20YUXKoFKPOb63vRQtlfV3_AOpSiaM76cnDg"
+    },
+    {
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad",
+          "and_kimligi"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "kanal": "baglanti",
+      "paylasim": {
+        "ad": true,
+        "and_kimligi": true
+      },
+      "ad": "Umut",
+      "simdi": 1764756000,
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJiYWdsYW50aSIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiVW11dCIsImFuZF9pZCI6IjEyRDNLb29XSjFUc2lqSDdINUY3NGhmQUQ1WGlzaFF6M3N4cm1BdFZZMzdHdE5kOUNxWWYiLCJhbmRfa2FuaXQiOiJ6QzFOQ0dlbGdiZ196eUJYeHdHdUliUmhqTVdHTm16WUJjWEthX3VzLXFPSHBsbEVvUkdIQmhLQ3hueWliNUduSlZWNGJ1Vi13NVJJSlFtaUtQendEUSJ9.o2PQWuEASxKjJbSfMkYS6ffEOZROUzhpqu3KET2OU5O-K3IXKEDLSQlGskvBSFtofBF4RKQiuNjwG0GBJ1-lAA"
+    },
+    {
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "kanal": "yerel",
+      "paylasim": {
+        "ad": true,
+        "and_kimligi": false
+      },
+      "ad": "Ümit Çağrı 🎉 <b>&",
+      "simdi": 1764756000,
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoiw5xtaXQgw4dhxJ9yxLEg8J-OiSA8Yj4mIn0.pPtxMVphKZAxObEcR58tPKbjduyGgv2_dUWrlgwgULuLmfhANyus79jhnPWh7C44upYhUnyApls8AGiUDiCzBg"
+    },
+    {
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "kanal": "yerel",
+      "paylasim": {
+        "ad": true,
+        "and_kimligi": false
+      },
+      "ad": "ŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞ",
+      "simdi": 1764756000,
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwLCJuYW1lIjoixZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ7FnsWexZ4ifQ.sda5K-Rfh5X6wzj-KiTx7AmBueO7s6IFJNYgaXt2AzF_ac9PgDCmASpLFcAWgh4JcSCI3lZT5p6pm7BuBG_ZAA"
+    },
+    {
+      "istek": {
+        "surum": 1,
+        "id": "dGVzdC1pc3Rlay0wMDAx",
+        "nonce": "dGVzdC1ub25jZS0wMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "koken": "https://ornek.com",
+        "alan": "ornek.com",
+        "ad": "Örnek Mağaza",
+        "istenenler": [
+          "ad"
+        ],
+        "zorunlu": [],
+        "kod": "K7Q4-M2XD",
+        "bitis": "2025-12-03T10:10:00Z"
+      },
+      "kanal": "yerel",
+      "paylasim": {
+        "ad": false,
+        "and_kimligi": false
+      },
+      "ad": "Umut",
+      "simdi": 1764756000,
+      "belge": "eyJhbGciOiJFZERTQSIsInR5cCI6ImFuZC1naXJpcytqd3QifQ.eyJzdXJ1bSI6MSwiaXNzIjoiYW5kIiwic3ViIjoiM29pSVpWN0RBc015OHpibWc2XzNPYnlld2tWZVFTUlR0NklSdWZvRklOZyIsImF1ZCI6Imh0dHBzOi8vb3JuZWsuY29tIiwiYWxhbiI6Im9ybmVrLmNvbSIsImlzdGVrIjoiZEdWemRDMXBjM1JsYXkwd01EQXgiLCJub25jZSI6ImRHVnpkQzF1YjI1alpTMHdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3Iiwia2FuYWwiOiJ5ZXJlbCIsImlhdCI6MTc2NDc1NjAwMCwiZXhwIjoxNzY0NzU2MTIwfQ.2LJls290qnsQoV0oTSkG5ljm1VEXMJeWUcRMz-IPOZNB3R_rMCOa6eYhokgDyfNAFP6e_34wv6ojZZPDUrQVBw"
+    }
+  ]
+}
