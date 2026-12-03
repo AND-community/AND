@@ -138,7 +138,7 @@ söylenmelidir.
 |---|---|---|
 | `GET /.well-known/and-giris.json` | AND | Keşif belgesi |
 | `POST <önek>/baslat` | Sayfa | İstek üret, `and_giris` çereziyle tarayıcıya bağla; yanıt `{istek, kesif, kesif_yolu}` |
-| `GET <önek>/istek?kod=` | AND | Koda göre isteği ver |
+| `GET <önek>/istek?kod=` | AND | Koda göre açık isteği ver: `{istek}` (kod başına 5, IP başına dakikada 30 deneme) |
 | `POST <önek>/yanit` | AND | Belgeyi doğrula (`{belge}`), isteği "tamam" yap |
 | `GET <önek>/durum?id=` | Sayfa | `bekliyor` / `tamam` / `suresi_doldu`; `tamam`'da giriş yapılır |
 | `POST <önek>/dogrula` | Sayfa | Yerel köprüden gelen belgeyi doğrula (`{belge}`), giriş yap |
