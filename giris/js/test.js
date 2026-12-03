@@ -100,6 +100,7 @@ test('akış: köprüye ulaşılamaz → bütün portlar denenir, and:// açıl�
   assert.equal(u.searchParams.get('kod'), 'K7Q4-M2XD');
   assert.equal(u.searchParams.get('kesif'), 'https://ornek.com/.well-known/and-giris.json');
   assert.ok(kayit.olaylar.some(([ad, v]) => ad === 'kod' && v.kod === 'K7Q4-M2XD' && v.kesifYolu === 'ornek.com'));
+  assert.ok(kayit.olaylar.some(([ad]) => ad === 'baglanti'), 'and:// yoluna geçiş bildirilir (panel metni değişsin)');
   assert.equal(kayit.istekler.filter((x) => x.startsWith('/and-giris/durum')).length, 3);
 });
 
