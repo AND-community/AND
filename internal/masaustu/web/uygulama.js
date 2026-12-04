@@ -1790,10 +1790,10 @@
               el("div", { class: "on-rozetler" }, p.rol ? el("span", { class: "rozet rol" }, p.rol) : null,
                 p.github ? el("span", { class: "rozet kategori" }, "GitHub: " + p.github) : null))),
           onDurum, onBio, onBaglanti, onEtiketler,
-          el("div", { class: "istatistikler" },
+          forumVar() ? el("div", { class: "istatistikler" },
             el("div", { class: "istatistik" }, el("b", null, String(p.konuSayisi || 0)), el("span", null, t("Konu"))),
             el("div", { class: "istatistik" }, el("b", null, String(p.yanitSayisi || 0)), el("span", null, t("Yanıt"))),
-            el("div", { class: "istatistik" }, el("b", null, p.katilim ? new Date(p.katilim).toLocaleDateString(DIL) : "—"), el("span", null, t("İlk görülme"))))),
+            el("div", { class: "istatistik" }, el("b", null, p.katilim ? new Date(p.katilim).toLocaleDateString(DIL) : "—"), el("span", null, t("İlk görülme")))) : null),
         el("div", { class: "yan-baslik" }, t("Kimlik")),
         el("div", { class: "kutu kimlik-kutusu" }, kimlikSatiri(t("Peer ID"), p.peerID), kimlikSatiri(t("Genel anahtar"), p.anahtar), kurtarmaSatiri))));
     degisti();
