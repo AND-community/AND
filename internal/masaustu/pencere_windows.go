@@ -630,10 +630,15 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 		}
 		return 1
 	case wmEndSession:
-		if wp != 0 && p != nil {
-			p.zorlaKapat.Store(true)
-			p.tepsiKaldir(hwnd)
-			pDestroyWindow.Call(hwnd)
+		if p != nil {
+			if wp != 0 {
+				p.zorlaKapat.Store(true)
+				p.tepsiKaldir(hwnd)
+				pDestroyWindow.Call(hwnd)
+			} else {
+				// Oturum/sistem kapatma iptal edildi: arka plan davranışını geri aç.
+				p.zorlaKapat.Store(false)
+			}
 		}
 		return 0
 	case wmClose:
