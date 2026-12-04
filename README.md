@@ -59,6 +59,7 @@ A user's identity is an Ed25519 key pair derived from 128 bits of entropy (the e
 | Terminal interface | Full-screen TUI built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) (`and --terminal`); AND, its plugins and the AND Search Engine share one design system (`ui`) |
 | Themes | 10 built-in themes (Classic, Turquoise, Night Purple, Amber, Forest, Rose, Ocean, Sunset, Lavender, Mono), a custom accent colour in the desktop interface, plus theme plugins; the chosen theme also applies to plugins and the VS Code panel |
 | Interface languages | Turkish (default), English, German, Spanish, French, Russian; switch instantly in Settings → Language or with `ctrl+l` on the login screen — see [Interface language](#interface-language) |
+| Discord presence | While AND is open, your Discord profile shows a **Watching AND** card: the number of connected AND peers (or P2P nodes), how long AND has been open, and buttons to the website ("Download App") and GitHub. The card is passed locally to Discord on the same computer; no names, messages or peer IDs are sent. `AND_DISCORD=0` turns it off |
 
 ---
 

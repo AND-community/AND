@@ -91,6 +91,24 @@ func Ac(dir, kimlikDosyasi string) (*Uygulama, error) {
 	return u, nil
 }
 
+// BaslatGomulu, yalnızca yerel HTTP sunucusunu başlatır; masaüstü penceresi
+// ya da tarayıcı açmaz. Mobil uygulamalar (Android WebView / iOS WKWebView)
+// arayüzü AcilisAdresi() üzerinden kendi penceresinde açar.
+func BaslatGomulu(dir, kimlikDosyasi string) (*Uygulama, error) {
+	u, err := yeniUygulama(dir, kimlikDosyasi)
+	if err != nil {
+		return nil, err
+	}
+	u.sv.baslat()
+	return u, nil
+}
+
+// AcilisAdresi, tek kullanımlık oturum kodunu taşıyan başlangıç adresidir.
+func (u *Uygulama) AcilisAdresi() string { return u.sv.acilisAdresi() }
+
+// Adres, yerel HTTP sunucusunun dinlediği 127.0.0.1:<port> adresidir.
+func (u *Uygulama) Adres() string { return u.sv.adres }
+
 // yeniUygulama, sunucuyu ve uç noktaları kurar; dinlemeye başlamaz ve
 // pencere açmaz (testler sunucunun işleyicisini doğrudan çağırır).
 func yeniUygulama(dir, kimlikDosyasi string) (*Uygulama, error) {

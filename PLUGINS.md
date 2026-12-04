@@ -276,11 +276,12 @@ every plugin without a permission. A request that needs a permission the plugin 
 | `moderation` | Deleting topics, lifting bans and appointing moderators with the founder's or a moderator's authority (`/api/v1/forum/delete`, `/api/v1/mod/*`) |
 | `theme` | Changing AND's theme (`POST /api/v1/theme`) |
 | `sign` | Having the plugin's own data signed with the user's AND identity (`POST /api/v1/sign`); see Signing |
+| `notify` | Sending notifications to AND's notification center and managing the plugin's own notifications (`POST /api/v1/notify`, `/notifications/*`) |
 
 Ask only for what you use; the user sees every permission on the consent screen. If an update asks for a
 new permission, AND asks the user again.
 
-`pluginapi.APIVersion` is the plugin API's version (currently 3; 3 added the `sign` permission and `POST /api/v1/sign`). The API only grows in backward
+`pluginapi.APIVersion` is the plugin API's version (currently 4; 4 added the `notify` permission and notification endpoints, 3 added the `sign` permission and `POST /api/v1/sign`). The API only grows in backward
 compatible ways; if you depend on a newer endpoint, set `min_api`. `client.APIVersion()` reads the
 connected AND's version; an endpoint that an older AND lacks returns `404` (`pluginapi.IsNotFound(err)`).
 
@@ -329,6 +330,7 @@ every endpoint has a `Client` method.
 | `GET /api/v1/theme` | — | `GetTheme` |
 | `POST /api/v1/theme` | `theme` | `SetTheme` |
 | `POST /api/v1/sign` | `sign` | `Sign(data)` → `ImzaYaniti{Imza, PeerID, AcikAnahtar}` |
+| `POST /api/v1/notify`; `GET /notifications`; `POST /notifications/read`, `/notifications/dismiss` | `notify` | `Notify`, `Notifications`, `MarkNotificationRead`, `DismissNotification` |
 
 The `poll` endpoints are long polls that wait up to 5 seconds and only return what arrives while the
 request is open; use `dm/history?from=<last id>` so nothing is missed. Endpoints that publish content are

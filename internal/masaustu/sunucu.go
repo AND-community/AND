@@ -38,6 +38,13 @@ import (
 //go:embed web
 var webDosyalari embed.FS
 
+// LogoBaytlari, AND logosunun (PNG) gömülü baytlarını döndürür (işletim
+// sistemi bildirimlerinde simge olarak kullanılır).
+func LogoBaytlari() []byte {
+	b, _ := webDosyalari.ReadFile("web/logo.png")
+	return b
+}
+
 const (
 	cerezAdi     = "and_oturum"
 	istekBasligi = "X-AND"
@@ -47,7 +54,7 @@ const (
 )
 
 const icerikPolitikasi = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
-	"connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	"connect-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 type sunucu struct {
 	adres string // 127.0.0.1:<port>

@@ -59,6 +59,7 @@ Kullanıcı kimliği bir BIP-39 anımsatıcısından (12 sözcük) türetilen Ed
 | Terminal arayüzü | [Bubbletea](https://github.com/charmbracelet/bubbletea) tabanlı, tam ekran TUI (`and --terminal`); AND, eklentiler ve AND Arama Motoru aynı tasarım sistemini paylaşır (`ui`) |
 | Temalar | 10 yerleşik tema (Klasik, Turkuaz, Gece Moru, Kehribar, Orman, Gül, Okyanus, Gün Batımı, Lavanta, Mono), masaüstü arayüzünde özel vurgu rengi + tema eklentileri; seçilen tema eklentilere ve VS Code paneline de yansır |
 | Arayüz dilleri | Türkçe (varsayılan), English, Deutsch, Español, Français, Русский; Ayarlar → Dil ya da giriş ekranında `ctrl+l` ile anında değişir — bkz. [Arayüz dili](#arayüz-dili) |
+| Discord kartı | AND açıkken Discord profilinde **İzliyor: AND** kartı görünür: bağlı AND eşi (ya da P2P ağ düğümü) sayısı, AND'ın ne zamandır açık olduğu ve web sitesine ("Uygulamayı İndir") ile GitHub'a giden düğmeler. Kart aynı bilgisayardaki Discord'a yerel olarak iletilir; ad, mesaj ya da eş kimliği gitmez. `AND_DISCORD=0` ile kapatılır |
 
 ---
 

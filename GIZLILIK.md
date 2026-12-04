@@ -75,6 +75,12 @@ cihazının güvenliği sana bağlıdır.
   adresini ve bağlantının varlığını görür; içerik şifreli kaldığı için okuyamaz.
 - **GitHub:** Güncelleme denetimi için GitHub'ın sürüm API'sine bağlanılır; GitHub IP adresini ve
   AND sürümünü görür. GitHub hesabını doğrularsan GitHub'ın OAuth akışı kullanılır.
+- **Discord (yalnızca bilgisayarında Discord açıksa):** AND, aynı bilgisayardaki Discord
+  uygulamasına yerel bir bağlantıyla (internet üzerinden değil) bir "İzliyor: AND" kartı iletir;
+  Discord bu kartı profilinde arkadaşlarına gösterir. Kartta yalnızca AND'ın açık olduğu, ne
+  zamandan beri açık olduğu, bağlı AND eşi / P2P düğümü sayısı ve AND sürümü bulunur; adın,
+  mesajların, konuların, eş kimlikleri ya da IP adresin gönderilmez. Discord'un "etkinlik
+  durumunu göster" ayarıyla ya da `AND_DISCORD=0` ortam değişkeniyle kapatılır.
 - **Telemetri yoktur:** AND kullanım istatistiği, hata raporu ya da benzeri bir veriyi hiçbir
   yere göndermez.
 

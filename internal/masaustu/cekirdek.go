@@ -9,7 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/chatlog"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
@@ -30,6 +32,7 @@ type Cekirdek struct {
 	Forum      *forum.Forum
 	Sohbet     *chatlog.Store
 	Profil     *profile.Store
+	Bildirim   *bildirim.Merkez
 	Eklentiler []pluginmgr.Plugin
 	// APIAdresi, eklenti API'sinin adresidir; boşsa eklentiler açılamaz.
 	APIAdresi string
@@ -49,6 +52,9 @@ type Cekirdek struct {
 	// Harici, VS Code bağlantısını (eklenti API'sinin harici dinleyicisi)
 	// açıp kapatır; nil ise Ayarlar'da gösterilmez.
 	Harici HariciDenetim
+	// GomuluEklentiler, alt süreç açmadan aynı süreçte (io.Pipe ile)
+	// çalıştırılacak eklentilerin kurucularıdır (mobil uygulamalar için).
+	GomuluEklentiler map[string]func(istemci *pluginapi.Client, veriDizini string) arayuz.Model
 }
 
 // cekirdek, Cekirdek'in arayüz tarafındaki çalışma durumudur.
@@ -90,16 +96,22 @@ func (d *cekirdek) rol(yazar string) string {
 // pencere kapanınca durur.
 func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 	var (
-		konular  <-chan *forum.Post
-		yanitlar <-chan *forum.Reply
-		iletiler <-chan *chatlog.Message
-		gecmis   <-chan struct{}
+		konular     <-chan *forum.Post
+		yanitlar    <-chan *forum.Reply
+		iletiler    <-chan *chatlog.Message
+		gecmis      <-chan struct{}
+		bildirimler <-chan bildirim.Olay
 	)
 	if d.Forum != nil {
 		konular, yanitlar = d.Forum.NewPosts(), d.Forum.NewReplies()
 	}
 	if d.Sohbet != nil {
 		iletiler, gecmis = d.Sohbet.NewMessages(), d.Sohbet.HistoryChanged()
+	}
+	if d.Bildirim != nil {
+		var birak func()
+		bildirimler, birak = d.Bildirim.Abone()
+		defer birak()
 	}
 	tik := time.NewTicker(5 * time.Second)
 	defer tik.Stop()
@@ -122,6 +134,25 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 				continue
 			}
 			u.yayin.gonder("forum", map[string]string{"tur": "yanit", "konu": r.PostID})
+			if d.Bildirim != nil && d.Forum != nil && r.AuthorKey != d.anahtar {
+				if p := d.Forum.PostByID(r.PostID); p != nil && p.AuthorKey == d.anahtar {
+					_, _, _ = d.Bildirim.Ekle(bildirim.Girdi{
+						Kaynak:       "forum",
+						KaynakEtiket: dil.T("Forum"),
+						Baslik:       dil.F("%s konuna yanıt yazdı", r.AuthorName),
+						Metin:        p.Title,
+						Tur:          bildirim.TurBilgi,
+						Hedef:        "konu:" + r.PostID,
+						Grup:         "forum-yanit:" + r.PostID,
+					})
+				}
+			}
+		case o, ok := <-bildirimler:
+			if !ok {
+				bildirimler = nil
+				continue
+			}
+			u.yayin.gonder("bildirim", o)
 		case m, ok := <-iletiler:
 			if !ok {
 				iletiler = nil
@@ -145,6 +176,16 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 			}
 			u.guncelleme.Store(&metin)
 			u.yayin.gonder("durum", u.durumOzeti(d))
+			if d.Bildirim != nil {
+				_, _, _ = d.Bildirim.Ekle(bildirim.Girdi{
+					Kaynak:       bildirim.KaynakAND,
+					KaynakEtiket: "AND",
+					Baslik:       dil.T("Yeni sürüm hazır"),
+					Metin:        metin,
+					Tur:          bildirim.TurIyi,
+					Grup:         "guncelleme",
+				})
+			}
 		case t, ok := <-d.Tema:
 			if !ok {
 				d.Tema = nil
@@ -178,6 +219,9 @@ func (u *Uygulama) durumOzeti(d *cekirdek) map[string]any {
 	}
 	if d.OkunmamisDM != nil {
 		o["okunmamisDM"] = d.OkunmamisDM()
+	}
+	if d.Bildirim != nil {
+		o["okunmamisBildirim"] = d.Bildirim.OkunmamisSayisi()
 	}
 	if g := u.guncelleme.Load(); g != nil {
 		o["guncelleme"] = *g

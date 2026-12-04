@@ -109,6 +109,65 @@ func (y *arayuzler) baslat(ad, etiket string, cmd *exec.Cmd, geriAl func()) (*ar
 	return o, nil
 }
 
+// icBaslat, arayuz.Model uygulayan bir eklentiyi alt süreç açmadan aynı
+// sürecin içinde (io.Pipe üzerinden) başlatır; mobil platformlarda yerleşik
+// eklentiler bu yolla çalışır.
+func (y *arayuzler) icBaslat(ad, etiket string, m arayuz.Model, geriAl func()) (*arayuzOturumu, error) {
+	eklentiOkur, andYazar := io.Pipe()
+	andOkur, eklentiYazar := io.Pipe()
+
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	o := &arayuzOturumu{
+		id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket, geriAl: geriAl,
+		giris: andYazar, bittiC: make(chan struct{}), kuyruk: make(chan []byte, kuyrukBoyu),
+	}
+	go o.yazici()
+	y.mu.Lock()
+	y.liste[o.id] = o
+	y.mu.Unlock()
+	_ = o.gonder(arayuz.AndMesaji{Tur: "merhaba", Surum: arayuz.Surum, Dil: dil.Etkin()})
+
+	errC := make(chan error, 1)
+	go func() {
+		err := arayuz.CalistirBoru(m, eklentiOkur, eklentiYazar)
+		_ = eklentiYazar.Close()
+		_ = eklentiOkur.Close()
+		errC <- err
+	}()
+	go y.okuBoru(o, andOkur, errC)
+	return o, nil
+}
+
+func (y *arayuzler) okuBoru(o *arayuzOturumu, cikis io.ReadCloser, errC <-chan error) {
+	r := bufio.NewReaderSize(cikis, 64<<10)
+	for {
+		satir, asti, err := satirOku(r, arayuz.SatirSiniri)
+		if asti {
+			y.hata(o, arayuz.ErrSinir)
+		} else if len(bytes.TrimSpace(satir)) > 0 {
+			y.isle(o, satir)
+		}
+		if err != nil {
+			break
+		}
+	}
+	_ = cikis.Close()
+	kod := 0
+	if err := <-errC; err != nil {
+		kod = 1
+		log.Printf("masaüstü: gömülü eklenti %s: %v", o.ad, err)
+	}
+	o.mu.Lock()
+	o.bitti, o.kod = true, kod
+	o.mu.Unlock()
+	close(o.bittiC)
+	if o.geriAl != nil {
+		o.geriAl()
+	}
+	y.yayin.gonder("bitti", map[string]any{"id": o.id, "kod": kod})
+}
+
 // oku, eklentinin satırlarını eklenti çıkana dek okur.
 func (y *arayuzler) oku(o *arayuzOturumu, cikis io.Reader) {
 	r := bufio.NewReaderSize(cikis, 64<<10)
@@ -292,7 +351,9 @@ func (o *arayuzOturumu) durdur() {
 		select {
 		case <-o.bittiC:
 		case <-time.After(durdurmaSuresi):
-			_ = o.cmd.Process.Kill()
+			if o.cmd != nil && o.cmd.Process != nil {
+				_ = o.cmd.Process.Kill()
+			}
 		}
 	}()
 }
@@ -333,7 +394,9 @@ func (y *arayuzler) hepsiniDurdur() {
 		select {
 		case <-o.bittiC:
 		case <-time.After(time.Until(son)):
-			_ = o.cmd.Process.Kill()
+			if o.cmd != nil && o.cmd.Process != nil {
+				_ = o.cmd.Process.Kill()
+			}
 			select {
 			case <-o.bittiC:
 			case <-time.After(time.Second):

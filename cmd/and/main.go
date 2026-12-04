@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/chatlog"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/dmmgr"
@@ -499,6 +500,19 @@ func run() error {
 	}
 
 	plugins := pluginmgr.DiscoverWithState(dir)
+	bildirimMerkezi := bildirim.Yeni(dir)
+	if os.Getenv("AND_SISTEM_BILDIRIM") != "0" {
+		bildirimMerkezi.SistemBildiriminiAc(ctx, bildirim.SistemSecenekleri{
+			UygulamaAdi: "AND",
+			LogoYolu:    bildirimLogosuHazirla(dir),
+		})
+	}
+	apiSrv.BildirimMerkeziAyarla(&bildirimAdapter{merkez: bildirimMerkezi, etiketler: eklentiEtiketleri(plugins)})
+	arka.Git("bildirimler", func() { bildirimleriDinle(ctx, bildirimMerkezi, dmBroker, fileBroker) })
+
+	// Discord açıksa profilde "İzliyor: AND" kartı gösterilir (bkz. discord.go);
+	// AND_DISCORD=0 ile kapatılır.
+	discordKartiniBaslat(ctx, &arka, node, node.Esler)
 
 	updateCh := make(chan tui.UpdateReadyMsg, 1)
 	restartCh := make(chan struct{}, 1)
@@ -554,6 +568,7 @@ func run() error {
 	if masaustu != nil {
 		err = masaustu.Calistir(ctx, masaustuCekirdegi{
 			Kimlik: id, Dugum: node, Forum: forumStore, Sohbet: chatStore, Profil: profileStore,
+			Bildirim:   bildirimMerkezi,
 			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari,
 			Senkron: senkron.Status, OkunmamisDM: dmBroker.OkunmamisSayisi,
 			Uyari: tui.BaslangicUyarisi, Kurucu: isFounder, Guncelleme: updateCh, Tema: themeCh,

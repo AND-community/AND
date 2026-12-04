@@ -73,6 +73,7 @@ type Sahte struct {
 	onaylar       map[string]bool
 	temalar       []pluginapi.ThemeReq
 	yasaklar      []pluginapi.BanEntryInfo
+	bildirimler   []pluginapi.NotificationInfo
 
 	// forumSurum, forum her değiştiğinde artar (bkz. ForumChanges);
 	// forumDegisim son değişen konulardır, forumUyandir bekleyenleri uyandırır.
@@ -320,6 +321,13 @@ func (s *Sahte) TemaIstekleri() []pluginapi.ThemeReq {
 	return append([]pluginapi.ThemeReq(nil), s.temalar...)
 }
 
+// Bildirimler, eklentinin bildirim merkezine gönderdiği bildirimlerdir.
+func (s *Sahte) Bildirimler() []pluginapi.NotificationInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]pluginapi.NotificationInfo(nil), s.bildirimler...)
+}
+
 // yeniKimlik, konu, yanıt ve mesajlar için onaltılık bir kimliktir (AND'ın
 // uç noktaları onaltılık kimlik bekler). mu tutulurken çağrılır.
 func (s *Sahte) yeniKimlik() string {
@@ -376,6 +384,7 @@ func (s *Sahte) Baslat(veriDizini string, izinler ...string) (*Sunucu, error) {
 	ctx, iptal := context.WithCancel(context.Background())
 	temaCh := make(chan pluginapi.ThemeReq, 1)
 	srv := pluginapi.NewServer(kimlikArka{s}, forumArka{s}, siteArka{s}, dmArka{s}, dosyaArka{s}, sohbetArka{s}, modArka{s}, veriDizini, temaCh)
+	srv.BildirimMerkeziAyarla(bildirimArka{s})
 	srv.HariciKapat()
 	adres, _, err := srv.Start(ctx)
 	if err != nil {
@@ -854,4 +863,90 @@ func (s *Sahte) Moderatorler() []pluginapi.GrantedModInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.moderatorler)
+}
+
+// ─── Bildirimler ─────────────────────────────────────────────────────────────
+
+type bildirimArka struct{ s *Sahte }
+
+func (a bildirimArka) AddNotification(source string, req pluginapi.NotifyReq) (pluginapi.NotifyResp, error) {
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	kind := strings.TrimSpace(req.Kind)
+	if kind == "" {
+		kind = pluginapi.BildirimBilgi
+	}
+	if req.Group != "" {
+		for i := range a.s.bildirimler {
+			if !a.s.bildirimler[i].Read && a.s.bildirimler[i].Source == source && a.s.bildirimler[i].Group == req.Group {
+				b := a.s.bildirimler[i]
+				b.Title = req.Title
+				b.Body = req.Body
+				b.Kind = kind
+				if req.Target != "" {
+					b.Target = req.Target
+				}
+				b.Count++
+				b.CreatedAt = time.Now().UTC()
+				a.s.bildirimler = slices.Delete(a.s.bildirimler, i, i+1)
+				a.s.bildirimler = append([]pluginapi.NotificationInfo{b}, a.s.bildirimler...)
+				return pluginapi.NotifyResp{ID: b.ID, Shown: true}, nil
+			}
+		}
+	}
+	id := a.s.yeniKimlik()
+	a.s.bildirimler = append([]pluginapi.NotificationInfo{{
+		ID:        id,
+		Source:    source,
+		Title:     req.Title,
+		Body:      req.Body,
+		Kind:      kind,
+		Target:    req.Target,
+		Group:     req.Group,
+		Count:     1,
+		CreatedAt: time.Now().UTC(),
+	}}, a.s.bildirimler...)
+	return pluginapi.NotifyResp{ID: id, Shown: true}, nil
+}
+
+func (a bildirimArka) ListNotifications(source string) []pluginapi.NotificationInfo {
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	var out []pluginapi.NotificationInfo
+	for _, b := range a.s.bildirimler {
+		if source != "" && b.Source != source {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+func (a bildirimArka) MarkNotificationRead(source, id, group string) bool {
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	degisti := false
+	for i := range a.s.bildirimler {
+		if source != "" && a.s.bildirimler[i].Source != source {
+			continue
+		}
+		if (id != "" && a.s.bildirimler[i].ID == id) || (group != "" && a.s.bildirimler[i].Group == group) {
+			a.s.bildirimler[i].Read = true
+			degisti = true
+		}
+	}
+	return degisti
+}
+
+func (a bildirimArka) DismissNotification(source, id, group string) bool {
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	onceki := len(a.s.bildirimler)
+	a.s.bildirimler = slices.DeleteFunc(a.s.bildirimler, func(b pluginapi.NotificationInfo) bool {
+		if source != "" && b.Source != source {
+			return false
+		}
+		return (id != "" && b.ID == id) || (group != "" && b.Group == group)
+	})
+	return len(a.s.bildirimler) < onceki
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AND</string>
+    <string name="servis_kanal_ad">AND Arka Plan Ağı</string>
+    <string name="servis_baslik">AND ağına bağlı</string>
+    <string name="servis_baslatiliyor">AND başlatılıyor…</string>
+    <string name="bildirim_kanal_ad">AND Bildirimleri</string>
+</resources>

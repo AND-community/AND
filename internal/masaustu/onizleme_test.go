@@ -30,6 +30,7 @@ import (
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/chatlog"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
@@ -257,12 +258,69 @@ func TestOnizleme(t *testing.T) {
 		arayuzBaslat(arayuzAdi, arayuzEtiketi, cmd)
 	}
 	if os.Getenv("ONIZLEME_ASAMA") == "" {
+		merkez := bildirim.Yeni(dir)
+		_, _, _ = merkez.Ekle(bildirim.Girdi{
+			Kaynak:       bildirim.KaynakAND,
+			KaynakEtiket: "AND",
+			Baslik:       "Yeni sürüm hazır",
+			Metin:        "v0.9.4 ve 2 eklenti indirildi — çıkışta otomatik yenilenir.",
+			Tur:          bildirim.TurIyi,
+			Grup:         "guncelleme",
+		})
+		_, _, _ = merkez.Ekle(bildirim.Girdi{
+			Kaynak:       "forum",
+			KaynakEtiket: "Forum",
+			Baslik:       "Zeynep konuna yanıt yazdı",
+			Metin:        "Go ile eşten eşe uygulama geliştirirken dikkat edilmesi gerekenler",
+			Tur:          bildirim.TurBilgi,
+			Hedef:        "konu:k1",
+			Grup:         "forum-yanit:k1",
+		})
+		_, _, _ = merkez.Ekle(bildirim.Girdi{
+			Kaynak:       "ozel_chat",
+			KaynakEtiket: "Özel Chat",
+			Baslik:       "Elif",
+			Metin:        "Merhaba, yeni bildirim sistemini denedin mi?",
+			Tur:          bildirim.TurBilgi,
+			Hedef:        "peer:12D3KooWElif",
+			Grup:         "dm:elif",
+		})
+		_, _, _ = merkez.Ekle(bildirim.Girdi{
+			Kaynak:       "ozel_chat",
+			KaynakEtiket: "Özel Chat",
+			Baslik:       "Elif",
+			Metin:        "Eklentilerden gelen bildirimler çok temiz görünüyor!",
+			Tur:          bildirim.TurBilgi,
+			Hedef:        "peer:12D3KooWElif",
+			Grup:         "dm:elif",
+		})
+		_, _, _ = merkez.Ekle(bildirim.Girdi{
+			Kaynak:       "DeltaX",
+			KaynakEtiket: "DeltaX",
+			Baslik:       "İnceleme bekliyor",
+			Metin:        "bildirim-sistemi dalı için yeni birleştirme isteği açıldı.",
+			Tur:          bildirim.TurUyari,
+			Grup:         "pr:42",
+		})
 		u.giris.mu.Lock()
 		u.giris.asama = asamaBasliyor
 		u.giris.mu.Unlock()
-		u.cek.Store(yeniCekirdek(dir, Cekirdek{Kimlik: ben, Forum: f, Sohbet: sohbet, Profil: prof, Eklentiler: eklentiler,
+		u.cek.Store(yeniCekirdek(dir, Cekirdek{Kimlik: ben, Forum: f, Sohbet: sohbet, Profil: prof, Bildirim: merkez, Eklentiler: eklentiler,
 			OkunmamisDM: func() int { return 2 }, Harici: &sahteHarici{}}))
 		go u.olaylariIlet(context.Background(), u.cek.Load())
+		if os.Getenv("ONIZLEME_CANLI_BILDIRIM") == "1" {
+			go func() {
+				time.Sleep(6 * time.Second)
+				_, _, _ = merkez.Ekle(bildirim.Girdi{
+					Kaynak:       "vitrin",
+					KaynakEtiket: "Vitrin",
+					Baslik:       "Eklentiden canlı bildirim",
+					Metin:        "POST /api/v1/notify ile gönderildi — tıklayarak eklentiye git.",
+					Tur:          bildirim.TurIyi,
+					Hedef:        "sekme:gonderi",
+				})
+			}()
+		}
 	}
 	u.sv.baslat()
 	defer u.sv.kapat()

@@ -1,0 +1,461 @@
+// Package mobile, AND'ın Android ve iOS uygulamaları için gomobile bind
+// uyumlu Go köprüsüdür.
+//
+// Kullanım (Android Kotlin / iOS Swift):
+//  1. dugum := mobile.Baslat(veriDizini, bildirimDinleyici, durumDinleyici)
+//  2. WebView / WKWebView içinde dugum.AcilisAdresi() adresini aç.
+//  3. Kullanıcı arayüzden kimliğini açtığında P2P ağı, forum, genel sohbet,
+//     özel mesajlar, bildirim merkezi ve gömülü eklentiler (Forum, Özel Chat)
+//     alt süreç açmadan aynı süreçte başlar.
+//  4. Yeni bildirimler BildirimDinleyici.BildirimGoster üzerinden doğrudan
+//     telefonun yerel bildirim sistemine (Android NotificationManager / iOS
+//     UNUserNotificationCenter) iletilir.
+//  5. Kapanışta dugum.Kapat() çağrılır.
+//
+// Bu paketin dışa aktarılan tüm imzaları yalnızca temel tipleri ve basit
+// arayüzleri kullanır; bu yüzden "gomobile bind" ile doğrudan Android (.aar)
+// ve iOS (.xcframework) kütüphanesine derlenebilir.
+package mobile
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/peer"
+
+	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/bildirim"
+	"github.com/lucian95511/and/internal/chatlog"
+	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/dmmgr"
+	"github.com/lucian95511/and/internal/dosya"
+	"github.com/lucian95511/and/internal/filemgr"
+	"github.com/lucian95511/and/internal/forum"
+	"github.com/lucian95511/and/internal/guvenli"
+	"github.com/lucian95511/and/internal/masaustu"
+	"github.com/lucian95511/and/internal/moderation"
+	"github.com/lucian95511/and/internal/network"
+	"github.com/lucian95511/and/internal/peersync"
+	"github.com/lucian95511/and/internal/profile"
+	"github.com/lucian95511/and/internal/site"
+	"github.com/lucian95511/and/internal/tui"
+	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/pluginapi"
+	"github.com/lucian95511/and/protokol"
+)
+
+// BildirimDinleyici, Android (NotificationManager) veya iOS
+// (UNUserNotificationCenter) tarafının gerçek telefon bildirimi göstermek için
+// uyguladığı geri çağrı arayüzüdür.
+type BildirimDinleyici interface {
+	BildirimGoster(id, kaynak, kaynakEtiket, baslik, metin, tur, hedef string, sayac int)
+}
+
+// DurumDinleyici, Android Foreground Service bildirimi gibi yerlerde ağ ve
+// okunmamış bildirim durumunu canlı göstermek için kullanılır.
+type DurumDinleyici interface {
+	DurumDegisti(asama string, esSayisi int, okunmamisBildirim int)
+}
+
+// Dugum, telefonda çalışan tek bir AND örneğini yönetir.
+type Dugum struct {
+	dir    string
+	ctx    context.Context
+	iptal  context.CancelFunc
+	ui     *masaustu.Uygulama
+	bitti  chan struct{}
+	kapatO sync.Once
+
+	bildirimDinleyici BildirimDinleyici
+	durumDinleyici    DurumDinleyici
+
+	asama atomic.Value // string: "giris" | "uygulama" | "kapandi"
+	esler atomic.Int64
+	okunm atomic.Int64
+}
+
+// Baslat, AND'ın yerel arayüz sunucusunu başlatır ve kullanıcı kimliğini
+// açtığında tam P2P düğümünü arka planda ayağa kaldırır.
+func Baslat(veriDizini string, bildirimDinleyici BildirimDinleyici, durumDinleyici DurumDinleyici) (*Dugum, error) {
+	if veriDizini == "" {
+		return nil, errors.New("mobile: veri dizini boş olamaz")
+	}
+	if err := os.MkdirAll(veriDizini, 0o700); err != nil {
+		return nil, fmt.Errorf("mobile: veri dizini oluşturulamadı: %w", err)
+	}
+	dosya.ArtiklariTemizle(veriDizini)
+	dil.Baslat(veriDizini)
+
+	kimlikDosyasi := filepath.Join(veriDizini, "identity.dat")
+	u, err := masaustu.BaslatGomulu(veriDizini, kimlikDosyasi)
+	if err != nil {
+		return nil, fmt.Errorf("mobile: arayüz sunucusu başlatılamadı: %w", err)
+	}
+
+	ctx, iptal := context.WithCancel(context.Background())
+	d := &Dugum{
+		dir:               veriDizini,
+		ctx:               ctx,
+		iptal:             iptal,
+		ui:                u,
+		bitti:             make(chan struct{}),
+		bildirimDinleyici: bildirimDinleyici,
+		durumDinleyici:    durumDinleyici,
+	}
+	d.asama.Store("giris")
+	d.durumBildir()
+
+	go d.calistir()
+	return d, nil
+}
+
+// AcilisAdresi, WebView veya WKWebView içinde açılacak tek kullanımlık oturum
+// adresidir (http://127.0.0.1:<port>/ac?kod=...).
+func (d *Dugum) AcilisAdresi() string {
+	if d == nil || d.ui == nil {
+		return ""
+	}
+	return d.ui.AcilisAdresi()
+}
+
+// Adres, yerel arayüz sunucusunun 127.0.0.1:<port> adresidir.
+func (d *Dugum) Adres() string {
+	if d == nil || d.ui == nil {
+		return ""
+	}
+	return d.ui.Adres()
+}
+
+// DurumJSON, düğümün anlık özetini JSON olarak döndürür.
+func (d *Dugum) DurumJSON() string {
+	asama, _ := d.asama.Load().(string)
+	b, _ := json.Marshal(map[string]any{
+		"asama":             asama,
+		"esler":             d.esler.Load(),
+		"okunmamisBildirim": d.okunm.Load(),
+	})
+	return string(b)
+}
+
+// Kapat, düğümü, arka plan ağ işlerini, veritabanını ve arayüz sunucusunu
+// güvenli biçimde kapatır.
+func (d *Dugum) Kapat() {
+	if d == nil {
+		return
+	}
+	d.kapatO.Do(func() {
+		d.iptal()
+		if d.ui != nil {
+			d.ui.Kapat()
+		}
+		select {
+		case <-d.bitti:
+		case <-time.After(4 * time.Second):
+		}
+		d.asama.Store("kapandi")
+		d.durumBildir()
+	})
+}
+
+func (d *Dugum) durumBildir() {
+	if d.durumDinleyici == nil {
+		return
+	}
+	asama, _ := d.asama.Load().(string)
+	d.durumDinleyici.DurumDegisti(asama, int(d.esler.Load()), int(d.okunm.Load()))
+}
+
+func (d *Dugum) calistir() {
+	defer close(d.bitti)
+
+	id, err := d.ui.Giris()
+	if err != nil {
+		return
+	}
+	if d.ctx.Err() != nil {
+		return
+	}
+
+	if err := d.cekirdegiCalistir(id); err != nil && d.ctx.Err() == nil {
+		log.Printf("mobile: çekirdek hatası: %v", err)
+	}
+}
+
+func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
+	var arka guvenli.Grup
+	myPubHex := hex.EncodeToString(id.PublicKey())
+	isFounder, err := moderation.LoadFounderKey(d.dir, myPubHex)
+	if err != nil {
+		return err
+	}
+	founderPeerID := kurucuPeerID(moderation.FounderPubKeyHex)
+	mod, err := moderation.New(d.dir, founderPeerID)
+	if err != nil {
+		return err
+	}
+
+	node, err := network.Yeni(id, network.Secenekler{Gater: mod, VeriDizini: d.dir, Surum: updater.Version})
+	if err != nil {
+		return err
+	}
+	defer node.Close()
+
+	discovery, err := network.StartDiscovery(d.ctx, node, nil)
+	if err != nil {
+		return err
+	}
+	defer discovery.Close()
+
+	ps, err := network.NewPubSub(d.ctx, node.Host)
+	if err != nil {
+		return err
+	}
+	forumTopic, err := network.JoinTopic(ps, node.Host, network.ForumTopic)
+	if err != nil {
+		return err
+	}
+	defer forumTopic.Close()
+
+	chatTopic, err := network.JoinTopic(ps, node.Host, network.ChatTopic)
+	if err != nil {
+		return err
+	}
+	defer chatTopic.Close()
+
+	modTopic, err := network.JoinTopic(ps, node.Host, moderation.ModerationTopic)
+	if err == nil {
+		mod.Start(d.ctx, modTopic)
+		defer modTopic.Close()
+	}
+
+	forumStore, err := forum.New(id, forumTopic, filepath.Join(d.dir, "forum.db"))
+	if err != nil {
+		return err
+	}
+	forumStore.SetModerator(mod)
+	arka.Git("forum", func() { forumStore.Run(d.ctx) })
+	forumStore.RegisterSync(node.Host)
+
+	chatStore, err := chatlog.New(id, chatTopic, forumStore.DB(), d.dir)
+	if err != nil {
+		_ = forumStore.Close()
+		return err
+	}
+	chatStore.SetModerator(mod)
+	arka.Git("sohbet", func() { chatStore.Run(d.ctx) })
+	chatStore.RegisterSync(node.Host)
+
+	profileTopic, err := network.JoinTopic(ps, node.Host, profile.ProfileTopic)
+	if err != nil {
+		profileTopic = nil
+	} else {
+		defer profileTopic.Close()
+	}
+	profileStore, err := profile.New(id, profileTopic, forumStore.DB(), mod)
+	if err != nil {
+		_ = forumStore.Close()
+		return err
+	}
+	arka.Git("profil", func() { profileStore.Run(d.ctx) })
+
+	siteTopic, err := network.JoinTopic(ps, node.Host, site.SiteTopic)
+	if err != nil {
+		siteTopic = nil
+	} else {
+		defer siteTopic.Close()
+	}
+	siteStore, err := site.New(id, siteTopic, forumStore.DB())
+	if err != nil {
+		_ = forumStore.Close()
+		return err
+	}
+	arka.Git("site", func() { siteStore.Run(d.ctx) })
+	siteStore.RegisterSync(node.Host)
+
+	senkron := peersync.New(peersync.Config{
+		Sync: func(ctx context.Context, pid peer.ID) error {
+			ferr := forumStore.SyncWithPeer(ctx, node.Host, pid)
+			cerr := chatStore.SyncWithPeer(ctx, node.Host, pid)
+			serr := siteStore.SyncWithPeer(ctx, node.Host, pid)
+			if ferr != nil && cerr != nil && serr != nil {
+				return errors.Join(ferr, cerr, serr)
+			}
+			return nil
+		},
+		Connected: func() []peer.ID {
+			var out []peer.ID
+			for _, e := range node.Esler.Esler() {
+				if !e.Sinirli {
+					out = append(out, e.ID)
+				}
+			}
+			return out
+		},
+		Supports: func(pid peer.ID) peersync.Support {
+			return peersync.ProtocolSupport(node.Host.Peerstore(), pid, tui.ANDSyncProtocols()...)
+		},
+	})
+	arka.Git("geçmiş senkronu", func() { senkron.Run(d.ctx, discovery.PeerConnectedCh()) })
+
+	dmBroker := dmmgr.New(node)
+	dmBroker.SetModerator(mod)
+	if anahtar, err := dmmgr.GecmisAnahtari(id.PrivateKey()); err == nil {
+		_ = dmBroker.KaliciAc(filepath.Join(d.dir, "dm_gecmis.bin"), anahtar)
+	}
+	arka.Git("giden kutusu", func() { dmBroker.GidenKutusunuIsle(d.ctx) })
+
+	dosyalarDir := filepath.Join(d.dir, "dosyalar")
+	_ = os.MkdirAll(dosyalarDir, 0o700)
+	fileBroker := filemgr.New(node, dosyalarDir)
+	fileBroker.SetModerator(mod)
+
+	bildirimMerkezi := bildirim.Yeni(d.dir)
+	if d.bildirimDinleyici != nil {
+		bildirimMerkezi.SistemGondericiAyarla(d.ctx, func(_ context.Context, b bildirim.Bildirim) error {
+			d.bildirimDinleyici.BildirimGoster(b.ID, b.Kaynak, b.KaynakEtiket, b.Baslik, b.Metin, b.Tur, b.Hedef, b.Sayac)
+			return nil
+		})
+	}
+	arka.Git("mobil bildirimler", func() { d.dmBildirimleriniDinle(bildirimMerkezi, dmBroker, fileBroker) })
+
+	eklentiler, fabrikalar := mobilGomuluEklentiler()
+	apiSrv := pluginapi.NewServer(
+		&mobilKimlik{id: id, node: node, isFounder: isFounder, dir: d.dir, mod: mod},
+		&mobilForum{store: forumStore, profile: profileStore, myPubHex: myPubHex},
+		&mobilSite{store: siteStore, id: id},
+		dmBroker,
+		fileBroker,
+		nil,
+		nil,
+		d.dir,
+		nil,
+	)
+	apiSrv.HariciKapat()
+	apiSrv.ImzalayiciAyarla(func(veri []byte) []byte { return ed25519.Sign(id.PrivateKey(), veri) })
+	apiSrv.BildirimMerkeziAyarla(&mobilBildirim{merkez: bildirimMerkezi, eklentiler: eklentiler})
+	apiAddr, _, err := apiSrv.Start(d.ctx)
+	if err != nil {
+		_ = forumStore.Close()
+		return err
+	}
+
+	d.asama.Store("uygulama")
+	arka.Git("durum izleyici", func() { d.durumuIzle(node, bildirimMerkezi) })
+
+	defer func() {
+		d.iptal()
+		_ = arka.Bekle(2 * time.Second)
+		_ = forumStore.Close()
+	}()
+
+	return d.ui.Calistir(d.ctx, masaustu.Cekirdek{
+		Kimlik:           id,
+		Dugum:            node,
+		Forum:            forumStore,
+		Sohbet:           chatStore,
+		Profil:           profileStore,
+		Bildirim:         bildirimMerkezi,
+		Eklentiler:       eklentiler,
+		APIAdresi:        apiAddr,
+		EklentiAnahtari:  apiSrv.EklentiAnahtari,
+		Senkron:          senkron.Status,
+		OkunmamisDM:      dmBroker.OkunmamisSayisi,
+		Kurucu:           isFounder,
+		GomuluEklentiler: fabrikalar,
+	})
+}
+
+func (d *Dugum) durumuIzle(node *network.Node, merkez *bildirim.Merkez) {
+	tik := time.NewTicker(4 * time.Second)
+	defer tik.Stop()
+	guncelle := func() {
+		if node != nil {
+			d.esler.Store(int64(node.Durum().BagliEs))
+		}
+		if merkez != nil {
+			d.okunm.Store(int64(merkez.OkunmamisSayisi()))
+		}
+		d.durumBildir()
+	}
+	guncelle()
+	for {
+		select {
+		case <-d.ctx.Done():
+			return
+		case <-tik.C:
+			guncelle()
+		}
+	}
+}
+
+func (d *Dugum) dmBildirimleriniDinle(merkez *bildirim.Merkez, dm *dmmgr.Broker, fm *filemgr.Broker) {
+	dmCh := dm.Subscribe()
+	defer dm.Unsubscribe(dmCh)
+	onayCh := fm.SubscribeConsent()
+	defer fm.UnsubscribeConsent(onayCh)
+	for {
+		select {
+		case <-d.ctx.Done():
+			return
+		case m, ok := <-dmCh:
+			if !ok {
+				return
+			}
+			if protokol.MakineIletisiMi(m.Text) {
+				continue
+			}
+			kimden := m.From
+			if kimden == "" {
+				kimden = m.VerifiedPeerID
+			}
+			_, _, _ = merkez.Ekle(bildirim.Girdi{
+				Kaynak:       "ozel_chat",
+				KaynakEtiket: dil.T("Özel Chat"),
+				Baslik:       kimden,
+				Metin:        m.Text,
+				Tur:          bildirim.TurBilgi,
+				Hedef:        "peer:" + m.VerifiedPeerID,
+				Grup:         "dm:" + m.VerifiedPeerID,
+			})
+		case req, ok := <-onayCh:
+			if !ok {
+				return
+			}
+			_, _, _ = merkez.Ekle(bildirim.Girdi{
+				Kaynak:       "ozel_chat",
+				KaynakEtiket: dil.T("Özel Chat"),
+				Baslik:       dil.T("Gelen dosya isteği"),
+				Metin:        req.Filename,
+				Tur:          bildirim.TurUyari,
+				Grup:         "dosya:" + req.TransferID,
+			})
+		}
+	}
+}
+
+func kurucuPeerID(pubHex string) peer.ID {
+	raw, err := hex.DecodeString(pubHex)
+	if err != nil || len(raw) != ed25519.PublicKeySize {
+		return ""
+	}
+	pub, err := libp2pcrypto.UnmarshalEd25519PublicKey(raw)
+	if err != nil {
+		return ""
+	}
+	pid, err := peer.IDFromPublicKey(pub)
+	if err != nil {
+		return ""
+	}
+	return pid
+}

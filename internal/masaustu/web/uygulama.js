@@ -90,6 +90,8 @@
     kod: "M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14",
     yanitla: "M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6v1",
     yenile: "M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5",
+    zil: "M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0",
+    sessiz: "M13.73 21a2 2 0 0 1-3.46 0M18.63 13A17.9 17.9 0 0 1 18 8M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.33-5M3 3l18 18",
   };
 
   function svgEl(etiket, ozellik, ...cocuklar) {
@@ -162,6 +164,51 @@
     const b = el("div", { class: "bildirim " + tur }, ikon(tur === "iyi" ? "tamam" : tur === "hata" ? "uyari" : "bilgi"), el("div", null, metin));
     kutu.append(b);
     setTimeout(() => b.remove(), tur === "hata" ? 7000 : 4000);
+  }
+
+  function bildirimAvatari(kayit) {
+    const tur = kayit.tur || "bilgi";
+    const kaynak = kayit.kaynak || "and";
+    const noktaSinif = tur === "hata" ? "hata" : tur === "uyari" ? "uyari" : "iyi";
+    const ic = kaynak === "and"
+      ? el("img", { class: "bildirim-avatar-logo", src: "logo.png", alt: "" })
+      : avatar(kayit.baslik || kayit.kaynakEtiket || kaynak, kayit.grup || kayit.baslik || kaynak, "orta");
+    return el("div", { class: "bildirim-avatar" },
+      ic,
+      el("span", { class: "bildirim-durum " + noktaSinif }),
+      kayit.sayac > 1 ? el("span", { class: "bildirim-avatar-sayac" }, String(kayit.sayac > 99 ? "99+" : kayit.sayac)) : null);
+  }
+
+  function bildirimGoster(kayit) {
+    if (!kayit || !kayit.baslik) return;
+    const kutu = document.getElementById("bildirimler");
+    const tur = kayit.tur || "bilgi";
+    const sureMs = tur === "hata" ? 7000 : 5000;
+    const kapatBtn = el("button", {
+      class: "ikon-dugme bildirim-kapat",
+      title: t("Kapat"),
+      "aria-label": t("Kapat"),
+      on: { click: (e) => { e.stopPropagation(); b.remove(); } },
+    }, ikon("kapat"));
+    const b = el("div", {
+      class: "bildirim discord tiklanabilir " + tur,
+      role: "button",
+      tabindex: "0",
+      on: {
+        click: () => { b.remove(); bildirimAc(kayit); },
+        keydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.remove(); bildirimAc(kayit); } },
+      },
+    },
+      bildirimAvatari(kayit),
+      el("div", { class: "bildirim-ic" },
+        el("div", { class: "bildirim-ust" },
+          el("span", { class: "bildirim-baslik" }, kayit.baslik),
+          el("span", { class: "bildirim-kaynak" }, kayit.kaynakEtiket || kayit.kaynak || "AND"),
+          el("span", { class: "bosluk" }),
+          kapatBtn),
+        kayit.metin ? el("div", { class: "bildirim-metin" }, kayit.metin) : null));
+    kutu.append(b);
+    setTimeout(() => b.remove(), sureMs);
   }
 
   function pencereAc({ baslik, govde, dugmeler, genis, kapanabilir = true, kapaninca }) {
@@ -243,7 +290,7 @@
 
   // ── İçerik ────────────────────────────────────────────────────────────
 
-  const RENKLER = ["#5f5fff", "#8b5cf6", "#ec4899", "#f97316", "#14b8a6", "#0ea5e9", "#22c55e", "#eab308", "#ef4444", "#6366f1"];
+  const RENKLER = ["#3b429f", "#5b3ea8", "#9d2c68", "#b34b1e", "#167a72", "#14689c", "#1e7a46", "#966f14", "#a82d43", "#2b5c8f"];
   function avatar(ad, anahtar, boyut) {
     let h = 0;
     for (const c of ((anahtar || "").slice(0, 8) || ad || "?")) h = (h * 31 + c.codePointAt(0)) >>> 0;
@@ -309,11 +356,19 @@
     // forum.veri, Ctrl+K'deki konu araması için konu özetidir (bkz. Forum).
     forum: { veri: null },
     sohbet: { iletiler: [], sinir: 500, yeniVar: false },
+    bildirimler: { liste: [], okunmamis: 0, ayarlar: {}, kaynaklar: [], filtre: "tumu", kaynak: "", yuklendi: false },
     ayarSekmesi: "profil",
     hakkindaSekmesi: "genel",
     eklentiAd: "",
+    kapaliMenuler: (() => {
+      try { return JSON.parse(localStorage.getItem("and.kapaliMenuler") || "{}") || {}; }
+      catch { return {}; }
+    })(),
     kurallarGerekli: false,
   };
+  function kapaliMenuleriKaydet() {
+    try { localStorage.setItem("and.kapaliMenuler", JSON.stringify(D.kapaliMenuler)); } catch {}
+  }
   const kok = () => document.getElementById("kok");
 
   function temaUygula(tema) {
@@ -368,6 +423,7 @@
     k.addEventListener("sohbet", (e) => iletiGeldi(JSON.parse(e.data)));
     k.addEventListener("sohbet-gecmis", () => { if (D.gorunum === "sohbet") sohbetYukle(); });
     k.addEventListener("forum", () => forumYukleGecikmeli());
+    k.addEventListener("bildirim", (e) => bildirimOlayi(JSON.parse(e.data)));
     // Açılışta arka planda başlayan eklentiler (kenar çubuğunda yeşil nokta).
     k.addEventListener("terminaller", () => { if (D.asama === "uygulama") oturumlariYukle(); });
   }
@@ -384,6 +440,7 @@
     D.kurallarGerekli = !D.oturum.kurallarOnayli;
     adrestenOku();
     await oturumlariYukle();
+    bildirimleriYukle();
     forumYukle();
     ciz();
   }
@@ -406,19 +463,6 @@
     } catch (e) {
       bildir(e.message, "hata");
     }
-  }
-
-  function tanitim() {
-    return el("section", { class: "tanitim" },
-      agHaritasi(),
-      el("div", { class: "tanitim-metin" },
-        el("div", { class: "amblem" }, el("img", { class: "logo", src: "logo.png", alt: "" }), el("h1", null, "AND")),
-        el("p", { class: "slogan" }, t("Sunucusuz, eşten eşe topluluk")),
-        el("ul", null,
-          el("li", null, ikon("kilit"), t("Hesap ve sunucu yok; kimliğin bu cihazda üretilir")),
-          el("li", null, ikon("muhur"), t("Her konu ve mesaj Ed25519 ile imzalanır")),
-          el("li", null, ikon("ag"), t("İçerik eşler arasında doğrudan yayılır")))),
-      el("div", { class: "surum" }, "AND " + D.surum));
   }
 
   function alan(etiket, girdi, sag, not) {
@@ -457,7 +501,23 @@
   }
 
   function girisSayfasi(kart) {
-    bosalt(kok(), el("div", { class: "giris" }, tanitim(), el("main", { class: "giris-alani" }, dilSecici(), kart)));
+    bosalt(kok(), el("div", { class: "giris" },
+      el("header", { class: "giris-ust" },
+        el("div", { class: "amblem" },
+          el("img", { class: "logo", src: "logo.png", alt: "" }),
+          el("h1", null, "AND"),
+          el("span", { class: "giris-slogan" }, t("Sunucusuz, eşten eşe topluluk"))),
+        el("div", { class: "giris-araclar" },
+          el("div", { class: "surum" }, "AND " + D.surum),
+          dilSecici())),
+      el("main", { class: "giris-orta" },
+        el("div", { class: "giris-sahne", "aria-hidden": "true" }, agHaritasi()),
+        kart),
+      el("footer", { class: "giris-alt" },
+        el("ul", null,
+          el("li", null, ikon("kilit"), el("span", null, t("Hesap ve sunucu yok; kimliğin bu cihazda üretilir"))),
+          el("li", null, ikon("muhur"), el("span", null, t("Her konu ve mesaj Ed25519 ile imzalanır"))),
+          el("li", null, ikon("ag"), el("span", null, t("İçerik eşler arasında doğrudan yayılır")))))));
     const ilk = kart.querySelector("input");
     if (ilk) ilk.focus();
   }
@@ -728,18 +788,58 @@
   let seritAlani = null;
   let gorunumAlani = null;
   let gezinmeAlani = null;
+  let mobilAltAlani = null;
+  let uygulamaAlani = null;
+
+  function mobilMenuAyarla(acik) {
+    if (!uygulamaAlani) return;
+    uygulamaAlani.classList.toggle("mobil-menu-acik", !!acik);
+  }
+
+  function mobilAltCiz() {
+    if (!mobilAltAlani) return;
+    const o = D.oturum;
+    const menu = (o && o.menu) || [];
+    const forum = menu.find((e) => e.ad === FORUM);
+    const oge = (etkin, ikonAd, etiket, sayac, is) => el("button", {
+      class: "mobil-sekme" + (etkin ? " etkin" : ""),
+      type: "button",
+      "aria-current": etkin ? "page" : undefined,
+      on: { click: () => { mobilMenuAyarla(false); is(); } },
+    },
+      el("span", { class: "mobil-sekme-ikon" }, ikon(ikonAd), sayac ? el("b", { class: "mobil-rozet" }, String(sayac)) : null),
+      el("span", { class: "mobil-sekme-ad" }, etiket));
+    const menuAcik = uygulamaAlani && uygulamaAlani.classList.contains("mobil-menu-acik");
+    bosalt(mobilAltAlani,
+      forum ? oge(D.gorunum === "eklenti" && D.eklentiAd === FORUM, "forum", forum.etiket, null, () => eklentiGoster(FORUM)) : null,
+      oge(D.gorunum === "sohbet", "sohbet", t("Sohbet"), D.sohbet.yeniVar && D.gorunum !== "sohbet" ? "•" : null, () => git("sohbet")),
+      oge(D.gorunum === "bildirimler", "zil", t("Bildirimler"), D.bildirimler.okunmamis > 99 ? "99+" : (D.bildirimler.okunmamis || null), () => git("bildirimler")),
+      oge(D.gorunum === "ayarlar", "ayarlar", t("Ayarlar"), null, () => git("ayarlar")),
+      el("button", {
+        class: "mobil-sekme" + (menuAcik ? " etkin" : ""),
+        type: "button",
+        "aria-label": t("Gezinme"),
+        "aria-expanded": String(!!menuAcik),
+        on: { click: () => { mobilMenuAyarla(!menuAcik); mobilAltCiz(); } },
+      },
+        el("span", { class: "mobil-sekme-ikon" }, ikon("eklenti")),
+        el("span", { class: "mobil-sekme-ad" }, t("Eklentiler"))));
+  }
 
   function uygulamaCiz() {
     durumAlani = el("footer", { class: "durum-cubugu", role: "status" });
     seritAlani = el("div");
     gorunumAlani = el("div", { class: "gorunum" });
     gezinmeAlani = el("nav", { class: "gezinme", "aria-label": t("Gezinme") });
+    mobilAltAlani = el("nav", { class: "mobil-alt", "aria-label": t("Gezinme") });
     const o = D.oturum;
-    const profileGit = () => { D.ayarSekmesi = "profil"; git("ayarlar"); };
-    bosalt(kok(), el("div", { class: "uygulama" },
+    const profileGit = () => { mobilMenuAyarla(false); D.ayarSekmesi = "profil"; git("ayarlar"); };
+    uygulamaAlani = el("div", { class: "uygulama" },
+      el("div", { class: "mobil-perde", on: { click: () => { mobilMenuAyarla(false); mobilAltCiz(); } } }),
       el("aside", { class: "kenar" },
-        el("div", { class: "marka" }, el("img", { class: "logo", src: "logo.png", alt: "" }), el("span", { class: "marka-ad" }, "AND")),
-        el("button", { class: "arama-dugmesi", on: { click: hizliErisim } },
+        el("div", { class: "marka" }, el("img", { class: "logo", src: "logo.png", alt: "" }), el("span", { class: "marka-ad" }, "AND"),
+          (o.surum || D.surum) ? el("span", { class: "marka-surum" }, o.surum || D.surum) : null),
+        el("button", { class: "arama-dugmesi", on: { click: () => { mobilMenuAyarla(false); hizliErisim(); } } },
           ikon("ara"), el("span", null, t("Ara ya da git…")), el("kbd", null, "Ctrl K")),
         gezinmeAlani,
         el("div", { class: "kullanici-karti" },
@@ -747,7 +847,8 @@
             avatar(o.ad, o.anahtar, "kucuk"),
             el("span", { class: "bilgi" }, el("span", { class: "ad" }, o.ad || t("adsız")), el("span", { class: "rol" }, o.rol || t("Profil")))),
           el("button", { class: "ikon-dugme", title: t("Çıkış"), "aria-label": t("Çıkış"), on: { click: cikis } }, ikon("guc")))),
-      el("main", { class: "ana" }, seritAlani, gorunumAlani, durumAlani)));
+      el("main", { class: "ana" }, seritAlani, gorunumAlani, durumAlani, mobilAltAlani));
+    bosalt(kok(), uygulamaAlani);
     gezinmeCiz();
     durumuGuncelle();
     gorunumCiz();
@@ -783,13 +884,27 @@
     // altındaki menüsüdür.
     const eklentiNavi = (e, ikonAd) => {
       const etkin = D.gorunum === "eklenti" && D.eklentiAd === e.ad;
-      const dugme = el("button", { class: "nav" + (etkin ? " etkin" : ""), "aria-current": etkin ? "page" : undefined, title: e.etiket, on: { click: () => eklentiGoster(e.ad) } },
-        ikon(ikonAd), el("span", null, e.etiket),
-        eklentiCalisiyor(e.ad) ? el("i", { class: "calisiyor", title: t("Çalışıyor"), "aria-label": t("Çalışıyor") }) : null);
       const menu = eklentiMenusu(e.ad);
-      if (!menu.length) return dugme;
+      const calis = eklentiCalisiyor(e.ad)
+        ? el("i", { class: "calisiyor", title: t("Çalışıyor"), "aria-label": t("Çalışıyor") }) : null;
+      if (!menu.length) {
+        return el("button", { class: "nav" + (etkin ? " etkin" : ""), "aria-current": etkin ? "page" : undefined, title: e.etiket, on: { click: () => eklentiGoster(e.ad) } },
+          ikon(ikonAd), el("span", null, e.etiket), calis);
+      }
+      const kapali = !!D.kapaliMenuler[e.ad];
+      const satir = el("div", { class: "nav-satir" + (etkin ? " etkin" : "") },
+        el("button", {
+          class: "nav", "aria-current": etkin ? "page" : undefined, title: e.etiket,
+          on: { click: () => eklentiGoster(e.ad) },
+        }, ikon(ikonAd), el("span", null, e.etiket), calis),
+        el("button", {
+          class: "nav-ok" + (kapali ? " kapali" : ""), type: "button",
+          "aria-expanded": String(!kapali), "aria-label": e.etiket,
+          on: { click: () => { D.kapaliMenuler[e.ad] = !kapali; kapaliMenuleriKaydet(); gezinmeCiz(); } },
+        }, ikon("asagi")));
+      if (kapali) return satir;
       const s = A[e.ad];
-      return [dugme, el("div", { class: "alt-gezinme" }, menu.map((m) => el("button", {
+      return [satir, el("div", { class: "alt-gezinme" }, menu.map((m) => el("button", {
         class: "alt-nav" + (etkin && s.menuSecili === m.id ? " etkin" : ""), title: m.etiket,
         on: { click: () => eklentiMenusuAc(e.ad, m.id) },
       }, el("span", null, m.etiket), m.sayi ? el("span", { class: "sayi" }, String(m.sayi)) : null)))];
@@ -804,12 +919,14 @@
       el("div", { class: "grup-basligi" }, t("Topluluk")),
       forum ? eklentiNavi(forum, "forum") : null,
       nav("sohbet", "sohbet", t("Sohbet"), D.sohbet.yeniVar && D.gorunum !== "sohbet" ? "•" : null),
+      nav("bildirimler", "zil", t("Bildirimler"), D.bildirimler.okunmamis || null),
       digerleri.length
         ? bolumle(digerleri).map((g) => [el("div", { class: "grup-basligi" }, g.kategori), g.ogeler.map((e) => eklentiNavi(e, kategoriIkonu(e.kategoriKodu)))])
         : [el("div", { class: "grup-basligi" }, t("Eklentiler")), el("div", { class: "gezinme-bos" }, t("Etkin eklenti yok"))],
       el("div", { class: "gezinme-alt" },
         nav("ayarlar", "ayarlar", t("Ayarlar")),
         nav("hakkinda", "bilgi", t("AND hakkında"))));
+    mobilAltCiz();
   }
 
 
@@ -836,6 +953,7 @@
   }
 
   function git(gorunum) {
+    mobilMenuAyarla(false);
     // Varsayılan görünüm (boş ya da eski "forum"): forum eklentisi varsa onun
     // ekranı, yoksa Sohbet.
     if (!gorunum || gorunum === "forum") {
@@ -850,7 +968,7 @@
 
   // Açık ekran adreste tutulur (#sohbet, #ayarlar/ag): pencere yenilenince
   // aynı ekran açılır.
-  const GORUNUMLER = ["forum", "sohbet", "ayarlar", "hakkinda", "eklenti"];
+  const GORUNUMLER = ["forum", "sohbet", "bildirimler", "ayarlar", "hakkinda", "eklenti"];
   function adresiYaz() {
     const alt = D.gorunum === "ayarlar" ? "/" + D.ayarSekmesi
       : D.gorunum === "hakkinda" ? "/" + D.hakkindaSekmesi : D.gorunum === "eklenti" ? "/" + encodeURIComponent(D.eklentiAd) : "";
@@ -880,6 +998,7 @@
     gorunumAlani.classList.add("gecis");
     switch (D.gorunum) {
       case "sohbet": return sohbetCiz();
+      case "bildirimler": return bildirimlerCiz();
       case "ayarlar": return ayarlarCiz();
       case "hakkinda": return hakkindaCiz();
       case "eklenti": return eklentiCiz();
@@ -1016,7 +1135,8 @@
     D.sohbet.yeniDugmesi = el("button", { class: "dugme kucuk birincil yeni-iletiler gizli", on: { click: () => asagiKaydir() } }, ikon("asagi"), t("Yeni iletiler"));
     bosalt(gorunumAlani,
       ustCubuk("sohbet", t("Sohbet"), t("Herkese açık genel sohbet; iletiler 48 saat sonra silinir.")),
-      el("div", { class: "sohbet" }, D.sohbet.liste, D.sohbet.yeniDugmesi, el("div", { class: "sohbet-yaz" }, girdi, sayac, gonder)));
+      el("div", { class: "sohbet" }, D.sohbet.liste, D.sohbet.yeniDugmesi,
+        el("div", { class: "sohbet-yaz" }, el("div", { class: "sohbet-yaz-kutu" }, girdi, sayac, gonder))));
     D.sohbet.liste.addEventListener("scroll", () => { if (alttaMi()) D.sohbet.yeniDugmesi.classList.add("gizli"); });
     sayacGuncelle();
     iletileriCiz(true);
@@ -1078,6 +1198,214 @@
     ekle(l, iletiOgesi(m, iletiler[iletiler.length - 2]));
     if (altta || kendi || m.kendi) asagiKaydir();
     else D.sohbet.yeniDugmesi.classList.remove("gizli");
+  }
+
+  // ── Bildirimler ───────────────────────────────────────────────────────
+
+  async function bildirimleriYukle() {
+    try {
+      const v = await api("/api/bildirimler");
+      D.bildirimler.liste = v.bildirimler || [];
+      D.bildirimler.okunmamis = v.okunmamis || 0;
+      D.bildirimler.ayarlar = v.ayarlar || {};
+      D.bildirimler.kaynaklar = v.kaynaklar || [];
+      D.bildirimler.yuklendi = true;
+      gezinmeCiz();
+      if (D.gorunum === "bildirimler") bildirimlerCiz();
+    } catch { /* çekirdek henüz hazır değilse sonra yüklenir */ }
+  }
+
+  function bildirimOlayi(o) {
+    if (!o) return;
+    if (typeof o.okunmamis === "number") D.bildirimler.okunmamis = o.okunmamis;
+    if (o.ayarlar) D.bildirimler.ayarlar = o.ayarlar;
+    if (o.bildirim && (o.olay === "eklendi" || o.olay === "guncellendi")) {
+      const kalan = D.bildirimler.liste.filter((x) => x.id !== o.bildirim.id);
+      D.bildirimler.liste = [o.bildirim, ...kalan];
+      if (o.goster && D.gorunum !== "bildirimler") bildirimGoster(o.bildirim);
+    } else if (o.olay === "okundu" || o.olay === "silindi" || o.olay === "temizlendi" || o.olay === "ayarlar") {
+      bildirimleriYukle();
+      return;
+    }
+    gezinmeCiz();
+    if (D.gorunum === "bildirimler") bildirimlerCiz();
+  }
+
+  async function bildirimAc(b) {
+    if (!b) return;
+    if (!b.okundu && b.id) {
+      b.okundu = true;
+      api("/api/bildirim/okundu", { id: b.id }).then((r) => {
+        if (r && typeof r.okunmamis === "number") D.bildirimler.okunmamis = r.okunmamis;
+        gezinmeCiz();
+      }).catch(() => {});
+    }
+    const kaynak = b.kaynak || "and";
+    const hedef = b.hedef || "";
+    if (kaynak === "and") {
+      if (hedef === "sohbet") git("sohbet");
+      else if (hedef.startsWith("ayarlar")) {
+        const [, alt] = hedef.split("/");
+        if (alt && AYAR_SEKMELERI.some((s) => s[0] === alt)) D.ayarSekmesi = alt;
+        git("ayarlar");
+      } else if (hedef === "hakkinda") git("hakkinda");
+      else git("bildirimler");
+      return;
+    }
+    if (eklentiBilgisi(kaynak)) {
+      if (hedef) eklentiMenusuAc(kaynak, hedef);
+      else eklentiGoster(kaynak);
+    } else {
+      git("bildirimler");
+    }
+  }
+
+  async function bildirimOkunduIsaretle(istek) {
+    try {
+      const r = await api("/api/bildirim/okundu", istek);
+      D.bildirimler.okunmamis = (r && r.okunmamis) || 0;
+      await bildirimleriYukle();
+    } catch (e) { bildir(e.message, "hata"); }
+  }
+
+  async function bildirimSilIstegi(istek) {
+    try {
+      const r = await api("/api/bildirim/sil", istek);
+      D.bildirimler.okunmamis = (r && r.okunmamis) || 0;
+      await bildirimleriYukle();
+    } catch (e) { bildir(e.message, "hata"); }
+  }
+
+  async function bildirimAyariGuncelle(istek) {
+    try {
+      const r = await api("/api/bildirim/ayarlar", istek);
+      D.bildirimler.ayarlar = (r && r.ayarlar) || {};
+      await bildirimleriYukle();
+    } catch (e) { bildir(e.message, "hata"); }
+  }
+
+  function bildirimlerCiz() {
+    if (!D.bildirimler.yuklendi) bildirimleriYukle();
+    const ay = D.bildirimler.ayarlar || {};
+    const sessizler = ay.sessizKaynaklar || {};
+    const rahatsiz = !!ay.rahatsizEtme;
+    const sistemAcik = !ay.sistemKapali;
+    const tumListe = D.bildirimler.liste || [];
+    const suzulmus = tumListe.filter((b) => {
+      if (D.bildirimler.filtre === "okunmamis" && b.okundu) return false;
+      if (D.bildirimler.kaynak && b.kaynak !== D.bildirimler.kaynak) return false;
+      return true;
+    });
+
+    const sistemDugme = el("button", {
+      class: "dugme " + (sistemAcik ? "ikincil" : "hayalet"),
+      on: { click: () => bildirimAyariGuncelle({ sistemKapali: sistemAcik }) },
+    }, ikon(sistemAcik ? "zil" : "sessiz"), t("Sistem bildirimleri"));
+
+    const rahatsizDugme = el("button", {
+      class: "dugme " + (rahatsiz ? "birincil" : "hayalet"),
+      on: { click: () => bildirimAyariGuncelle({ rahatsizEtme: !rahatsiz }) },
+    }, ikon(rahatsiz ? "sessiz" : "zil"), t("Rahatsız etme"));
+
+    const hepsiOkunduDugme = D.bildirimler.okunmamis > 0 ? el("button", {
+      class: "dugme hayalet",
+      on: { click: () => bildirimOkunduIsaretle({ hepsi: true, kaynak: D.bildirimler.kaynak }) },
+    }, ikon("tamam"), t("Hepsini okundu say")) : null;
+
+    const temizleDugme = tumListe.length > 0 ? el("button", {
+      class: "dugme hayalet",
+      on: { click: () => bildirimSilIstegi({ hepsi: true, kaynak: D.bildirimler.kaynak }) },
+    }, ikon("kapat"), t("Temizle")) : null;
+
+    const kaynaklar = D.bildirimler.kaynaklar || [];
+    const kaynakSec = kaynaklar.length > 1 ? el("select", {
+      class: "secim",
+      "aria-label": t("Kaynaklar"),
+      value: D.bildirimler.kaynak,
+      on: { change: (e) => { D.bildirimler.kaynak = e.target.value; bildirimlerCiz(); } },
+    },
+      el("option", { value: "" }, t("Tümü")),
+      kaynaklar.map((k) => el("option", { value: k.ad, selected: k.ad === D.bildirimler.kaynak }, k.etiket))) : null;
+
+    const suzgecSatiri = el("div", { class: "bildirim-suzgec" },
+      sekmeler([
+        ["tumu", null, K("Tümü")],
+        ["okunmamis", null, K("Okunmamış")],
+      ], D.bildirimler.filtre, (f) => { D.bildirimler.filtre = f; bildirimlerCiz(); }),
+      kaynakSec);
+
+    const akis = el("div", { class: "bildirim-akis" });
+    if (rahatsiz) {
+      akis.append(el("div", { class: "serit bilgi bildirim-uyari" }, ikon("sessiz"), el("span", null, t("Rahatsız etme açık: anlık bildirimler gizlenir."))));
+    }
+    const govde = el("div", { class: "bildirim-govde" });
+    if (!suzulmus.length) {
+      govde.append(D.bildirimler.filtre === "okunmamis"
+        ? bosDurum("tamam", t("Okunmamış bildirim yok"), t("Tüm bildirimler okundu."))
+        : bosDurum("zil", t("Henüz bildirim yok"), t("Eklentilerden ve AND'dan gelen bildirimler burada toplanır.")));
+    } else {
+      const liste = el("div", { class: "bildirim-listesi" }, suzulmus.map((b) => {
+        const tur = b.tur || "bilgi";
+        const kaynakSessiz = !!sessizler[b.kaynak];
+        return el("div", {
+          class: "bildirim-karti " + tur + (b.okundu ? " okundu" : " okunmamis"),
+          on: { click: () => bildirimAc(b) },
+        },
+          bildirimAvatari(b),
+          el("div", { class: "bildirim-karti-govde" },
+            el("div", { class: "bildirim-karti-ust" },
+              el("span", { class: "bildirim-karti-baslik" }, b.baslik),
+              el("span", { class: "bildirim-kaynak" }, b.kaynakEtiket || b.kaynak || "AND"),
+              !b.okundu ? el("span", { class: "bildirim-nokta", "aria-label": t("Okunmamış") }) : null,
+              el("span", { class: "bosluk" }),
+              zamanEtiketi(b.zaman, "zaman")),
+            b.metin ? el("div", { class: "bildirim-karti-metin" }, b.metin) : null),
+          el("div", { class: "bildirim-karti-islem", on: { click: (e) => e.stopPropagation() } },
+            !b.okundu ? el("button", {
+              class: "ikon-dugme", title: t("Okundu işaretle"), "aria-label": t("Okundu işaretle"),
+              on: { click: () => bildirimOkunduIsaretle({ id: b.id }) },
+            }, ikon("tamam")) : null,
+            el("button", {
+              class: "ikon-dugme",
+              title: kaynakSessiz ? t("Sesi aç") : t("Sessize al"),
+              "aria-label": kaynakSessiz ? t("Sesi aç") : t("Sessize al"),
+              on: { click: () => bildirimAyariGuncelle({ kaynak: b.kaynak, sessiz: !kaynakSessiz }) },
+            }, ikon(kaynakSessiz ? "zil" : "sessiz")),
+            el("button", {
+              class: "ikon-dugme", title: t("Sil"), "aria-label": t("Sil"),
+              on: { click: () => bildirimSilIstegi({ id: b.id }) },
+            }, ikon("kapat"))));
+      }));
+      govde.append(liste);
+    }
+    akis.append(govde);
+
+    const ic = el("div", { class: "bildirim-merkezi" + (kaynaklar.length ? "" : " tek-sutun") }, akis);
+    if (kaynaklar.length) {
+      ic.append(el("aside", { class: "bildirim-kaynaklar" },
+        el("div", { class: "bildirim-kaynaklar-ust" },
+          el("h3", null, t("Kaynaklar")),
+          el("span", { class: "kaynak-sayac" }, String(kaynaklar.length))),
+        el("div", { class: "kaynak-izgara" }, kaynaklar.map((k) => {
+          const sessiz = !!sessizler[k.ad];
+          const secili = D.bildirimler.kaynak === k.ad;
+          return el("div", {
+            class: "kaynak-satir" + (sessiz ? " sessiz" : "") + (secili ? " secili" : ""),
+            on: { click: () => { D.bildirimler.kaynak = secili ? "" : k.ad; bildirimlerCiz(); } },
+          },
+            el("span", { class: "kaynak-nokta" + (sessiz ? "" : " etkin") }),
+            el("span", { class: "kaynak-ad" }, k.etiket),
+            el("button", {
+              class: "dugme kucuk " + (sessiz ? "hayalet" : "ikincil"),
+              on: { click: (e) => { e.stopPropagation(); bildirimAyariGuncelle({ kaynak: k.ad, sessiz: !sessiz }); } },
+            }, ikon(sessiz ? "sessiz" : "zil"), sessiz ? t("Sesi aç") : t("Sessize al")));
+        }))));
+    }
+
+    bosalt(gorunumAlani,
+      ustCubuk("zil", t("Bildirimler"), null, sistemDugme, rahatsizDugme, hepsiOkunduDugme, temizleDugme),
+      suzgecSatiri,
+      ic);
   }
 
   // ── Ayarlar ───────────────────────────────────────────────────────────
@@ -2644,6 +2972,7 @@
     const k = [];
     const ekle = (grup, ikonAd, ad, is, alt) => k.push({ grup, ikonAd, ad, is, alt });
     ekle(t("Gezinme"), "sohbet", t("Sohbet"), () => git("sohbet"));
+    ekle(t("Gezinme"), "zil", t("Bildirimler"), () => git("bildirimler"));
     for (const [ad, ikonAd, etiket] of AYAR_SEKMELERI) {
       ekle(t("Gezinme"), ikonAd, t("Ayarlar") + " › " + t(etiket), () => { D.ayarSekmesi = ad; git("ayarlar"); });
     }
@@ -2730,11 +3059,44 @@
       hizliErisim();
       return;
     }
+    if (e.key === "Escape" && uygulamaAlani && uygulamaAlani.classList.contains("mobil-menu-acik")) {
+      e.preventDefault();
+      mobilMenuAyarla(false);
+      mobilAltCiz();
+      return;
+    }
     if (arayuzTusu(e)) return;
     if (!e.altKey || e.ctrlKey || e.metaKey) return;
     const kisayol = { 1: "forum", 2: "sohbet", 3: "ayarlar", 4: "hakkinda" }[e.key];
     if (kisayol) { e.preventDefault(); git(kisayol); }
   });
+
+  // Mobil geri tuşu köprüsü (Android WebView onBackPressed burayı çağırır):
+  // açık diyalog, çekmece ya da eklenti alt ekranı kapatıldıysa true döner.
+  window.andGeri = () => {
+    const perde = document.querySelector("#katman .perde");
+    if (perde) {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      return true;
+    }
+    if (uygulamaAlani && uygulamaAlani.classList.contains("mobil-menu-acik")) {
+      mobilMenuAyarla(false);
+      mobilAltCiz();
+      return true;
+    }
+    if (D.gorunum === "eklenti" && arayuzTusu({ key: "Escape", preventDefault() {} })) {
+      return true;
+    }
+    return false;
+  };
+
+  // Mobil bildirim tıklaması köprüsü: Android/iOS bildirime tıklandığında
+  // ilgili eklentiye ve hedefe doğrudan gider.
+  window.andAc = (kaynak, hedef) => {
+    if (D.asama !== "uygulama") return false;
+    bildirimAc({ kaynak: kaynak || "and", hedef: hedef || "" });
+    return true;
+  };
 
   basla();
 })();

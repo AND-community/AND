@@ -268,11 +268,12 @@ okunabilir. Verilmemiş bir izni gerektiren istek `403` döner (`pluginapi.IsFor
 | `moderation` | Kurucu ya da moderatörün yetkisiyle konu silmek, ban kaldırmak, moderatör atamak (`/api/v1/forum/delete`, `/api/v1/mod/*`) |
 | `theme` | AND'ın temasını değiştirmek (`POST /api/v1/theme`) |
 | `sign` | Eklentinin kendi verisini kullanıcının AND kimliğiyle imzalatmak (`POST /api/v1/sign`); bkz. İmza |
+| `notify` | AND'ın bildirim merkezine bildirim göndermek ve kendi bildirimlerini yönetmek (`POST /api/v1/notify`, `/notifications/*`) |
 
 Yalnızca gerçekten kullandığın izinleri iste; kullanıcı her birini onay ekranında görür. Bir
 güncellemede yeni bir izin istersen AND kullanıcıya yeniden sorar.
 
-`pluginapi.APIVersion` eklenti API'sinin sürümüdür (şu an 3; 3 `sign` iznini ve `POST /api/v1/sign`'ı ekledi). API yalnızca geriye dönük uyumlu biçimde
+`pluginapi.APIVersion` eklenti API'sinin sürümüdür (şu an 4; 4 `notify` iznini ve bildirim uç noktalarını, 3 `sign` iznini ve `POST /api/v1/sign`'ı ekledi). API yalnızca geriye dönük uyumlu biçimde
 büyür; yeni bir uç noktaya dayanıyorsan `min_api` yaz. Bağlı AND'ın sürümü `client.APIVersion()` ile
 okunur; eski bir AND'da olmayan bir uç nokta `404` döner (`pluginapi.IsNotFound(err)`).
 
@@ -321,6 +322,7 @@ yöntemi vardır.
 | `GET /api/v1/theme` | — | `GetTheme` |
 | `POST /api/v1/theme` | `theme` | `SetTheme` |
 | `POST /api/v1/sign` | `sign` | `Sign(veri)` → `ImzaYaniti{Imza, PeerID, AcikAnahtar}` |
+| `POST /api/v1/notify`; `GET /notifications`; `POST /notifications/read`, `/notifications/dismiss` | `notify` | `Notify`, `Notifications`, `MarkNotificationRead`, `DismissNotification` |
 
 `poll` uçları 5 saniyeye kadar bekleyen uzun yoklamalardır ve yalnızca istek açıkken geleni verir;
 kaçırmamak için `dm/history?from=<son kimlik>` kullan. İçerik yayımlayan uçlar yerel olarak hız

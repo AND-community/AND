@@ -81,6 +81,7 @@ const (
 	swpNoActivate      = 0x0010
 
 	dwmaUseImmersiveDarkMode = 20
+	dwmaCaptionColor         = 35
 	// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
 	dpiPerMonitorV2 = ^uintptr(3) // (HANDLE)-4
 
@@ -184,7 +185,7 @@ func (p *winPencere) calistir(adres, veriDizini string, zemin [3]uint8, hazir ch
 	if pSetProcessDpiAwarenessContext.Find() == nil {
 		pSetProcessDpiAwarenessContext.Call(dpiPerMonitorV2)
 	}
-	hwnd, err := pencereYarat()
+	hwnd, err := pencereYarat(zemin)
 	if err != nil {
 		hazir <- err
 		return
@@ -282,7 +283,7 @@ func olcekle(deger int32, dpi uintptr) int32 {
 	return int32(int64(deger) * int64(dpi) / 96)
 }
 
-func pencereYarat() (uintptr, error) {
+func pencereYarat(zemin [3]uint8) (uintptr, error) {
 	var ornek windows.Handle
 	if err := windows.GetModuleHandleEx(0, nil, &ornek); err != nil {
 		return 0, err
@@ -326,11 +327,13 @@ func pencereYarat() (uintptr, error) {
 	if hwnd == 0 {
 		return 0, fmt.Errorf("CreateWindowExW: %w", err)
 	}
-	// Windows 11'de başlık çubuğu arayüzün koyu zeminine uyar (eski
-	// sürümlerde yok sayılır).
+	// Windows 11'de başlık çubuğu koyu kipe geçer ve rengi arayüzün koyu
+	// zeminine (COLORREF: 0x00BBGGRR) uyar (eski sürümlerde yok sayılır).
 	if pDwmSetWindowAttribute.Find() == nil {
 		koyu := int32(1)
 		pDwmSetWindowAttribute.Call(hwnd, dwmaUseImmersiveDarkMode, uintptr(unsafe.Pointer(&koyu)), unsafe.Sizeof(koyu))
+		baslikRengi := uint32(zemin[0]) | uint32(zemin[1])<<8 | uint32(zemin[2])<<16
+		pDwmSetWindowAttribute.Call(hwnd, dwmaCaptionColor, uintptr(unsafe.Pointer(&baslikRengi)), unsafe.Sizeof(baslikRengi))
 	}
 	return hwnd, nil
 }

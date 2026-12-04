@@ -77,6 +77,10 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/arayuz/git", u.arayuzGit)
 	m.HandleFunc("POST /api/arayuz/kapat", u.arayuzuKapat)
 	m.HandleFunc("GET /api/eklenti/oturumlar", u.eklentiOturumlari)
+	m.HandleFunc("GET /api/bildirimler", u.cekirdekle(u.bildirimListesi))
+	m.HandleFunc("POST /api/bildirim/okundu", u.cekirdekle(u.bildirimOkundu))
+	m.HandleFunc("POST /api/bildirim/sil", u.cekirdekle(u.bildirimSil))
+	m.HandleFunc("POST /api/bildirim/ayarlar", u.cekirdekle(u.bildirimAyarla))
 	m.HandleFunc("GET /api/ag", u.cekirdekle(u.agDurumu))
 	m.HandleFunc("GET /api/hakkinda", u.hakkinda)
 }
