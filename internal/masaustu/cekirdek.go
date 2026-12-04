@@ -221,7 +221,7 @@ func (u *Uygulama) durumOzeti(d *cekirdek) map[string]any {
 			o["senkron"] = s.LastSuccess
 		}
 	}
-	if d.OkunmamisDM != nil {
+	if d.OkunmamisDM != nil && d.eklentiEtkinMi("ozel_chat") {
 		o["okunmamisDM"] = d.OkunmamisDM()
 	}
 	if d.Bildirim != nil {
@@ -231,6 +231,17 @@ func (u *Uygulama) durumOzeti(d *cekirdek) map[string]any {
 		o["guncelleme"] = *g
 	}
 	return o
+}
+
+func (d *cekirdek) eklentiEtkinMi(ad string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, p := range d.eklentiler {
+		if p.Enabled && p.Name() == ad {
+			return true
+		}
+	}
+	return false
 }
 
 func erisimEtiketi(e network.Erisilebilirlik) string {

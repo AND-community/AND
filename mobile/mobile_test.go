@@ -67,19 +67,8 @@ func TestBaslatVeKapat(t *testing.T) {
 
 func TestGomuluMobilEklentilerTanimli(t *testing.T) {
 	eklentiler, fabrikalar := mobilGomuluEklentiler()
-	if len(eklentiler) != 1 || eklentiler[0].Name() != "ozel_chat" {
-		t.Fatalf("yalnızca ozel_chat gömülü eklentisi beklenirdi, gelen: %+v", eklentiler)
-	}
-	for _, e := range eklentiler {
-		f, ok := fabrikalar[e.Name()]
-		if !ok || f == nil {
-			t.Fatalf("%s için gömülü fabrika yok", e.Name())
-		}
-		ekran := f(nil, "").Arayuz()
-		if ekran.Baslik == "" || ekran.Govde == nil {
-			t.Fatalf("%s geçerli bir başlangıç ekranı üretmedi: %+v", e.Name(), ekran)
-		}
-		arayuztest.Denetle(t, ekran)
+	if len(eklentiler) != 0 || len(fabrikalar) != 0 {
+		t.Fatalf("eklenti kurulmadan gömülü eklenti listesi boş olmalı, gelen: %+v", eklentiler)
 	}
 }
 

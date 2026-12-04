@@ -4,9 +4,9 @@
 // Kullanım (Android Kotlin / iOS Swift):
 //  1. dugum := mobile.Baslat(veriDizini, bildirimDinleyici, durumDinleyici)
 //  2. WebView / WKWebView içinde dugum.AcilisAdresi() adresini aç.
-//  3. Kullanıcı arayüzden kimliğini açtığında P2P ağı, forum, genel sohbet,
-//     özel mesajlar, bildirim merkezi ve gömülü eklentiler (Forum, Özel Chat)
-//     alt süreç açmadan aynı süreçte başlar.
+//  3. Kullanıcı arayüzden kimliğini açtığında P2P ağı, genel sohbet ve
+//     bildirim merkezi aynı süreçte başlar; kurulu eklenti yoksa yalnızca
+//     AND çekirdek özellikleri görünür.
 //  4. Yeni bildirimler BildirimDinleyici.BildirimGoster üzerinden doğrudan
 //     telefonun yerel bildirim sistemine (Android NotificationManager / iOS
 //     UNUserNotificationCenter) iletilir.

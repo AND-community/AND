@@ -1,7 +1,8 @@
 package mobile
 
-// eklentiler.go — telefonlarda alt süreç (exec) yasak olduğu için yerleşik
-// Özel Chat eklentisinin aynı süreç içinde arayuz.Model olarak çalışan sürümü.
+// eklentiler.go — mobil eklenti yükleyici ve (ileride eklenti kurulunca
+// kullanılabilecek) süreç-içi Özel Chat modeli. Varsayılan kurulumda hiçbir
+// eklenti önceden etkin/yüklü gelmez; eklentiler kurulduğunda görünür.
 
 import (
 	"slices"
@@ -19,24 +20,9 @@ import (
 )
 
 func mobilGomuluEklentiler() ([]pluginmgr.Plugin, map[string]func(*pluginapi.Client, string) arayuz.Model) {
-	eklentiler := []pluginmgr.Plugin{
-		{
-			Manifest: pluginapi.Manifest{
-				Name:        "ozel_chat",
-				Label:       "Özel Chat",
-				Version:     "1.0.0",
-				Author:      "AND",
-				Category:    pluginapi.KategoriIletisim,
-				Permissions: []string{pluginapi.IzinDM, pluginapi.IzinBildirim},
-				UI:          arayuz.Surum,
-			},
-			Enabled: true,
-		},
-	}
-	fabrikalar := map[string]func(*pluginapi.Client, string) arayuz.Model{
-		"ozel_chat": func(c *pluginapi.Client, _ string) arayuz.Model { return yeniMobilDMModel(c) },
-	}
-	return eklentiler, fabrikalar
+	// Mobil kurulum boş başlar; hiçbir eklenti kurulmadan sistemde (menü,
+	// Ayarlar › Eklentiler, Bildirimler) gösterilmez.
+	return nil, nil
 }
 
 // ── Gömülü Özel Chat (DM) ───────────────────────────────────────────────────
