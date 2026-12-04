@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -52,7 +53,7 @@ func TestPaketleEklentilerinKategorisiVar(t *testing.T) {
 }
 
 // TestForumEklentisiAndlaGelir: forum bir eklentidir ve AND'la gelir;
-// yalnızca forum iznini ister, masaüstünde arayüz kipinde açılır.
+// forum ve bildirim izinlerini ister, masaüstünde arayüz kipinde açılır.
 func TestForumEklentisiAndlaGelir(t *testing.T) {
 	veri, err := os.ReadFile(filepath.Join("..", "Eklentiler", "forum", "plugin.json"))
 	if err != nil {
@@ -63,7 +64,7 @@ func TestForumEklentisiAndlaGelir(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Name != "forum" || m.Label == "" || m.Category != KategoriIletisim || m.UI != 1 ||
-		len(m.Permissions) != 1 || m.Permissions[0] != IzinForum {
+		!slices.Equal(m.Permissions, []string{IzinForum, IzinBildirim}) {
 		t.Fatalf("forum manifesti: %+v", m)
 	}
 }
