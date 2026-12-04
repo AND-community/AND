@@ -258,9 +258,30 @@
 
   async function kopyala(metin) {
     try {
-      await navigator.clipboard.writeText(metin);
-      bildir(t("Panoya kopyalandı."), "iyi");
+      if (window.AndKopru && typeof window.AndKopru.kopyala === "function" && window.AndKopru.kopyala(String(metin))) {
+        bildir(t("Panoya kopyalandı."), "iyi");
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(metin);
+        bildir(t("Panoya kopyalandı."), "iyi");
+        return;
+      }
+      throw new Error("clipboard");
     } catch {
+      try {
+        const alan = el("textarea", { readonly: "" });
+        alan.value = String(metin);
+        alan.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+        document.body.append(alan);
+        alan.select();
+        const ok = document.execCommand("copy");
+        alan.remove();
+        if (ok) {
+          bildir(t("Panoya kopyalandı."), "iyi");
+          return;
+        }
+      } catch { /* başarısız */ }
       bildir(t("Panoya kopyalanamadı."), "hata");
     }
   }
@@ -320,6 +341,7 @@
     const govde = [el("p", { class: "paragraf" }, t("Bu bağlantı varsayılan tarayıcında açılsın mı?")),
       el("div", { class: "kimlik-ozeti es-aralikli" }, adres)];
     if (await onayla(t("Bağlantıyı aç"), govde, tb("aç"))) {
+      if (window.AndKopru && typeof window.AndKopru.disariAc === "function" && window.AndKopru.disariAc(adres)) return;
       try { await api("/api/disari", { adres }); } catch (e) { bildir(e.message, "hata"); }
     }
   }
@@ -879,7 +901,7 @@
       el("aside", { class: "kenar" },
         el("div", { class: "marka" }, el("img", { class: "logo", src: "logo.png", alt: "" }), el("span", { class: "marka-ad" }, "AND"),
           (o.surum || D.surum) ? el("span", { class: "marka-surum" }, o.surum || D.surum) : null),
-        el("button", { class: "arama-dugmesi", on: { click: () => { mobilMenuAyarla(false); hizliErisim(); } } },
+        el("button", { class: "arama-dugmesi", on: { click: () => { mobilMenuAyarla(false); mobilAltCiz(); hizliErisim(); } } },
           ikon("ara"), el("span", null, t("Ara ya da git…")), el("kbd", null, "Ctrl K")),
         gezinmeAlani,
         el("div", { class: "kullanici-karti" },
@@ -1072,6 +1094,10 @@
 
   async function cikis() {
     try { await api("/api/kapat", {}); } catch { /* pencere zaten kapanıyor */ }
+    if (window.AndKopru && typeof window.AndKopru.kapat === "function") {
+      window.AndKopru.kapat();
+      return;
+    }
     bosalt(kok(), el("div", { class: "baslatiliyor" }, el("div", null, el("img", { class: "acilis-logo", src: "logo.png", alt: "" }), el("p", null, t("AND kapanıyor…")))));
   }
 
@@ -1181,7 +1207,7 @@
     sayacGuncelle();
     iletileriCiz(true);
     sohbetYukle().catch((e) => bildir(e.message, "hata"));
-    girdi.focus();
+    if (!window.matchMedia("(max-width: 720px)").matches) girdi.focus();
   }
 
   const alttaMi = () => {
@@ -1632,6 +1658,47 @@
         deger ? el("button", { class: "ikon-dugme", title: t("Kopyala"), "aria-label": t("Kopyala"), on: { click: () => kopyala(deger) } }, ikon("kopyala")) : null),
       el("code", null, deger || "—"));
 
+    function kurtarmaKoduGoster() {
+      const sifre = sifreGirdisi(t("şifre"));
+      const hata = hataAlani();
+      const gosterBtn = el("button", { class: "dugme birincil", type: "submit" }, ikon("kilit"), t("Göster"));
+      const govdeAlani = el("div");
+      const altAlani = el("div", { class: "dugme-satiri kurtarma-alt" });
+      let kapat = () => {};
+      const form = el("form", null,
+        el("p", { class: "paragraf soluk" }, t("Kurtarma kodunu görmek için şifreni gir.")),
+        hata,
+        alan(t("Şifre"), sifre),
+        el("div", { class: "dugme-satiri kurtarma-alt" },
+          el("button", { class: "dugme", type: "button", on: { click: () => kapat() } }, tb("vazgeç")),
+          gosterBtn));
+      gonderilebilir(form, gosterBtn, async () => {
+        hata.goster("");
+        try {
+          const r = await api("/api/profil/kurtarma-kodu", { sifre: sifre.value });
+          sifre.value = "";
+          bosalt(govdeAlani,
+            el("div", { class: "kurtarma-kodu", "aria-label": r.kod }, r.kod.split("-").map((parca) => el("span", null, parca))),
+            el("div", { class: "uyari-kutusu" }, ikon("uyari"), el("div", null, t("Bu kodu kimseyle paylaşma; kimliğine tam erişim verir."))),
+            el("div", { class: "dugme-satiri kurtarma-alt" },
+              el("button", { class: "dugme", type: "button", on: { click: () => kopyala(r.kod) } }, ikon("kopyala"), t("Kopyala")),
+              el("button", { class: "dugme birincil", type: "button", on: { click: () => kapat() } }, t("Kapat"))));
+        } catch (e) {
+          hata.goster(e.message);
+          sifre.value = "";
+          sifre.focus();
+        }
+      });
+      bosalt(govdeAlani, form);
+      void altAlani;
+      kapat = pencereAc({ baslik: t("Kurtarma kodunu göster"), govde: govdeAlani });
+    }
+
+    const kurtarmaSatiri = el("div", { class: "kimlik-satiri kimlik-satiri-eylem" },
+      el("div", { class: "kimlik-ust" },
+        el("span", null, t("Kurtarma kodu")),
+        el("button", { class: "dugme kucuk", type: "button", on: { click: kurtarmaKoduGoster } }, ikon("kilit"), t("Göster"))));
+
     ciplerCiz();
     bosalt(ic, el("div", { class: "yanli profil-duzen" },
       el("div", { class: "profil-form" },
@@ -1658,7 +1725,7 @@
             el("div", { class: "istatistik" }, el("b", null, String(p.yanitSayisi || 0)), el("span", null, t("Yanıt"))),
             el("div", { class: "istatistik" }, el("b", null, p.katilim ? new Date(p.katilim).toLocaleDateString(DIL) : "—"), el("span", null, t("İlk görülme"))))),
         el("div", { class: "yan-baslik" }, t("Kimlik")),
-        el("div", { class: "kutu kimlik-kutusu" }, kimlikSatiri(t("Peer ID"), p.peerID), kimlikSatiri(t("Genel anahtar"), p.anahtar)))));
+        el("div", { class: "kutu kimlik-kutusu" }, kimlikSatiri(t("Peer ID"), p.peerID), kimlikSatiri(t("Genel anahtar"), p.anahtar), kurtarmaSatiri))));
     degisti();
   }
 
@@ -1694,7 +1761,10 @@
         const puan = (genislik(c) > enGenis ? 1e8 : 0) + ((c - adet % c) % c) * 1e4 + Math.abs(genislik(c) - hedef);
         if (puan < enIyi) { enIyi = puan; sutun = c; }
       }
-      izgara.style.gridTemplateColumns = "repeat(" + sutun + ", minmax(0, 1fr))";
+      const yeni = "repeat(" + sutun + ", minmax(0, 1fr))";
+      if (izgara.style.gridTemplateColumns !== yeni) {
+        requestAnimationFrame(() => { if (izgara.isConnected) izgara.style.gridTemplateColumns = yeni; });
+      }
     });
     gozlemci.observe(izgara);
   }
@@ -3071,7 +3141,9 @@
     let sonuc = [];
     let secili = 0;
     const onceki = document.activeElement;
+    const escDinle = (e) => { if (e.key === "Escape") { e.preventDefault(); kapat(); } };
     const kapat = () => {
+      document.removeEventListener("keydown", escDinle);
       perde.remove();
       if (onceki && onceki.focus) onceki.focus();
     };
@@ -3115,8 +3187,10 @@
     });
     const perde = el("div", { class: "perde palet-perde", on: { mousedown: (e) => { if (e.target === perde) kapat(); } } },
       el("div", { class: "palet", role: "dialog", "aria-modal": "true", "aria-label": t("Hızlı erişim") },
-        el("div", { class: "palet-ust" }, ikon("ara"), girdi, el("kbd", null, "Esc")), liste));
+        el("div", { class: "palet-ust" }, ikon("ara"), girdi, el("kbd", null, "Esc"),
+          el("button", { class: "ikon-dugme palet-kapat", type: "button", "aria-label": t("Kapat"), on: { click: kapat } }, ikon("kapat"))), liste));
     document.getElementById("katman").append(perde);
+    document.addEventListener("keydown", escDinle);
     ciz();
     girdi.focus();
   }
@@ -3158,7 +3232,7 @@
       return true;
     }
     if (D.gorunum === "eklenti") {
-      const s = D.eklentiAd && D.arayuzler[D.eklentiAd];
+      const s = D.eklentiAd && A[D.eklentiAd];
       const bol = D.arayuzAlani && D.arayuzAlani.querySelector(".a-bolunmus:not(.sag-bos):not(.mobil-liste)");
       if (s && bol && window.matchMedia("(max-width: 720px)").matches) {
         s.mobilListe = true;

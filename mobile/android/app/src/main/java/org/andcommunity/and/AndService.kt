@@ -39,6 +39,9 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     private val baglayici = YerelBaglayici()
     @Volatile
     private var dugum: Dugum? = null
+    private val logoBitmap by lazy {
+        BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_and)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -66,7 +69,16 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     private fun dugumuBaslat() {
         if (dugum != null) return
         val veriDizini = File(filesDir, "and_veri").apply { mkdirs() }
-        dugum = Mobile.baslat(veriDizini.absolutePath, this, this)
+        try {
+            dugum = Mobile.baslat(veriDizini.absolutePath, this, this)
+        } catch (e: Exception) {
+            android.util.Log.e("AndService", "Go çekirdeği başlatılamadı", e)
+            try {
+                NotificationManagerCompat.from(this)
+                    .notify(SERVIS_BILDIRIM_ID, servisBildirimiOlustur(getString(R.string.servis_hata)))
+            } catch (_: SecurityException) {
+            }
+        }
     }
 
     private fun kanallariKur() {
@@ -134,12 +146,12 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     ) {
         val bildirimBaslik = if (sayac > 1) "${baslik.orEmpty()} ($sayac)" else baslik.orEmpty()
         val altEtiket = kaynakEtiket?.takeIf { it.isNotBlank() } ?: kaynak ?: "AND"
-        val kod = (id ?: bildirimBaslik).hashCode()
+        val hamKod = (id ?: bildirimBaslik).hashCode()
+        val kod = if (hamKod == SERVIS_BILDIRIM_ID) hamKod + 1 else hamKod
 
-        val logo = BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_and)
         val n = NotificationCompat.Builder(this, KANAL_BILDIRIM)
             .setSmallIcon(android.R.drawable.ic_dialog_email)
-            .setLargeIcon(logo)
+            .setLargeIcon(logoBitmap)
             .setContentTitle(bildirimBaslik)
             .setContentText(metin.orEmpty())
             .setSubText(altEtiket)
@@ -161,7 +173,12 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     override fun durumDegisti(asama: String?, esSayisi: Long, okunmamisBildirim: Long) {
         val metin = when (asama) {
             "uygulama" -> "${getString(R.string.servis_baslik)} · $esSayisi eş"
-            "kapandi" -> return
+            "giris" -> getString(R.string.servis_giris_bekleniyor)
+            "hata" -> getString(R.string.servis_hata)
+            "kapandi" -> {
+                stopSelf()
+                return
+            }
             else -> getString(R.string.servis_baslatiliyor)
         }
         try {

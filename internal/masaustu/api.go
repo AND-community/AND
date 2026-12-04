@@ -6,6 +6,7 @@ package masaustu
 // textContent ile yazar.
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"runtime"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/chatlog"
+	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/lisans"
 	"github.com/lucian95511/and/internal/profile"
@@ -53,6 +55,7 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/sohbet", u.cekirdekle(u.sohbetGonder))
 	m.HandleFunc("GET /api/profil", u.cekirdekle(u.profilGetir))
 	m.HandleFunc("POST /api/profil", u.cekirdekle(u.profilKaydet))
+	m.HandleFunc("POST /api/profil/kurtarma-kodu", u.cekirdekle(u.profilKurtarmaKodu))
 	m.HandleFunc("GET /api/temalar", u.temalar)
 	m.HandleFunc("POST /api/tema", u.temaSec)
 	m.HandleFunc("GET /api/tema/ozel", u.temaOzelOnizle)
@@ -393,6 +396,32 @@ func (u *Uygulama) profilKaydet(w http.ResponseWriter, r *http.Request, d *cekir
 		return
 	}
 	jsonYaz(w, map[string]bool{"tamam": true})
+}
+
+// profilKurtarmaKodu, kimlik dosyasını şifreyle doğrulayarak kullanıcının
+// kurtarma kodunu döndürür. Yanlış şifrede 401 döner; kod kalıcı tutulmaz.
+func (u *Uygulama) profilKurtarmaKodu(w http.ResponseWriter, r *http.Request, _ *cekirdek) {
+	var istek struct {
+		Sifre string `json:"sifre"`
+	}
+	if jsonOku(r, &istek) != nil || istek.Sifre == "" {
+		hataYaz(w, http.StatusBadRequest, dil.T("şifre boş olamaz"))
+		return
+	}
+	if u.giris == nil || u.giris.dosya == "" {
+		hataYaz(w, http.StatusServiceUnavailable, dil.T("Bir şeyler ters gitti."))
+		return
+	}
+	id, err := stdcrypto.LoadEncrypted(u.giris.dosya, istek.Sifre)
+	if err != nil {
+		if errors.Is(err, stdcrypto.ErrWrongPassphrase) {
+			hataYaz(w, http.StatusUnauthorized, dil.T("şifre yanlış, tekrar dene"))
+			return
+		}
+		hataYaz(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	jsonYaz(w, map[string]string{"kod": id.RecoveryCode()})
 }
 
 // ─── Hakkında ───────────────────────────────────────────────────────────────

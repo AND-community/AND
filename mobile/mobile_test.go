@@ -82,3 +82,21 @@ func TestGomuluMobilEklentilerTanimli(t *testing.T) {
 		arayuztest.Denetle(t, ekran)
 	}
 }
+
+func TestMobilDMDiyalogHatasi(t *testing.T) {
+	s := arayuztest.Yeni(yeniMobilDMModel(nil))
+	s.Tikla("yeni")
+	if s.Ekran().Diyalog == nil {
+		t.Fatal("yeni DM diyaloğu açılmadı")
+	}
+	s.FormGonder("yeniDMForm", map[string]string{"peer": "gecersiz-id"})
+	ekran := s.Ekran()
+	if ekran.Diyalog == nil {
+		t.Fatal("geçersiz Peer ID gönderilince diyalog kapanmamalı")
+	}
+	girdi, ok := arayuztest.Bul(ekran, "peer")
+	if !ok || girdi.Hata == "" {
+		t.Fatalf("diyalog içindeki peer alanında hata gösterilmeli, gelen: %+v", girdi)
+	}
+	arayuztest.Denetle(t, ekran)
+}

@@ -602,3 +602,33 @@ func TestVitrinGecerli(t *testing.T) {
 		t.Error("form gönderilince diyalog kapanmadı")
 	}
 }
+
+func TestProfilKurtarmaKodu(t *testing.T) {
+	d := yeniDeneme(t)
+	id, err := stdcrypto.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id.SetName("Ada")
+	if err := id.SaveEncrypted(d.u.giris.dosya, "gizli-sifre-42"); err != nil {
+		t.Fatal(err)
+	}
+	d.u.cek.Store(&cekirdek{Cekirdek: Cekirdek{Kimlik: id}, anahtar: "a", peerID: "p"})
+
+	// Boş şifre: 400
+	if w := d.gonder("/api/profil/kurtarma-kodu", map[string]string{"sifre": ""}); w.Code != http.StatusBadRequest {
+		t.Fatalf("boş şifre = %d, beklenen 400", w.Code)
+	}
+	// Yanlış şifre: 401
+	if w := d.gonder("/api/profil/kurtarma-kodu", map[string]string{"sifre": "yanlis"}); w.Code != http.StatusUnauthorized {
+		t.Fatalf("yanlış şifre = %d, beklenen 401", w.Code)
+	}
+	// Doğru şifre: 200 ve kimliğin gerçek kurtarma kodu
+	w := d.gonder("/api/profil/kurtarma-kodu", map[string]string{"sifre": "gizli-sifre-42"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("doğru şifre = %d, beklenen 200: %s", w.Code, w.Body.String())
+	}
+	if got := jsonCoz(t, w)["kod"]; got != id.RecoveryCode() {
+		t.Fatalf("kod = %q, beklenen %q", got, id.RecoveryCode())
+	}
+}

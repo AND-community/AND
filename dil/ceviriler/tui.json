@@ -649,5 +649,10 @@
   "Sil": {"en": "Delete", "de": "Löschen", "es": "Eliminar", "fr": "Supprimer", "ru": "Удалить"},
   "Sistem bildirimleri": {"en": "System notifications", "de": "Systembenachrichtigungen", "es": "Notificaciones del sistema", "fr": "Notifications système", "ru": "Системные уведомления"},
   "Uyarı": {"en": "Warning", "de": "Warnung", "es": "Advertencia", "fr": "Avertissement", "ru": "Предупреждение"},
-  "Hata": {"en": "Error", "de": "Fehler", "es": "Error", "fr": "Erreur", "ru": "Ошибка"}
+  "Hata": {"en": "Error", "de": "Fehler", "es": "Error", "fr": "Erreur", "ru": "Ошибка"},
+  "Göster": {"en": "Show", "de": "Anzeigen", "es": "Mostrar", "fr": "Afficher", "ru": "Показать"},
+  "Kurtarma kodunu göster": {"en": "Show recovery code", "de": "Wiederherstellungscode anzeigen", "es": "Mostrar código de recuperación", "fr": "Afficher le code de récupération", "ru": "Показать код восстановления"},
+  "Kurtarma kodunu görmek için şifreni gir.": {"en": "Enter your password to view your recovery code.", "de": "Gib dein Passwort ein, um deinen Wiederherstellungscode anzuzeigen.", "es": "Introduce tu contraseña para ver tu código de recuperación.", "fr": "Saisis ton mot de passe pour afficher ton code de récupération.", "ru": "Введите пароль, чтобы увидеть код восстановления."},
+  "Bu kodu kimseyle paylaşma; kimliğine tam erişim verir.": {"en": "Never share this code with anyone; it gives full access to your identity.", "de": "Teile diesen Code niemals mit jemandem; er gewährt vollen Zugriff auf deine Identität.", "es": "No compartas este código con nadie; da acceso completo a tu identidad.", "fr": "Ne partage jamais ce code; il donne un accès complet à ton identité.", "ru": "Никому не сообщайте этот код; он даёт полный доступ к вашей личности."},
+  "Geçersiz Peer ID": {"en": "Invalid Peer ID", "de": "Ungültige Peer-ID", "es": "Peer ID no válido", "fr": "Peer ID invalide", "ru": "Недействительный Peer ID"}
 }

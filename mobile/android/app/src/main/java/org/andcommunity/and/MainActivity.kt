@@ -2,17 +2,22 @@ package org.andcommunity.and
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -39,8 +44,50 @@ class MainActivity : AppCompatActivity() {
     private var servis: AndService? = null
     private var bagli = false
     private var yuklendi = false
+    @Volatile
+    private var yerelSayfa = false
     private var bekleyenKaynak: String? = null
     private var bekleyenHedef: String? = null
+
+    /**
+     * Yalnızca yerel 127.0.0.1 arayüzünden çağrılabilen Android köprüsü:
+     * pano kopyalama, dış bağlantıları tarayıcıda açma ve uygulamadan çıkış.
+     */
+    private inner class AndKopru {
+        @JavascriptInterface
+        fun kopyala(metin: String?): Boolean {
+            if (!yerelSayfa || metin == null) return false
+            runOnUiThread {
+                val pano = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@runOnUiThread
+                pano.setPrimaryClip(ClipData.newPlainText("AND", metin))
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun disariAc(adres: String?): Boolean {
+            if (!yerelSayfa || adres.isNullOrBlank()) return false
+            val uri = try { Uri.parse(adres.trim()) } catch (_: Exception) { return false }
+            val sema = uri.scheme?.lowercase()
+            if ((sema != "http" && sema != "https") || uri.host.isNullOrBlank()) return false
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                } catch (_: Exception) {
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun kapat() {
+            if (!yerelSayfa) return
+            runOnUiThread {
+                stopService(Intent(this@MainActivity, AndService::class.java))
+                finishAffinity()
+            }
+        }
+    }
 
     private val bildirimIzniIste = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -87,24 +134,40 @@ class MainActivity : AppCompatActivity() {
                 loadWithOverviewMode = true
                 setSupportZoom(false)
             }
+            addJavascriptInterface(AndKopru(), "AndKopru")
             webViewClient = object : WebViewClient() {
+                private fun yerelHostMu(host: String?): Boolean {
+                    val yerelHost = servis?.adres()?.substringBefore(":") ?: "127.0.0.1"
+                    return host == yerelHost || host == "127.0.0.1"
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?
                 ): Boolean {
                     val uri = request?.url ?: return false
-                    val yerelHost = servis?.adres()?.substringBefore(":") ?: "127.0.0.1"
-                    if (uri.host == yerelHost || uri.host == "127.0.0.1") {
+                    if (yerelHostMu(uri.host)) {
                         return false
                     }
                     if (uri.scheme == "http" || uri.scheme == "https") {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        } catch (_: Exception) {
+                        }
                     }
                     return true
                 }
 
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    val host = try { url?.let { Uri.parse(it).host } } catch (_: Exception) { null }
+                    yerelSayfa = yerelHostMu(host)
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
+                    val host = try { url?.let { Uri.parse(it).host } } catch (_: Exception) { null }
+                    yerelSayfa = yerelHostMu(host)
                     bekleyenBildirimiAc()
                 }
             }
