@@ -508,7 +508,19 @@ func run() error {
 		})
 	}
 	apiSrv.BildirimMerkeziAyarla(&bildirimAdapter{merkez: bildirimMerkezi, etiketler: eklentiEtiketleri(plugins)})
-	arka.Git("bildirimler", func() { bildirimleriDinle(ctx, bildirimMerkezi, dmBroker, fileBroker) })
+	arka.Git("bildirimler", func() {
+		bildirimleriDinle(ctx, bildirimMerkezi, dmBroker, fileBroker, func(kaynak string) bool {
+			if masaustu != nil {
+				return masaustu.BildirimKaynagiGecerli(kaynak)
+			}
+			for _, p := range plugins {
+				if p.Enabled && p.Name() == kaynak {
+					return true
+				}
+			}
+			return false
+		})
+	})
 
 	// Discord açıksa profilde "İzliyor: AND" kartı gösterilir (bkz. discord.go);
 	// AND_DISCORD=0 ile kapatılır.

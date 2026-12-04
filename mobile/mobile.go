@@ -47,6 +47,7 @@ import (
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/peersync"
+	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/profile"
 	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/internal/tui"
@@ -375,6 +376,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	arka.Git("mobil bildirimler", func() { d.dmBildirimleriniDinle(bildirimMerkezi, dmBroker, fileBroker) })
 
 	eklentiler, fabrikalar := mobilGomuluEklentiler()
+	pluginmgr.ApplySavedState(eklentiler, d.dir)
 	apiSrv := pluginapi.NewServer(
 		&mobilKimlik{id: id, node: node, isFounder: isFounder, dir: d.dir, mod: mod},
 		&mobilForum{store: forumStore, profile: profileStore, myPubHex: myPubHex},
@@ -460,6 +462,9 @@ func (d *Dugum) dmBildirimleriniDinle(merkez *bildirim.Merkez, dm *dmmgr.Broker,
 			if protokol.MakineIletisiMi(m.Text) {
 				continue
 			}
+			if d.ui != nil && !d.ui.BildirimKaynagiGecerli("ozel_chat") {
+				continue
+			}
 			kimden := m.From
 			if kimden == "" {
 				kimden = m.VerifiedPeerID
@@ -476,6 +481,9 @@ func (d *Dugum) dmBildirimleriniDinle(merkez *bildirim.Merkez, dm *dmmgr.Broker,
 		case req, ok := <-onayCh:
 			if !ok {
 				return
+			}
+			if d.ui != nil && !d.ui.BildirimKaynagiGecerli("ozel_chat") {
+				continue
 			}
 			_, _, _ = merkez.Ekle(bildirim.Girdi{
 				Kaynak:       "ozel_chat",

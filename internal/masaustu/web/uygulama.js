@@ -1469,9 +1469,15 @@
   let agZamanlayici = null;
 
   function sekmeler(liste, etkin, sec) {
-    return el("div", { class: "sekmeler", role: "tablist" }, liste.map(([ad, ikonAd, etiket]) =>
-      el("button", { class: "sekme" + (etkin === ad ? " etkin" : ""), role: "tab", "aria-selected": etkin === ad ? "true" : "false", on: { click: () => sec(ad) } },
-        ikonAd ? ikon(ikonAd) : null, t(etiket))));
+    let etkinDugme = null;
+    const cubuk = el("div", { class: "sekmeler", role: "tablist" }, liste.map(([ad, ikonAd, etiket]) => {
+      const d = el("button", { class: "sekme" + (etkin === ad ? " etkin" : ""), role: "tab", "aria-selected": etkin === ad ? "true" : "false", on: { click: () => sec(ad) } },
+        ikonAd ? ikon(ikonAd) : null, t(etiket));
+      if (etkin === ad) etkinDugme = d;
+      return d;
+    }));
+    if (etkinDugme) requestAnimationFrame(() => etkinDugme.scrollIntoView({ inline: "nearest", block: "nearest" }));
+    return cubuk;
   }
 
   function ayarlarCiz() {
@@ -1799,6 +1805,7 @@
           if (!anahtar.checked) await terminaliAt(e.ad);
           D.oturum.menu = s.menu;
           gezinmeCiz();
+          bildirimleriYukle();
           sayfaCiz();
         } catch (err) {
           anahtar.checked = !anahtar.checked;

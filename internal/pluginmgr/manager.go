@@ -272,6 +272,17 @@ func loadState(dataDir string) pluginsState {
 	return st
 }
 
+// ApplySavedState, veri dizinindeki kayıtlı devre dışı bırakma durumunu
+// (plugins_state.json) verilen eklenti listesine uygular. Mobil gibi
+// gömülü eklenti kullanan ortamlarda kapatılan eklentilerin yeniden açılmasını
+// önler.
+func ApplySavedState(plugins []Plugin, dataDir string) {
+	if len(plugins) == 0 || dataDir == "" {
+		return
+	}
+	applyState(plugins, loadState(dataDir))
+}
+
 func applyState(plugins []Plugin, st pluginsState) {
 	disabled := make(map[string]bool, len(st.Disabled))
 	for _, name := range st.Disabled {

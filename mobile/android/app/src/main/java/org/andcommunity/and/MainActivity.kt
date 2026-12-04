@@ -73,7 +73,7 @@ class MainActivity : AppCompatActivity() {
         bildirimIzniKontrolEt()
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#08080B"))
+            setBackgroundColor(Color.parseColor("#0B0B10"))
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             settings.apply {
@@ -110,7 +110,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val kokKap = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#08080B"))
+            setBackgroundColor(Color.parseColor("#0B0B10"))
             addView(
                 webView,
                 FrameLayout.LayoutParams(

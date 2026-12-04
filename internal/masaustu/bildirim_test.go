@@ -17,12 +17,31 @@ func TestBildirimAPI(t *testing.T) {
 		Bildirim: merkez,
 		Eklentiler: []pluginmgr.Plugin{
 			{
-				Manifest: pluginapi.Manifest{Name: "hava", Label: "Hava Durumu", Category: pluginapi.KategoriIletisim},
-				Enabled:  true,
+				Manifest: pluginapi.Manifest{
+					Name:        "hava",
+					Label:       "Hava Durumu",
+					Category:    pluginapi.KategoriIletisim,
+					Permissions: []string{pluginapi.IzinBildirim},
+				},
+				Enabled: true,
 			},
 			{
-				Manifest: pluginapi.Manifest{Name: "kapali", Label: "Kapalı Eklenti", Category: pluginapi.KategoriIletisim},
-				Enabled:  false,
+				Manifest: pluginapi.Manifest{
+					Name:        "kapali",
+					Label:       "Kapalı Eklenti",
+					Category:    pluginapi.KategoriIletisim,
+					Permissions: []string{pluginapi.IzinBildirim},
+				},
+				Enabled: false,
+			},
+			{
+				Manifest: pluginapi.Manifest{
+					Name:        "site",
+					Label:       "Kişisel site",
+					Category:    pluginapi.KategoriIcerik,
+					Permissions: []string{pluginapi.IzinSite},
+				},
+				Enabled: true,
 			},
 		},
 	}))

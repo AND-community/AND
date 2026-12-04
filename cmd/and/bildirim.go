@@ -132,7 +132,7 @@ func bildirimTuruAPI(tur string) string {
 // bildirimleriDinle, gelen özel mesajları (insanlar arası olanları; eklenti
 // makine iletileri değil) ve gelen dosya aktarımı onay isteklerini bildirim
 // merkezine iletir. Böylece Özel Chat kapalıyken bile kullanıcı haberdar olur.
-func bildirimleriDinle(ctx context.Context, merkez *bildirim.Merkez, dm *dmmgr.Broker, fm *filemgr.Broker) {
+func bildirimleriDinle(ctx context.Context, merkez *bildirim.Merkez, dm *dmmgr.Broker, fm *filemgr.Broker, izinli func(string) bool) {
 	if merkez == nil {
 		return
 	}
@@ -160,6 +160,9 @@ func bildirimleriDinle(ctx context.Context, merkez *bildirim.Merkez, dm *dmmgr.B
 			if protokol.MakineIletisiMi(m.Text) {
 				continue
 			}
+			if izinli != nil && !izinli("ozel_chat") {
+				continue
+			}
 			kimden := m.From
 			if kimden == "" {
 				kimden = m.VerifiedPeerID
@@ -176,6 +179,9 @@ func bildirimleriDinle(ctx context.Context, merkez *bildirim.Merkez, dm *dmmgr.B
 		case req, ok := <-onayCh:
 			if !ok {
 				onayCh = nil
+				continue
+			}
+			if izinli != nil && !izinli("ozel_chat") {
 				continue
 			}
 			_, _, _ = merkez.Ekle(bildirim.Girdi{

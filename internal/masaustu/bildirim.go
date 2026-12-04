@@ -6,9 +6,11 @@ package masaustu
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 
 	"github.com/lucian95511/and/internal/bildirim"
+	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/pluginapi"
 )
 
@@ -18,15 +20,28 @@ type bildirimKaynagi struct {
 	Sessiz bool   `json:"sessiz,omitempty"`
 }
 
+// bildirimDesteklerMi, kurulu ve etkin bir eklentinin bildirim üretebilip
+// üretemeyeceğini döndürür: notify izni beyan eden eklentiler ile çekirdek
+// tarafından doğrudan bildirimi üretilen kurulu forum / ozel_chat eklentileri.
+func bildirimDesteklerMi(p pluginmgr.Plugin) bool {
+	if !p.Enabled || p.Manifest.Category == pluginapi.KategoriTema {
+		return false
+	}
+	if slices.Contains(p.Manifest.Permissions, pluginapi.IzinBildirim) {
+		return true
+	}
+	return p.Name() == "forum" || p.Name() == "ozel_chat"
+}
+
 // yukluBildirimKaynaklari, bildirim gösterebilecek geçerli kaynakları döndürür:
-// AND çekirdeği ile şu an kurulu ve etkin olan (tema dışı) eklentiler.
+// AND çekirdeği ile şu an kurulu, etkin ve bildirim destekleyen eklentiler.
 func (d *cekirdek) yukluBildirimKaynaklari() map[string]string {
 	etiket := map[string]string{
 		bildirim.KaynakAND: "AND",
 	}
 	d.mu.Lock()
 	for _, p := range d.eklentiler {
-		if p.Enabled && p.Manifest.Category != pluginapi.KategoriTema {
+		if bildirimDesteklerMi(p) {
 			etiket[p.Name()] = etiketi(p)
 		}
 	}
@@ -54,7 +69,7 @@ func (d *cekirdek) gecerliBildirimKaynagi(kaynak string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, p := range d.eklentiler {
-		if p.Enabled && p.Manifest.Category != pluginapi.KategoriTema && p.Name() == kaynak {
+		if bildirimDesteklerMi(p) && p.Name() == kaynak {
 			return true
 		}
 	}
