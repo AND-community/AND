@@ -69,11 +69,26 @@ jobs:
           mkdir -p mobile/android/app/libs
           go get -tool golang.org/x/mobile/cmd/gobind
           go get golang.org/x/mobile/bind
-          gomobile bind -v -target=android/arm64,android/arm -androidapi 26 -o mobile/android/app/libs/andmobile.aar ./mobile
+          set +e
+          gomobile bind -v -target=android/arm64,android/arm -androidapi 26 -ldflags="-checklinkname=0" -o mobile/android/app/libs/andmobile.aar ./mobile 2>&1 | tee /tmp/gomobile.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            tail -n 30 /tmp/gomobile.log | while IFS= read -r line; do echo "::error::${line}"; done
+            exit "$rc"
+          fi
 
       - name: Android APK derle
         working-directory: mobile/android
-        run: gradle assembleDebug
+        run: |
+          set +e
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            tail -n 30 /tmp/gradle.log | while IFS= read -r line; do echo "::error::${line}"; done
+            exit "$rc"
+          fi
 
       - name: APK ve SHA-256 özeti hazırla
         run: |

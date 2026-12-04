@@ -19,7 +19,7 @@ Push-Location $Kok
 try {
     go get -tool golang.org/x/mobile/cmd/gobind
     go get golang.org/x/mobile/bind
-    gomobile bind -target=android/arm64,android/arm -androidapi 26 -o (Join-Path $Libs "andmobile.aar") ./mobile
+    gomobile bind -target=android/arm64,android/arm -androidapi 26 -ldflags="-checklinkname=0" -o (Join-Path $Libs "andmobile.aar") ./mobile
 } finally {
     Pop-Location
 }
