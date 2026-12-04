@@ -128,6 +128,7 @@ type Merkez struct {
 	aboneler     map[chan Olay]struct{}
 	simdi        func() time.Time
 	sistemKuyruk chan Bildirim
+	sistemIptal  context.CancelFunc
 }
 
 // Yeni, veri dizinindeki kalıcı bildirim merkezini açar. dir boşsa yalnızca
@@ -358,6 +359,7 @@ func (m *Merkez) OkunduIsaretle(id, kaynak string) bool {
 // GrupOkunduIsaretle, belirtilen kaynak ve gruptaki okunmamış bildirimleri
 // okundu işaretler.
 func (m *Merkez) GrupOkunduIsaretle(kaynak, grup string) int {
+	grup = kirp(pluginui.Safe(strings.TrimSpace(grup)), enUzunGrup)
 	if grup == "" {
 		return 0
 	}
@@ -445,6 +447,7 @@ func (m *Merkez) Sil(id, kaynak string) bool {
 
 // GrupSil, belirtilen kaynak ve gruptaki bildirimleri kaldırır.
 func (m *Merkez) GrupSil(kaynak, grup string) int {
+	grup = kirp(pluginui.Safe(strings.TrimSpace(grup)), enUzunGrup)
 	if grup == "" {
 		return 0
 	}
@@ -513,21 +516,33 @@ func (m *Merkez) SistemBildiriminiAc(ctx context.Context, sec SistemSecenekleri)
 func (m *Merkez) SistemGondericiAyarla(ctx context.Context, g SistemGonderici) {
 	if g == nil {
 		m.mu.Lock()
+		eskiIptal := m.sistemIptal
+		m.sistemIptal = nil
 		m.sistemKuyruk = nil
 		m.mu.Unlock()
+		if eskiIptal != nil {
+			eskiIptal()
+		}
 		return
 	}
+	wCtx, iptal := context.WithCancel(ctx)
 	kuyruk := make(chan Bildirim, 16)
 	m.mu.Lock()
+	eskiIptal := m.sistemIptal
+	m.sistemIptal = iptal
 	m.sistemKuyruk = kuyruk
 	m.mu.Unlock()
+	if eskiIptal != nil {
+		eskiIptal()
+	}
 	go func() {
+		defer iptal()
 		for {
 			select {
-			case <-ctx.Done():
+			case <-wCtx.Done():
 				return
 			case b := <-kuyruk:
-				if err := g(ctx, b); err != nil && ctx.Err() == nil {
+				if err := g(wCtx, b); err != nil && wCtx.Err() == nil {
 					log.Printf("bildirim: sistem bildirimi gönderilemedi: %v", err)
 				}
 			}

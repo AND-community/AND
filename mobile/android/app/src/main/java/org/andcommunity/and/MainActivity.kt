@@ -48,10 +48,12 @@ class MainActivity : AppCompatActivity() {
     private var yerelSayfa = false
     private var bekleyenKaynak: String? = null
     private var bekleyenHedef: String? = null
+    private var bekleyenId: String? = null
 
     /**
-     * Yalnızca yerel 127.0.0.1 arayüzünden çağrılabilen Android köprüsü:
-     * pano kopyalama, dış bağlantıları tarayıcıda açma ve uygulamadan çıkış.
+     * Yalnızca yerel AND arayüz sunucusundan (tam şema + 127.0.0.1 + port)
+     * çağrılabilen Android köprüsü: pano kopyalama, dış bağlantıları tarayıcıda
+     * açma, soğuk başlangıçta bildirim yönlendirmesi ve uygulamadan çıkış.
      */
     private inner class AndKopru {
         @JavascriptInterface
@@ -80,6 +82,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun hazir() {
+            if (!yerelSayfa) return
+            runOnUiThread { bekleyenBildirimiAc() }
+        }
+
+        @JavascriptInterface
         fun kapat() {
             if (!yerelSayfa) return
             runOnUiThread {
@@ -105,6 +113,14 @@ class MainActivity : AppCompatActivity() {
             servis = null
             bagli = false
         }
+    }
+
+    private fun yerelUriMi(uri: Uri?): Boolean {
+        if (uri == null || uri.scheme?.lowercase() != "http") return false
+        val adres = servis?.adres()?.takeIf { it.isNotBlank() } ?: return false
+        val yerelHost = adres.substringBefore(":")
+        val yerelPort = adres.substringAfter(":", "").toIntOrNull() ?: return false
+        return uri.host == yerelHost && uri.port == yerelPort
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -136,17 +152,12 @@ class MainActivity : AppCompatActivity() {
             }
             addJavascriptInterface(AndKopru(), "AndKopru")
             webViewClient = object : WebViewClient() {
-                private fun yerelHostMu(host: String?): Boolean {
-                    val yerelHost = servis?.adres()?.substringBefore(":") ?: "127.0.0.1"
-                    return host == yerelHost || host == "127.0.0.1"
-                }
-
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?
                 ): Boolean {
                     val uri = request?.url ?: return false
-                    if (yerelHostMu(uri.host)) {
+                    if (yerelUriMi(uri)) {
                         return false
                     }
                     if (uri.scheme == "http" || uri.scheme == "https") {
@@ -160,14 +171,14 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
-                    val host = try { url?.let { Uri.parse(it).host } } catch (_: Exception) { null }
-                    yerelSayfa = yerelHostMu(host)
+                    val uri = try { url?.let { Uri.parse(it) } } catch (_: Exception) { null }
+                    yerelSayfa = yerelUriMi(uri)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    val host = try { url?.let { Uri.parse(it).host } } catch (_: Exception) { null }
-                    yerelSayfa = yerelHostMu(host)
+                    val uri = try { url?.let { Uri.parse(it) } } catch (_: Exception) { null }
+                    yerelSayfa = yerelUriMi(uri)
                     bekleyenBildirimiAc()
                 }
             }
@@ -226,18 +237,24 @@ class MainActivity : AppCompatActivity() {
         if (!kaynak.isNullOrEmpty()) {
             bekleyenKaynak = kaynak
             bekleyenHedef = intent.getStringExtra(AndService.EXTRA_HEDEF).orEmpty()
+            bekleyenId = intent.getStringExtra(AndService.EXTRA_ID).orEmpty()
+            intent.removeExtra(AndService.EXTRA_KAYNAK)
+            intent.removeExtra(AndService.EXTRA_HEDEF)
+            intent.removeExtra(AndService.EXTRA_ID)
         }
     }
 
     private fun bekleyenBildirimiAc() {
         val kaynak = bekleyenKaynak ?: return
-        if (!yuklendi) return
+        if (!yuklendi || !yerelSayfa) return
         val hedef = bekleyenHedef.orEmpty()
-        val js = "window.andAc && window.andAc(${JSONObject.quote(kaynak)}, ${JSONObject.quote(hedef)})"
+        val id = bekleyenId.orEmpty()
+        val js = "window.andAc && window.andAc(${JSONObject.quote(kaynak)}, ${JSONObject.quote(hedef)}, ${JSONObject.quote(id)})"
         webView.evaluateJavascript(js) { sonuc ->
-            if (sonuc == "true") {
+            if (sonuc == "true" && bekleyenKaynak == kaynak && bekleyenHedef == hedef && bekleyenId == id) {
                 bekleyenKaynak = null
                 bekleyenHedef = null
+                bekleyenId = null
             }
         }
     }
@@ -253,7 +270,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun arayuzuYukle(s: AndService) {
         if (yuklendi) return
-        val adres = s.acilisAdresi() ?: return
+        val adres = s.acilisAdresi()?.takeIf { it.isNotBlank() } ?: return
         yuklendi = true
         webView.loadUrl(adres)
     }

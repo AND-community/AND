@@ -251,7 +251,12 @@ func Kaldir(dataDir, ad string) error {
 // durumuSifirla, eklentinin plugins_state.json'daki izin onayını ve kapalı
 // işaretini siler.
 func durumuSifirla(dataDir, ad string) error {
-	st := loadState(dataDir)
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	st, err := loadStateLocked(dataDir)
+	if err != nil {
+		return err
+	}
 	_, izinVar := st.Izinler[ad]
 	kapali := false
 	kalan := st.Disabled[:0:0]

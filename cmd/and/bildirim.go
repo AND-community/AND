@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -41,6 +42,7 @@ func bildirimLogosuHazirla(dir string) string {
 type bildirimAdapter struct {
 	merkez    *bildirim.Merkez
 	etiketler map[string]string
+	izinli    func(string) bool
 }
 
 func eklentiEtiketleri(plugins []pluginmgr.Plugin) map[string]string {
@@ -66,6 +68,9 @@ func (a *bildirimAdapter) kaynakEtiketi(kaynak string) string {
 }
 
 func (a *bildirimAdapter) AddNotification(source string, req pluginapi.NotifyReq) (pluginapi.NotifyResp, error) {
+	if a.izinli != nil && !a.izinli(source) {
+		return pluginapi.NotifyResp{}, errors.New("bildirim kaynağı etkin değil")
+	}
 	b, goster, err := a.merkez.Ekle(bildirim.Girdi{
 		Kaynak:       source,
 		KaynakEtiket: a.kaynakEtiketi(source),
@@ -145,8 +150,8 @@ func bildirimleriDinle(ctx context.Context, merkez *bildirim.Merkez, dm *dmmgr.B
 		defer dm.Unsubscribe(dmCh)
 	}
 	if fm != nil {
-		onayCh = fm.SubscribeConsent()
-		defer fm.UnsubscribeConsent(onayCh)
+		onayCh = fm.SubscribeConsentObserver()
+		defer fm.UnsubscribeConsentObserver(onayCh)
 	}
 	for {
 		select {

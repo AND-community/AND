@@ -25,8 +25,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -81,9 +84,14 @@ type Dugum struct {
 	bildirimDinleyici BildirimDinleyici
 	durumDinleyici    DurumDinleyici
 
-	asama atomic.Value // string: "giris" | "uygulama" | "kapandi"
+	asama atomic.Value // string: "giris" | "uygulama" | "hata" | "kapandi"
 	esler atomic.Int64
 	okunm atomic.Int64
+
+	kesifMu  sync.Mutex
+	kesif    *network.Discovery
+	dnsMu    sync.RWMutex
+	dnsListe []string
 }
 
 // Baslat, AND'ın yerel arayüz sunucusunu başlatır ve kullanıcı kimliğini
@@ -116,9 +124,73 @@ func Baslat(veriDizini string, bildirimDinleyici BildirimDinleyici, durumDinleyi
 	}
 	d.asama.Store("giris")
 	d.durumBildir()
+	if runtime.GOOS == "android" {
+		d.androidDNSKur()
+	}
 
 	go d.calistir()
 	return d, nil
+}
+
+// DnsAyarla, Android ConnectivityManager'dan alınan aktif DNS sunucularını
+// (virgülle ayrılmış IP listesi, ör. "1.1.1.1,8.8.8.8") kaydeder. Android'de
+// /etc/resolv.conf bulunmadığı için /dnsaddr/ bootstrap çözümlemesi bunu kullanır.
+func (d *Dugum) DnsAyarla(sunucular string) {
+	if d == nil {
+		return
+	}
+	var temiz []string
+	for _, parca := range strings.Split(sunucular, ",") {
+		p := strings.TrimSpace(parca)
+		if p == "" {
+			continue
+		}
+		if _, _, err := net.SplitHostPort(p); err != nil {
+			p = net.JoinHostPort(p, "53")
+		}
+		temiz = append(temiz, p)
+	}
+	d.dnsMu.Lock()
+	d.dnsListe = temiz
+	d.dnsMu.Unlock()
+}
+
+// AgDegisti, telefonun ağı değiştiğinde (Wi-Fi ↔ hücresel veri) keşif ve
+// bootstrap döngülerini beklemeden uyandırır.
+func (d *Dugum) AgDegisti() {
+	if d == nil {
+		return
+	}
+	d.kesifMu.Lock()
+	k := d.kesif
+	d.kesifMu.Unlock()
+	if k != nil {
+		k.AgDegisti()
+	}
+}
+
+func (d *Dugum) androidDNSKur() {
+	net.DefaultResolver = &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, ag, _ string) (net.Conn, error) {
+			d.dnsMu.RLock()
+			liste := append([]string(nil), d.dnsListe...)
+			d.dnsMu.RUnlock()
+			if len(liste) == 0 {
+				liste = []string{"1.1.1.1:53", "8.8.8.8:53"}
+			}
+			dialer := &net.Dialer{Timeout: 4 * time.Second}
+			var sonHata error
+			for _, sunucu := range liste {
+				c, err := dialer.DialContext(ctx, ag, sunucu)
+				if err == nil {
+					return c, nil
+				}
+				sonHata = err
+			}
+			return nil, sonHata
+		},
+	}
 }
 
 // AcilisAdresi, WebView veya WKWebView içinde açılacak tek kullanımlık oturum
@@ -206,7 +278,11 @@ func (d *Dugum) calistir() {
 		if d.ui != nil {
 			d.ui.BaslangicHatasi(err.Error())
 		}
+		return
 	}
+	// Temiz çıkış (ör. arayüzdeki /api/kapat): servisin de kapanabilmesi için bildir.
+	d.asama.Store("kapandi")
+	d.durumBildir()
 }
 
 func (d *Dugum) adimBildir(adim string) {
@@ -217,6 +293,9 @@ func (d *Dugum) adimBildir(adim string) {
 
 func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	var arka guvenli.Grup
+	arka.Olumcul(func(ad string, r any) {
+		log.Printf("mobile: arka plan görevi panikledi (%s): %v", ad, r)
+	})
 	d.adimBildir("1/5 · Moderasyon")
 	myPubHex := hex.EncodeToString(id.PublicKey())
 	isFounder, err := moderation.LoadFounderKey(d.dir, myPubHex)
@@ -274,13 +353,19 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	if err != nil {
 		return err
 	}
+	// Tüm erken hata dönüşlerinde önce arka plan görevlerini durdur, sonra
+	// SQLite veritabanını kapat — açık goroutine'lerin altından DB kapanmasın.
+	defer func() {
+		d.iptal()
+		_ = arka.Bekle(2 * time.Second)
+		_ = forumStore.Close()
+	}()
 	forumStore.SetModerator(mod)
 	arka.Git("forum", func() { forumStore.Run(d.ctx) })
 	forumStore.RegisterSync(node.Host)
 
 	chatStore, err := chatlog.New(id, chatTopic, forumStore.DB(), d.dir)
 	if err != nil {
-		_ = forumStore.Close()
 		return err
 	}
 	chatStore.SetModerator(mod)
@@ -295,7 +380,6 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	}
 	profileStore, err := profile.New(id, profileTopic, forumStore.DB(), mod)
 	if err != nil {
-		_ = forumStore.Close()
 		return err
 	}
 	arka.Git("profil", func() { profileStore.Run(d.ctx) })
@@ -308,7 +392,6 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	}
 	siteStore, err := site.New(id, siteTopic, forumStore.DB())
 	if err != nil {
-		_ = forumStore.Close()
 		return err
 	}
 	arka.Git("site", func() { siteStore.Run(d.ctx) })
@@ -338,15 +421,33 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		},
 	})
 	// Eş keşfi (DHT + bilinen eşler) arayüzün açılmasını engellemeden arka
-	// planda başlar; telefon çevrimdışı olsa bile uygulama hemen açılır.
+	// planda başlar; geçici hata olursa üstel beklemeyle yeniden denenir.
 	arka.Git("keşif", func() {
-		discovery, err := network.StartDiscovery(d.ctx, node, nil)
-		if err != nil {
-			log.Printf("mobile: eş keşfi başlatılamadı: %v", err)
+		bekle := 5 * time.Second
+		for d.ctx.Err() == nil {
+			discovery, err := network.StartDiscovery(d.ctx, node, nil)
+			if err != nil {
+				log.Printf("mobile: eş keşfi başlatılamadı (yeniden denenecek): %v", err)
+				select {
+				case <-d.ctx.Done():
+					return
+				case <-time.After(bekle):
+					bekle = min(bekle*2, time.Minute)
+				}
+				continue
+			}
+			d.kesifMu.Lock()
+			d.kesif = discovery
+			d.kesifMu.Unlock()
+			defer func() {
+				d.kesifMu.Lock()
+				d.kesif = nil
+				d.kesifMu.Unlock()
+				discovery.Close()
+			}()
+			senkron.Run(d.ctx, discovery.PeerConnectedCh())
 			return
 		}
-		defer discovery.Close()
-		senkron.Run(d.ctx, discovery.PeerConnectedCh())
 	})
 
 	d.adimBildir("5/5 · Servisler")
@@ -373,7 +474,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 			return nil
 		})
 	}
-	arka.Git("mobil bildirimler", func() { d.dmBildirimleriniDinle(bildirimMerkezi, dmBroker, fileBroker) })
+	arka.Git("mobil bildirimler", func() { d.dmBildirimleriniDinle(bildirimMerkezi, dmBroker) })
 
 	eklentiler, fabrikalar := mobilGomuluEklentiler()
 	pluginmgr.ApplySavedState(eklentiler, d.dir)
@@ -390,21 +491,20 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	)
 	apiSrv.HariciKapat()
 	apiSrv.ImzalayiciAyarla(func(veri []byte) []byte { return ed25519.Sign(id.PrivateKey(), veri) })
-	apiSrv.BildirimMerkeziAyarla(&mobilBildirim{merkez: bildirimMerkezi, eklentiler: eklentiler})
+	apiSrv.BildirimMerkeziAyarla(&mobilBildirim{
+		merkez:     bildirimMerkezi,
+		eklentiler: eklentiler,
+		izinli: func(kaynak string) bool {
+			return d.ui == nil || d.ui.BildirimKaynagiGecerli(kaynak)
+		},
+	})
 	apiAddr, _, err := apiSrv.Start(d.ctx)
 	if err != nil {
-		_ = forumStore.Close()
 		return err
 	}
 
 	d.asama.Store("uygulama")
-	arka.Git("durum izleyici", func() { d.durumuIzle(node, bildirimMerkezi) })
-
-	defer func() {
-		d.iptal()
-		_ = arka.Bekle(2 * time.Second)
-		_ = forumStore.Close()
-	}()
+	arka.Git("durum izleyici", func() { d.durumuIzle(node) })
 
 	return d.ui.Calistir(d.ctx, masaustu.Cekirdek{
 		Kimlik:           id,
@@ -423,16 +523,29 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	})
 }
 
-func (d *Dugum) durumuIzle(node *network.Node, merkez *bildirim.Merkez) {
+func (d *Dugum) durumuIzle(node *network.Node) {
 	tik := time.NewTicker(4 * time.Second)
 	defer tik.Stop()
+	var (
+		sonAsama string
+		sonEs    int64 = -1
+		sonOkunm int64 = -1
+	)
 	guncelle := func() {
+		asama, _ := d.asama.Load().(string)
+		var es, okunm int64
 		if node != nil {
-			d.esler.Store(int64(node.Durum().BagliEs))
+			es = int64(node.Durum().BagliEs)
 		}
-		if merkez != nil {
-			d.okunm.Store(int64(merkez.OkunmamisSayisi()))
+		if d.ui != nil {
+			okunm = int64(d.ui.GecerliOkunmamisSayisi())
 		}
+		d.esler.Store(es)
+		d.okunm.Store(okunm)
+		if asama == sonAsama && es == sonEs && okunm == sonOkunm {
+			return
+		}
+		sonAsama, sonEs, sonOkunm = asama, es, okunm
 		d.durumBildir()
 	}
 	guncelle()
@@ -446,11 +559,9 @@ func (d *Dugum) durumuIzle(node *network.Node, merkez *bildirim.Merkez) {
 	}
 }
 
-func (d *Dugum) dmBildirimleriniDinle(merkez *bildirim.Merkez, dm *dmmgr.Broker, fm *filemgr.Broker) {
+func (d *Dugum) dmBildirimleriniDinle(merkez *bildirim.Merkez, dm *dmmgr.Broker) {
 	dmCh := dm.Subscribe()
 	defer dm.Unsubscribe(dmCh)
-	onayCh := fm.SubscribeConsent()
-	defer fm.UnsubscribeConsent(onayCh)
 	for {
 		select {
 		case <-d.ctx.Done():
@@ -477,21 +588,6 @@ func (d *Dugum) dmBildirimleriniDinle(merkez *bildirim.Merkez, dm *dmmgr.Broker,
 				Tur:          bildirim.TurBilgi,
 				Hedef:        "peer:" + m.VerifiedPeerID,
 				Grup:         "dm:" + m.VerifiedPeerID,
-			})
-		case req, ok := <-onayCh:
-			if !ok {
-				return
-			}
-			if d.ui != nil && !d.ui.BildirimKaynagiGecerli("ozel_chat") {
-				continue
-			}
-			_, _, _ = merkez.Ekle(bildirim.Girdi{
-				Kaynak:       "ozel_chat",
-				KaynakEtiket: dil.T("Özel Chat"),
-				Baslik:       dil.T("Gelen dosya isteği"),
-				Metin:        req.Filename,
-				Tur:          bildirim.TurUyari,
-				Grup:         "dosya:" + req.TransferID,
 			})
 		}
 	}

@@ -48,14 +48,30 @@ func (d *cekirdek) yukluBildirimKaynaklari() map[string]string {
 // BildirimKaynagiGecerli, belirtilen bildirim kaynağının AND çekirdeği ya da
 // şu an kurulu ve etkin bir eklentiye ait olup olmadığını döndürür.
 func (u *Uygulama) BildirimKaynagiGecerli(kaynak string) bool {
-	if u == nil {
+	if kaynak == "" || kaynak == bildirim.KaynakAND {
 		return true
+	}
+	if u == nil {
+		return false
 	}
 	d := u.cek.Load()
 	if d == nil {
-		return true
+		return false
 	}
 	return d.gecerliBildirimKaynagi(kaynak)
+}
+
+// GecerliOkunmamisSayisi, yalnızca etkin ve bildirim destekleyen kaynakların
+// okunmamış bildirim sayısını döndürür.
+func (u *Uygulama) GecerliOkunmamisSayisi() int {
+	if u == nil {
+		return 0
+	}
+	d := u.cek.Load()
+	if d == nil {
+		return 0
+	}
+	return d.gecerliOkunmamisSayisi()
 }
 
 func (d *cekirdek) gecerliBildirimKaynagi(kaynak string) bool {

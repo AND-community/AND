@@ -63,7 +63,11 @@ func (u *Uygulama) geriYuklemeKodu(w http.ResponseWriter, r *http.Request) {
 	durum, ad := tui.KimlikKarsilastir(u.dir, id)
 	g.kimlik, g.eslesme, g.uyarildi = id, durum, false
 	g.asama = asamaGeriForm
-	o := map[string]string{"asama": g.asama, "eslesme": durum, "kimlik": tui.KisaKimlik(id), "ad": ad}
+	jsonYaz(w, geriBilgiHaritasi(g.asama, durum, id, ad))
+}
+
+func geriBilgiHaritasi(asama, durum string, id *stdcrypto.Identity, ad string) map[string]string {
+	o := map[string]string{"asama": asama, "eslesme": durum, "kimlik": tui.KisaKimlik(id), "ad": ad}
 	switch durum {
 	case "ayni":
 		o["eslesmeMetni"] = dil.T("bu cihazda son açılan kimlikle aynı")
@@ -72,7 +76,23 @@ func (u *Uygulama) geriYuklemeKodu(w http.ResponseWriter, r *http.Request) {
 	default:
 		o["eslesmeMetni"] = dil.T("eski Peer ID'nle aynı mı, kontrol et")
 	}
-	jsonYaz(w, o)
+	return o
+}
+
+// geriYuklemeBilgisi, geri-form aşamasında sayfa yenilendiğinde ya da dil
+// değiştirildiğinde üretilen kimliğin önizlemesini geri verir ve uyarildi
+// bayrağını sıfırlar (farklı kimlik uyarısı sessizce atlanmasın).
+func (u *Uygulama) geriYuklemeBilgisi(w http.ResponseWriter, _ *http.Request) {
+	g := u.giris
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.asama != asamaGeriForm || g.kimlik == nil {
+		hataYaz(w, http.StatusConflict, "")
+		return
+	}
+	durum, ad := tui.KimlikKarsilastir(u.dir, g.kimlik)
+	g.eslesme, g.uyarildi = durum, false
+	jsonYaz(w, geriBilgiHaritasi(g.asama, durum, g.kimlik, ad))
 }
 
 // geriYukle, geri üretilen kimliği yeni şifreyle kaydeder. Bu cihazda bir

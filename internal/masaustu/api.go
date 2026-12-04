@@ -45,6 +45,7 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/sifre-gucu", u.sifreGucu)
 	m.HandleFunc("POST /api/geri-yukleme", u.geriYuklemeyeGec)
 	m.HandleFunc("POST /api/geri-yukleme/kod", u.geriYuklemeKodu)
+	m.HandleFunc("GET /api/geri-yukleme/bilgi", u.geriYuklemeBilgisi)
 	m.HandleFunc("POST /api/geri-yukleme/kaydet", u.geriYukle)
 	// Uygulama (çekirdek hazırken)
 	m.HandleFunc("GET /api/oturum", u.cekirdekle(u.oturum))

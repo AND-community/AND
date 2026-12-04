@@ -134,3 +134,26 @@ func TestBildirimAPI(t *testing.T) {
 		t.Fatalf("bildirim silinmedi: %d", r.Code)
 	}
 }
+
+func TestBildirimBaslangicVeDurumOzetiFiltresi(t *testing.T) {
+	d := yeniDeneme(t)
+	// Çekirdek kurulmadan önce eklenti kaynakları geçersiz, AND geçerli olmalı.
+	if !d.u.BildirimKaynagiGecerli(bildirim.KaynakAND) {
+		t.Fatal("AND kaynağı çekirdek hazır olmadan da geçerli olmalı")
+	}
+	if d.u.BildirimKaynagiGecerli("ozel_chat") {
+		t.Fatal("çekirdek yokken eklenti kaynağı geçerli sayılmamalı")
+	}
+
+	merkez := bildirim.Yeni("")
+	_, _, _ = merkez.Ekle(bildirim.Girdi{Kaynak: "forum", Baslik: "Kurulu olmayan"})
+	_, _, _ = merkez.Ekle(bildirim.Girdi{Kaynak: bildirim.KaynakAND, Baslik: "Sistem"})
+	cek := &cekirdek{Cekirdek: Cekirdek{Bildirim: merkez}}
+	d.u.cek.Store(cek)
+	if n := d.u.GecerliOkunmamisSayisi(); n != 1 {
+		t.Fatalf("GecerliOkunmamisSayisi = %d, beklenen 1", n)
+	}
+	if got := d.u.durumOzeti(cek)["okunmamisBildirim"]; got != 1 {
+		t.Fatalf("durumOzeti okunmamisBildirim = %v, beklenen 1", got)
+	}
+}

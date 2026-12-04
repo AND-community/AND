@@ -24,10 +24,25 @@ type yayin struct {
 	hicAbone  bool      // en az bir kez abone olundu
 	bosSince  time.Time // abone kalmadığı an (abone varken sıfır)
 	abonelikC chan struct{}
+	bitti     chan struct{}
+	kapatO    sync.Once
 }
 
 func yeniYayin() *yayin {
-	return &yayin{aboneler: map[chan olay]struct{}{}, abonelikC: make(chan struct{}, 1)}
+	return &yayin{
+		aboneler:  map[chan olay]struct{}{},
+		abonelikC: make(chan struct{}, 1),
+		bitti:     make(chan struct{}),
+	}
+}
+
+// kapat, açık SSE bağlantılarını hemen sonlandırır; sunucu kapanışının
+// 2 saniye boyunca takılmasını önler.
+func (y *yayin) kapat() {
+	if y == nil {
+		return
+	}
+	y.kapatO.Do(func() { close(y.bitti) })
 }
 
 // gonder, olayı bütün abonelere iletir. Yavaş bir abonenin kuyruğu doluysa o
@@ -105,6 +120,8 @@ func (y *yayin) isle(w http.ResponseWriter, r *http.Request) {
 	defer nabiz.Stop()
 	for {
 		select {
+		case <-y.bitti:
+			return
 		case <-r.Context().Done():
 			return
 		case <-nabiz.C:

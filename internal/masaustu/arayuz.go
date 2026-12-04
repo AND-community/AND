@@ -153,6 +153,7 @@ func (y *arayuzler) okuBoru(o *arayuzOturumu, cikis io.ReadCloser, errC <-chan e
 		}
 	}
 	_ = cikis.Close()
+	o.girisiKapat()
 	kod := 0
 	if err := <-errC; err != nil {
 		kod = 1
@@ -182,6 +183,7 @@ func (y *arayuzler) oku(o *arayuzOturumu, cikis io.Reader) {
 			break
 		}
 	}
+	o.girisiKapat()
 	err := o.cmd.Wait()
 	kod := 0
 	var cikisHatasi *exec.ExitError
@@ -362,7 +364,13 @@ func (y *arayuzler) calisan(ad string) *arayuzOturumu {
 	y.mu.Lock()
 	defer y.mu.Unlock()
 	for _, o := range y.liste {
-		if o.ad == ad && !o.bittiMi() {
+		if o.ad != ad {
+			continue
+		}
+		o.mu.Lock()
+		etkin := !o.bitti && !o.kapandi
+		o.mu.Unlock()
+		if etkin {
 			return o
 		}
 	}
@@ -462,7 +470,7 @@ func (u *Uygulama) arayuzEkrani(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o.mu.Lock()
-	cevap := map[string]any{"surum": o.surum, "ekran": o.ekran, "bitti": o.bitti, "kod": o.kod}
+	cevap := map[string]any{"surum": o.surum, "ekran": o.ekran, "bitti": o.bitti, "kod": o.kod, "menu": o.menu}
 	o.mu.Unlock()
 	jsonYaz(w, cevap)
 }
@@ -602,7 +610,18 @@ func (u *Uygulama) eklentiOturumlari(w http.ResponseWriter, _ *http.Request) {
 		o.mu.Unlock()
 	}
 	u.arayuz.mu.Unlock()
-	slices.SortFunc(out, func(a, b oturumBilgisi) int { return strings.Compare(a.Ad, b.Ad) })
+	slices.SortFunc(out, func(a, b oturumBilgisi) int {
+		if c := strings.Compare(a.Ad, b.Ad); c != 0 {
+			return c
+		}
+		if a.Bitti != b.Bitti {
+			if !a.Bitti {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
 	if out == nil {
 		out = []oturumBilgisi{}
 	}

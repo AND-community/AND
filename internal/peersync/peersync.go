@@ -141,7 +141,11 @@ func (s *Scheduler) Run(ctx context.Context, connected <-chan peer.ID) {
 	defer t.Stop()
 	for {
 		select {
-		case p := <-connected:
+		case p, ok := <-connected:
+			if !ok {
+				connected = nil
+				continue
+			}
 			s.onConnect(ctx, p)
 		case <-t.C:
 			s.round(ctx)
@@ -187,25 +191,66 @@ func (s *Scheduler) onConnect(ctx context.Context, p peer.ID) {
 // süredir senkronlanmamış PerRound tanesiyle senkron başlatır.
 func (s *Scheduler) round(ctx context.Context) {
 	now := s.cfg.Now()
+	bagli := s.cfg.Connected()
+	destekli := make([]peer.ID, 0, len(bagli))
+	bagliSet := make(map[peer.ID]struct{}, len(bagli))
+	for _, p := range bagli {
+		bagliSet[p] = struct{}{}
+		if s.cfg.Supports(p) == SupportYes {
+			destekli = append(destekli, p)
+		}
+	}
+
 	type aday struct {
-		p      peer.ID
-		lastOK time.Time
+		p         peer.ID
+		sonBasari time.Time
+		sonDeneme time.Time
+		basarisiz bool
 	}
 	var adaylar []aday
 	s.mu.Lock()
-	for _, p := range s.cfg.Connected() {
-		if s.cfg.Supports(p) != SupportYes || !s.dueLocked(p, now, s.cfg.Interval) {
+	// Artık bağlı olmayan eski kayıtları temizle (harita sınırsız büyümesin).
+	if len(s.peers) > 256 {
+		for pid, ps := range s.peers {
+			if _, ok := bagliSet[pid]; ok || ps.running {
+				continue
+			}
+			son := ps.lastOK
+			if ps.lastFail.After(son) {
+				son = ps.lastFail
+			}
+			if son.IsZero() || now.Sub(son) > s.cfg.Interval*2 {
+				delete(s.peers, pid)
+			}
+		}
+	}
+	for _, p := range destekli {
+		if !s.dueLocked(p, now, s.cfg.Interval) {
 			continue
 		}
-		var last time.Time
+		var a aday
+		a.p = p
 		if ps := s.peers[p]; ps != nil {
-			last = ps.lastOK
+			a.sonBasari = ps.lastOK
+			a.sonDeneme = ps.lastOK
+			if ps.lastFail.After(a.sonDeneme) {
+				a.sonDeneme = ps.lastFail
+			}
+			a.basarisiz = !ps.lastFail.IsZero() && ps.lastFail.After(ps.lastOK)
 		}
-		adaylar = append(adaylar, aday{p, last})
+		adaylar = append(adaylar, a)
 	}
 	s.mu.Unlock()
 
-	sort.SliceStable(adaylar, func(i, j int) bool { return adaylar[i].lastOK.Before(adaylar[j].lastOK) })
+	// Sağlıklı/hiç denenmemiş eşler, son denemesi başarısız olanlardan önce
+	// gelir; böylece sürekli hata veren birkaç eş PerRound kontenjanını
+	// doldurup sağlıklı eşleri aç bırakamaz.
+	sort.SliceStable(adaylar, func(i, j int) bool {
+		if adaylar[i].basarisiz != adaylar[j].basarisiz {
+			return !adaylar[i].basarisiz
+		}
+		return adaylar[i].sonDeneme.Before(adaylar[j].sonDeneme)
+	})
 	for _, a := range adaylar[:min(len(adaylar), s.cfg.PerRound)] {
 		if !s.claim(a.p, s.cfg.Interval) {
 			continue

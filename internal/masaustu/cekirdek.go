@@ -225,7 +225,7 @@ func (u *Uygulama) durumOzeti(d *cekirdek) map[string]any {
 		o["okunmamisDM"] = d.OkunmamisDM()
 	}
 	if d.Bildirim != nil {
-		o["okunmamisBildirim"] = d.Bildirim.OkunmamisSayisi()
+		o["okunmamisBildirim"] = d.gecerliOkunmamisSayisi()
 	}
 	if g := u.guncelleme.Load(); g != nil {
 		o["guncelleme"] = *g

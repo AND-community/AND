@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -501,25 +502,41 @@ func run() error {
 
 	plugins := pluginmgr.DiscoverWithState(dir)
 	bildirimMerkezi := bildirim.Yeni(dir)
+	bildirimKaynakIzinli := func(kaynak string) bool {
+		if kaynak == "" || kaynak == bildirim.KaynakAND {
+			return true
+		}
+		if masaustu != nil {
+			return masaustu.BildirimKaynagiGecerli(kaynak)
+		}
+		for _, p := range plugins {
+			if p.Enabled && p.Name() == kaynak &&
+				p.Manifest.Category != pluginapi.KategoriTema &&
+				slices.Contains(p.Manifest.Permissions, pluginapi.IzinBildirim) {
+				return true
+			}
+		}
+		return false
+	}
 	if os.Getenv("AND_SISTEM_BILDIRIM") != "0" {
-		bildirimMerkezi.SistemBildiriminiAc(ctx, bildirim.SistemSecenekleri{
+		gonderici := bildirim.SistemGondericiOlustur(bildirim.SistemSecenekleri{
 			UygulamaAdi: "AND",
 			LogoYolu:    bildirimLogosuHazirla(dir),
 		})
-	}
-	apiSrv.BildirimMerkeziAyarla(&bildirimAdapter{merkez: bildirimMerkezi, etiketler: eklentiEtiketleri(plugins)})
-	arka.Git("bildirimler", func() {
-		bildirimleriDinle(ctx, bildirimMerkezi, dmBroker, fileBroker, func(kaynak string) bool {
-			if masaustu != nil {
-				return masaustu.BildirimKaynagiGecerli(kaynak)
+		bildirimMerkezi.SistemGondericiAyarla(ctx, func(sctx context.Context, b bildirim.Bildirim) error {
+			if !bildirimKaynakIzinli(b.Kaynak) {
+				return nil
 			}
-			for _, p := range plugins {
-				if p.Enabled && p.Name() == kaynak {
-					return true
-				}
-			}
-			return false
+			return gonderici(sctx, b)
 		})
+	}
+	apiSrv.BildirimMerkeziAyarla(&bildirimAdapter{
+		merkez:    bildirimMerkezi,
+		etiketler: eklentiEtiketleri(plugins),
+		izinli:    bildirimKaynakIzinli,
+	})
+	arka.Git("bildirimler", func() {
+		bildirimleriDinle(ctx, bildirimMerkezi, dmBroker, fileBroker, bildirimKaynakIzinli)
 	})
 
 	// Discord açıksa profilde "İzliyor: AND" kartı gösterilir (bkz. discord.go);

@@ -189,6 +189,9 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 // kapanır (ekranları bu pencereydi). Ayrı pencerede açılanlar sürer.
 func (u *Uygulama) Kapat() {
 	u.bitir()
+	u.yayin.kapat()
+	u.term.yayin.kapat()
+	u.arayuz.yayin.kapat()
 	u.term.hepsiniDurdur()
 	u.arayuz.hepsiniDurdur()
 	if u.pen != nil {

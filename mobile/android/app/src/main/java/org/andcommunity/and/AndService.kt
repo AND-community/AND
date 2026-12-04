@@ -1,5 +1,6 @@
 package org.andcommunity.and
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -7,6 +8,9 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
@@ -30,6 +34,7 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
         private const val SERVIS_BILDIRIM_ID = 1001
         const val EXTRA_KAYNAK = "kaynak"
         const val EXTRA_HEDEF = "hedef"
+        const val EXTRA_ID = "id"
     }
 
     inner class YerelBaglayici : Binder() {
@@ -39,8 +44,26 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     private val baglayici = YerelBaglayici()
     @Volatile
     private var dugum: Dugum? = null
+    @Volatile
+    private var sonServisMetni: String = ""
+    private var agIzleyiciKayitli = false
     private val logoBitmap by lazy {
         BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_and)
+    }
+
+    private val agCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            dnsleriGuncelle(network)
+            dugum?.agDegisti()
+        }
+
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            val liste = linkProperties.dnsServers.mapNotNull { it.hostAddress }.joinToString(",")
+            if (liste.isNotEmpty()) {
+                dugum?.dnsAyarla(liste)
+            }
+            dugum?.agDegisti()
+        }
     }
 
     override fun onCreate() {
@@ -48,17 +71,40 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
         kanallariKur()
         onPlanBildirimiBaslat(getString(R.string.servis_baslatiliyor))
         dugumuBaslat()
+        agIzleyiciBaslat()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        return START_STICKY
+        if (dugum == null) {
+            dugumuBaslat()
+        }
+        return START_NOT_STICKY
     }
 
-    override fun onBind(intent: Intent?): IBinder = baglayici
+    override fun onBind(intent: Intent?): IBinder {
+        if (dugum == null) {
+            dugumuBaslat()
+        }
+        return baglayici
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15 dataSync ön plan servisi süre sınırı: çökmeden temizce dur.
+        stopSelf()
+    }
 
     override fun onDestroy() {
-        dugum?.kapat()
+        agIzleyiciDurdur()
+        val kapatilacak = dugum
         dugum = null
+        if (kapatilacak != null) {
+            Thread({
+                try {
+                    kapatilacak.kapat()
+                } catch (_: Exception) {
+                }
+            }, "and-kapat").start()
+        }
         super.onDestroy()
     }
 
@@ -70,14 +116,46 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
         if (dugum != null) return
         val veriDizini = File(filesDir, "and_veri").apply { mkdirs() }
         try {
-            dugum = Mobile.baslat(veriDizini.absolutePath, this, this)
+            val yeni = Mobile.baslat(veriDizini.absolutePath, this, this)
+            dugum = yeni
+            val cm = getSystemService(ConnectivityManager::class.java)
+            cm?.activeNetwork?.let { dnsleriGuncelle(it) }
         } catch (e: Exception) {
             android.util.Log.e("AndService", "Go çekirdeği başlatılamadı", e)
-            try {
-                NotificationManagerCompat.from(this)
-                    .notify(SERVIS_BILDIRIM_ID, servisBildirimiOlustur(getString(R.string.servis_hata)))
-            } catch (_: SecurityException) {
+            servisBildirimiGuncelle(getString(R.string.servis_hata))
+        }
+    }
+
+    private fun agIzleyiciBaslat() {
+        if (agIzleyiciKayitli) return
+        try {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            cm.registerDefaultNetworkCallback(agCallback)
+            agIzleyiciKayitli = true
+            cm.activeNetwork?.let { dnsleriGuncelle(it) }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun agIzleyiciDurdur() {
+        if (!agIzleyiciKayitli) return
+        agIzleyiciKayitli = false
+        try {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            cm.unregisterNetworkCallback(agCallback)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun dnsleriGuncelle(network: Network) {
+        try {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            val lp = cm.getLinkProperties(network) ?: return
+            val liste = lp.dnsServers.mapNotNull { it.hostAddress }.joinToString(",")
+            if (liste.isNotEmpty()) {
+                dugum?.dnsAyarla(liste)
             }
+        } catch (_: Exception) {
         }
     }
 
@@ -103,11 +181,27 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     }
 
     private fun onPlanBildirimiBaslat(metin: String) {
+        sonServisMetni = metin
         val n = servisBildirimiOlustur(metin)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(SERVIS_BILDIRIM_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(SERVIS_BILDIRIM_ID, n)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(SERVIS_BILDIRIM_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(SERVIS_BILDIRIM_ID, n)
+            }
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                android.util.Log.w("AndService", "Ön plan servisi arka plandan başlatılamadı", e)
+            }
+        }
+    }
+
+    private fun servisBildirimiGuncelle(metin: String) {
+        if (metin == sonServisMetni) return
+        sonServisMetni = metin
+        try {
+            NotificationManagerCompat.from(this).notify(SERVIS_BILDIRIM_ID, servisBildirimiOlustur(metin))
+        } catch (_: SecurityException) {
         }
     }
 
@@ -118,14 +212,15 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
             .setContentText(metin)
             .setOngoing(true)
             .setSilent(true)
-            .setContentIntent(uygulamaAcIntent(null, null, 0))
+            .setContentIntent(uygulamaAcIntent(null, null, null, 0))
             .build()
 
-    private fun uygulamaAcIntent(kaynak: String?, hedef: String?, istekKodu: Int): PendingIntent {
+    private fun uygulamaAcIntent(kaynak: String?, hedef: String?, id: String?, istekKodu: Int): PendingIntent {
         val i = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (!kaynak.isNullOrEmpty()) putExtra(EXTRA_KAYNAK, kaynak)
             if (!hedef.isNullOrEmpty()) putExtra(EXTRA_HEDEF, hedef)
+            if (!id.isNullOrEmpty()) putExtra(EXTRA_ID, id)
         }
         return PendingIntent.getActivity(
             this, istekKodu, i,
@@ -159,7 +254,7 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setGroup("and_grup_${kaynak ?: "and"}")
-            .setContentIntent(uygulamaAcIntent(kaynak, hedef, kod))
+            .setContentIntent(uygulamaAcIntent(kaynak, hedef, id, kod))
             .build()
 
         try {
@@ -181,9 +276,6 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
             }
             else -> getString(R.string.servis_baslatiliyor)
         }
-        try {
-            NotificationManagerCompat.from(this).notify(SERVIS_BILDIRIM_ID, servisBildirimiOlustur(metin))
-        } catch (_: SecurityException) {
-        }
+        servisBildirimiGuncelle(metin)
     }
 }

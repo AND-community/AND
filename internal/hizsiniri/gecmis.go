@@ -53,6 +53,9 @@ func (g *Gecmis) Izin(yazar string, yazildi, simdi time.Time, yazarMax, toplamMa
 		}
 	}
 	saat := yazildi.Unix() / 3600
+	if saat < eskiSinir {
+		return false
+	}
 	if saatler[saat] >= yazarMax {
 		return false
 	}

@@ -246,3 +246,34 @@ func TestCanliSistemBildirimi(t *testing.T) {
 		t.Fatalf("canlı sistem bildirimi başarısız: %v", err)
 	}
 }
+
+func TestGrupNormalizasyonuVeSistemGondericiDegisimi(t *testing.T) {
+	m := Yeni("")
+	if _, _, err := m.Ekle(Girdi{Kaynak: "ozel_chat", Baslik: "Ada", Grup: "  dm:peer1  "}); err != nil {
+		t.Fatal(err)
+	}
+	if degisen := m.GrupOkunduIsaretle("ozel_chat", "  dm:peer1  "); degisen != 1 {
+		t.Fatalf("boşluklu grup okundu işaretlenemedi: %d", degisen)
+	}
+	if silinen := m.GrupSil("ozel_chat", "dm:peer1"); silinen != 1 {
+		t.Fatalf("normalleştirilmiş grup silinemedi: %d", silinen)
+	}
+
+	// İkinci SistemGondericiAyarla çağrısı önceki işçi bağlamını iptal etmeli.
+	iptalEdildi := make(chan struct{}, 1)
+	m.SistemGondericiAyarla(context.Background(), func(ctx context.Context, _ Bildirim) error {
+		<-ctx.Done()
+		iptalEdildi <- struct{}{}
+		return nil
+	})
+	if _, _, err := m.Ekle(Girdi{Kaynak: KaynakAND, Baslik: "ilk"}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(10 * time.Millisecond)
+	m.SistemGondericiAyarla(context.Background(), nil)
+	select {
+	case <-iptalEdildi:
+	case <-time.After(time.Second):
+		t.Fatal("önceki sistem göndericisi iptal edilmedi")
+	}
+}

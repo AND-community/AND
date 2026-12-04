@@ -374,3 +374,29 @@ func TestLoadState_OkunamayanDosyaKenaraAlinir(t *testing.T) {
 		t.Errorf("kenardaki içerik %q", veri)
 	}
 }
+
+func TestSaveState_KismiListeDigerKapalilariKorur(t *testing.T) {
+	dir := t.TempDir()
+	// Masaüstü iki eklentiyi kapalı kaydeder.
+	if err := SaveState([]Plugin{
+		{Manifest: pluginapi.Manifest{Name: "forum"}, Enabled: false},
+		{Manifest: pluginapi.Manifest{Name: "ozel_chat"}, Enabled: true},
+		{Manifest: pluginapi.Manifest{Name: "admin"}, Enabled: false},
+	}, dir); err != nil {
+		t.Fatal(err)
+	}
+	// Mobil yalnızca ozel_chat listesiyle SaveState çağırdığında forum/admin korunmalı.
+	if err := SaveState([]Plugin{
+		{Manifest: pluginapi.Manifest{Name: "ozel_chat"}, Enabled: false},
+	}, dir); err != nil {
+		t.Fatal(err)
+	}
+	st := loadState(dir)
+	kapali := map[string]bool{}
+	for _, ad := range st.Disabled {
+		kapali[ad] = true
+	}
+	if !kapali["forum"] || !kapali["admin"] || !kapali["ozel_chat"] {
+		t.Fatalf("kısmi SaveState diğer kapalı eklentileri sildi: %v", st.Disabled)
+	}
+}

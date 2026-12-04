@@ -61,13 +61,30 @@ type dmYuklendiMsg struct {
 	err    error
 }
 type dmTikMsg struct{}
+type dmGonderildiMsg struct {
+	err error
+}
 
 func yeniMobilDMModel(c *pluginapi.Client) *mobilDMModel {
 	return &mobilDMModel{c: c, okundu: map[string]time.Time{}}
 }
 
 func (m *mobilDMModel) Init() tea.Cmd {
-	return tea.Batch(m.yukle(), tea.Tick(3*time.Second, func(time.Time) tea.Msg { return dmTikMsg{} }))
+	return m.yukle()
+}
+
+func dmTikCmd() tea.Cmd {
+	return tea.Tick(3*time.Second, func(time.Time) tea.Msg { return dmTikMsg{} })
+}
+
+func (m *mobilDMModel) gonderCmd(pid, metin string) tea.Cmd {
+	c := m.c
+	return func() tea.Msg {
+		if c == nil {
+			return dmGonderildiMsg{}
+		}
+		return dmGonderildiMsg{err: c.SendDMQueued(pid, metin)}
+	}
 }
 
 func (m *mobilDMModel) yukle() tea.Cmd {
@@ -87,32 +104,51 @@ func (m *mobilDMModel) okunduIsaretle() {
 	if !m.gorunur || m.secili == "" || m.c == nil {
 		return
 	}
+	pid := m.secili
 	var son time.Time
 	for _, r := range m.gecmis {
-		if r.PeerID == m.secili && !r.Outgoing && !protokol.MakineIletisiMi(r.Text) && r.At.After(son) {
+		if r.PeerID == pid && !r.Outgoing && !protokol.MakineIletisiMi(r.Text) && r.At.After(son) {
 			son = r.At
 		}
 	}
-	if son.IsZero() || !son.After(m.okundu[m.secili]) {
-		return
+	dmGuncelle := !son.IsZero() && son.After(m.okundu[pid])
+	if dmGuncelle {
+		if m.okundu == nil {
+			m.okundu = map[string]time.Time{}
+		}
+		m.okundu[pid] = son
 	}
-	if m.okundu == nil {
-		m.okundu = map[string]time.Time{}
-	}
-	m.okundu[m.secili] = son
-	go func(c *pluginapi.Client, pid string, at time.Time) {
-		_ = c.MarkDMRead(pid, at)
+	go func(c *pluginapi.Client, pid string, at time.Time, dmGuncelle bool) {
+		if dmGuncelle {
+			_ = c.MarkDMRead(pid, at)
+		}
 		_ = c.MarkNotificationRead("", "dm:"+pid)
-	}(m.c, m.secili, son)
+	}(m.c, pid, son, dmGuncelle)
 }
 
 func (m *mobilDMModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case arayuz.Gorunurluk:
+		onceki := m.gorunur
 		m.gorunur = v.Gorunur
-		m.okunduIsaretle()
+		if m.gorunur {
+			m.okunduIsaretle()
+			if !onceki {
+				return m, tea.Batch(m.yukle(), dmTikCmd())
+			}
+		}
 	case dmTikMsg:
-		return m, tea.Batch(m.yukle(), tea.Tick(3*time.Second, func(time.Time) tea.Msg { return dmTikMsg{} }))
+		if !m.gorunur {
+			return m, nil
+		}
+		return m, tea.Batch(m.yukle(), dmTikCmd())
+	case dmGonderildiMsg:
+		if v.err != nil {
+			m.hata = v.err.Error()
+			return m, nil
+		}
+		m.hata = ""
+		return m, m.yukle()
 	case dmYuklendiMsg:
 		if v.err == nil {
 			m.gecmis = v.gecmis
@@ -161,12 +197,8 @@ func (m *mobilDMModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case v.Olay == arayuz.OlayGonder && v.ID == "dmForm" && m.secili != "":
 			metin := strings.TrimSpace(v.Degerler["metin"])
 			if m.c != nil && metin != "" {
-				if err := m.c.SendDMQueued(m.secili, metin); err != nil {
-					m.hata = err.Error()
-					return m, nil
-				}
 				m.hata = ""
-				return m, m.yukle()
+				return m, m.gonderCmd(m.secili, metin)
 			}
 		}
 	}

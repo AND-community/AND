@@ -677,7 +677,8 @@ func (s *Store) handleMessage(data []byte) {
 	if dup {
 		return
 	}
-	if m.SentAt.After(time.Now().Add(maxClockSkew)) {
+	now := time.Now()
+	if m.SentAt.IsZero() || m.SentAt.After(now.Add(maxClockSkew)) || !m.SentAt.Add(MessageTTL).After(now) {
 		return
 	}
 	if !verify(&m) {
@@ -721,7 +722,21 @@ func (s *Store) persist(m *Message) bool {
 		s.mu.Unlock()
 		return false
 	}
-	s.messages = append(s.messages, m)
+	// s.messages'i SentAt'a göre kronolojik (en eski başta) sırada tut;
+	// canlı mesajların neredeyse tamamı sondan büyük olduğu için hızlı yol
+	// O(1) ekleme yapar, senkronla gelen eski mesajlar ise doğru konuma
+	// yerleşir ve yeni canlı mesajları tahliye etmez.
+	if n := len(s.messages); n == 0 || !m.SentAt.Before(s.messages[n-1].SentAt) {
+		s.messages = append(s.messages, m)
+	} else {
+		idx := n
+		for idx > 0 && m.SentAt.Before(s.messages[idx-1].SentAt) {
+			idx--
+		}
+		s.messages = append(s.messages, nil)
+		copy(s.messages[idx+1:], s.messages[idx:])
+		s.messages[idx] = m
+	}
 	s.byID[m.ID] = m
 
 	// MaxStoredMessages tavanı aşıldıysa en eskilerini (dizinin başından,

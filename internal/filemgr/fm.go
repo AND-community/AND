@@ -57,14 +57,15 @@ const (
 )
 
 type Broker struct {
-	node        *network.Node
-	saveDir     string
-	rateKBPS    uint64 // 0 = unlimited; set via AND_FILE_RATE_KBPS
-	mu          sync.Mutex
-	subs        []chan pluginapi.FileMsg
-	consentSubs []chan pluginapi.FileConsentReq
-	consentPend map[string]chan bool // transferID → response channel
-	mod         atomic.Pointer[moderation.Moderator]
+	node             *network.Node
+	saveDir          string
+	rateKBPS         uint64 // 0 = unlimited; set via AND_FILE_RATE_KBPS
+	mu               sync.Mutex
+	subs             []chan pluginapi.FileMsg
+	consentSubs      []chan pluginapi.FileConsentReq
+	consentObservers []chan pluginapi.FileConsentReq
+	consentPend      map[string]chan bool // transferID → response channel
+	mod              atomic.Pointer[moderation.Moderator]
 }
 
 // SetModerator bağlar (veya nil ile çözer) bir *moderation.Moderator'ı bu
@@ -159,6 +160,28 @@ func (b *Broker) UnsubscribeConsent(ch chan pluginapi.FileConsentReq) {
 	}
 }
 
+// SubscribeConsentObserver, gelen dosya onay isteklerini yalnızca bildirim
+// amaçlı izler; onay verebilecek etkin bir eklenti olarak sayılmaz.
+func (b *Broker) SubscribeConsentObserver() chan pluginapi.FileConsentReq {
+	ch := make(chan pluginapi.FileConsentReq, 4)
+	b.mu.Lock()
+	b.consentObservers = append(b.consentObservers, ch)
+	b.mu.Unlock()
+	return ch
+}
+
+func (b *Broker) UnsubscribeConsentObserver(ch chan pluginapi.FileConsentReq) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i, c := range b.consentObservers {
+		if c == ch {
+			b.consentObservers = append(b.consentObservers[:i], b.consentObservers[i+1:]...)
+			close(ch)
+			return
+		}
+	}
+}
+
 func (b *Broker) RespondConsent(transferID string, accept bool) {
 	b.mu.Lock()
 	ch, ok := b.consentPend[transferID]
@@ -178,6 +201,12 @@ func (b *Broker) deliverConsent(req pluginapi.FileConsentReq) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, ch := range b.consentSubs {
+		select {
+		case ch <- req:
+		default:
+		}
+	}
+	for _, ch := range b.consentObservers {
 		select {
 		case ch <- req:
 		default:

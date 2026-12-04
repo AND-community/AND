@@ -187,6 +187,7 @@ func (a *mobilSite) DeletePage(ctx context.Context, slug string) error {
 type mobilBildirim struct {
 	merkez     *bildirim.Merkez
 	eklentiler []pluginmgr.Plugin
+	izinli     func(string) bool
 }
 
 func (a *mobilBildirim) etiket(kaynak string) string {
@@ -202,6 +203,9 @@ func (a *mobilBildirim) etiket(kaynak string) string {
 }
 
 func (a *mobilBildirim) AddNotification(source string, req pluginapi.NotifyReq) (pluginapi.NotifyResp, error) {
+	if a.izinli != nil && !a.izinli(source) {
+		return pluginapi.NotifyResp{}, errors.New("bildirim kaynağı etkin değil")
+	}
 	b, goster, err := a.merkez.Ekle(bildirim.Girdi{
 		Kaynak: source, KaynakEtiket: a.etiket(source),
 		Baslik: req.Title, Metin: req.Body, Tur: req.Kind, Hedef: req.Target, Grup: req.Group,
@@ -212,13 +216,26 @@ func (a *mobilBildirim) AddNotification(source string, req pluginapi.NotifyReq) 
 	return pluginapi.NotifyResp{ID: b.ID, Shown: goster}, nil
 }
 
+func mobilBildirimTuruAPI(tur string) string {
+	switch tur {
+	case bildirim.TurIyi:
+		return pluginapi.BildirimIyi
+	case bildirim.TurUyari:
+		return pluginapi.BildirimUyari
+	case bildirim.TurHata:
+		return pluginapi.BildirimHata
+	default:
+		return pluginapi.BildirimBilgi
+	}
+}
+
 func (a *mobilBildirim) ListNotifications(source string) []pluginapi.NotificationInfo {
 	liste := a.merkez.Listele(bildirim.Filtre{Kaynak: source})
 	out := make([]pluginapi.NotificationInfo, 0, len(liste))
 	for _, b := range liste {
 		out = append(out, pluginapi.NotificationInfo{
 			ID: b.ID, Source: b.Kaynak, SourceLabel: b.KaynakEtiket,
-			Title: b.Baslik, Body: b.Metin, Kind: b.Tur,
+			Title: b.Baslik, Body: b.Metin, Kind: mobilBildirimTuruAPI(b.Tur),
 			Target: b.Hedef, Group: b.Grup, Count: b.Sayac,
 			CreatedAt: b.Zaman, Read: b.Okundu,
 		})

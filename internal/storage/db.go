@@ -553,7 +553,8 @@ func (s *DB) UpsertProfile(p RawProfile) error {
 		`INSERT INTO profiles(author_key,bio,status,tags,link,github_user,updated_at,mod_cert,sig) VALUES(?,?,?,?,?,?,?,?,?)
 		 ON CONFLICT(author_key) DO UPDATE SET bio=excluded.bio, status=excluded.status, tags=excluded.tags,
 		 	link=excluded.link, github_user=excluded.github_user, updated_at=excluded.updated_at,
-		 	mod_cert=excluded.mod_cert, sig=excluded.sig`,
+		 	mod_cert=excluded.mod_cert, sig=excluded.sig
+		 WHERE excluded.updated_at > profiles.updated_at`,
 		p.AuthorKey, p.Bio, p.Status, p.Tags, p.Link, p.GitHubUser, p.UpdatedAt.UnixNano(), p.ModCertJSON, p.Sig,
 	)
 	return err
