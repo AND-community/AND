@@ -39,7 +39,7 @@ jobs:
         run: go test -count=1 ./mobile/... ./internal/bildirim/... ./arayuz/...
 
       - name: JDK 17 kur
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -67,8 +67,9 @@ jobs:
       - name: Go çekirdeğini Android .aar olarak derle
         run: |
           mkdir -p mobile/android/app/libs
+          go get -tool golang.org/x/mobile/cmd/gobind
           go get golang.org/x/mobile/bind
-          gomobile bind -target=android -androidapi 26 -o mobile/android/app/libs/andmobile.aar ./mobile
+          gomobile bind -v -target=android/arm64,android/arm -androidapi 26 -o mobile/android/app/libs/andmobile.aar ./mobile
 
       - name: Android APK derle
         working-directory: mobile/android

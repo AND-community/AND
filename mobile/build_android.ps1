@@ -17,8 +17,9 @@ if (-not (Get-Command gomobile -ErrorAction SilentlyContinue)) {
 Write-Host "[1/2] Go çekirdeği Android .aar kütüphanesine derleniyor..." -ForegroundColor Cyan
 Push-Location $Kok
 try {
+    go get -tool golang.org/x/mobile/cmd/gobind
     go get golang.org/x/mobile/bind
-    gomobile bind -target=android -androidapi 26 -o (Join-Path $Libs "andmobile.aar") ./mobile
+    gomobile bind -target=android/arm64,android/arm -androidapi 26 -o (Join-Path $Libs "andmobile.aar") ./mobile
 } finally {
     Pop-Location
 }
