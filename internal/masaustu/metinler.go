@@ -160,6 +160,8 @@ var arayuzKaynaklari = []string{
 	dil.K("şifre (tekrar)"),
 	dil.K("Şifre (tekrar)"),
 	dil.K("Şifre en az 8 karakter olmalı ve yalnızca bu cihazda kullanılır."),
+	dil.K("Şifreyi gizle"),
+	dil.K("Şifreyi göster"),
 	dil.K("şifremi unuttum"),
 	dil.K("şimdilik atla"),
 	dil.K("şu an ne yapıyorsun?…"),

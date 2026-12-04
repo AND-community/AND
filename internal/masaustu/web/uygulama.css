@@ -186,6 +186,17 @@ kbd {
   box-shadow: 0 0 0 1px var(--vurgu);
 }
 .girdi::placeholder, .metin-alani::placeholder { color: var(--yazi-3); }
+.sifre-kap { position: relative; display: flex; align-items: center; min-width: 0; }
+.sifre-kap .girdi { padding-right: 42px; }
+.sifre-goz {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 34px; height: 34px; display: inline-grid; place-items: center;
+  border: 0; border-radius: var(--r-k); background: transparent; color: var(--yazi-3);
+  transition: color .08s, background .08s;
+}
+.sifre-goz:hover { color: var(--yazi); background: var(--yuzey-2); }
+.sifre-goz[aria-pressed="true"] { color: var(--vurgu-acik); }
+.sifre-goz svg { width: 17px; height: 17px; }
 .secim {
   appearance: none; padding-right: 30px; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--yazi-2) 50%), linear-gradient(135deg, var(--yazi-2) 50%, transparent 50%);
@@ -439,8 +450,9 @@ kbd {
 }
 .kimlik-ozeti svg { width: 16px; height: 16px; flex: none; color: var(--vurgu-acik); }
 
-.baslatiliyor { height: 100%; display: grid; place-items: center; text-align: center; background: var(--zemin); }
+.baslatiliyor { height: 100%; display: grid; place-items: center; text-align: center; background: var(--zemin); padding: 16px; }
 .baslatiliyor p { color: var(--yazi-2); margin: 14px 0 0; font: 12.5px var(--kod); }
+.baslatiliyor .baslatiliyor-adim { color: var(--yazi-3); margin-top: 6px; font: 11.5px var(--kod); min-height: 1.4em; }
 .donen {
   width: 22px; height: 22px; border-radius: 50%;
   border: 2px solid var(--cizgi-2); border-top-color: var(--vurgu);

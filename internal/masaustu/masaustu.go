@@ -64,6 +64,8 @@ type Uygulama struct {
 	// baslangicHata, kimlik açıldıktan sonra çekirdek kurulamazsa arayüze
 	// gösterilen hatadır (boşsa başlangıç sürüyor ya da tamamlanmıştır).
 	baslangicHata atomic.Pointer[string]
+	// baslangicAdim, çekirdek kurulurken hangi aşamada olunduğunu gösterir.
+	baslangicAdim atomic.Pointer[string]
 }
 
 // Ac, arayüzün sunucusunu başlatır ve pencereyi açar. kimlikDosyasi,
@@ -154,6 +156,15 @@ func (u *Uygulama) BaslangicHatasi(hata string) {
 	}
 	u.baslangicHata.Store(&hata)
 	u.yayin.gonder("baslangic-hata", hata)
+}
+
+// BaslangicAdimi, çekirdek kurulurken hangi aşamada olunduğunu arayüze iletir.
+func (u *Uygulama) BaslangicAdimi(adim string) {
+	if u == nil {
+		return
+	}
+	u.baslangicAdim.Store(&adim)
+	u.yayin.gonder("baslangic-adim", adim)
 }
 
 // Calistir, çekirdek hazır olunca arayüzün ana ekranlarını açar ve pencere

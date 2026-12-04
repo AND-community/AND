@@ -92,6 +92,8 @@
     yenile: "M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5",
     zil: "M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0",
     sessiz: "M13.73 21a2 2 0 0 1-3.46 0M18.63 13A17.9 17.9 0 0 1 18 8M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.33-5M3 3l18 18",
+    goz: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+    gozKapali: "M17.94 17.94A10.1 10.1 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24M3 3l18 18",
   };
 
   function svgEl(etiket, ozellik, ...cocuklar) {
@@ -398,6 +400,7 @@
       temaUygula(b.tema);
       D.asama = b.asama;
       D.baslangicHatasi = b.baslangicHatasi || "";
+      D.baslangicAdimi = b.baslangicAdimi || "";
       D.surum = b.surum;
       D.diller = b.diller;
       olaylariDinle();
@@ -420,6 +423,7 @@
     const k = new EventSource("/api/olaylar");
     k.addEventListener("hazir", () => { if (D.asama !== "uygulama") uygulamayaGec(); });
     k.addEventListener("baslangic-hata", (e) => { D.baslangicHatasi = JSON.parse(e.data); if (D.asama === "basliyor") baslatiliyorCiz(D.baslangicHatasi); });
+    k.addEventListener("baslangic-adim", (e) => { D.baslangicAdimi = JSON.parse(e.data); const a = document.getElementById("baslatiliyor-adim"); if (a) a.textContent = D.baslangicAdimi; });
     k.addEventListener("durum", (e) => { D.durum = JSON.parse(e.data); durumuGuncelle(); });
     k.addEventListener("tema", (e) => { temaUygula(JSON.parse(e.data)); if (D.gorunum === "ayarlar" && D.ayarSekmesi === "gorunum") sayfaCiz(); });
     k.addEventListener("sohbet", (e) => iletiGeldi(JSON.parse(e.data)));
@@ -470,9 +474,32 @@
   function alan(etiket, girdi, sag, not) {
     const kimlik = "a" + Math.random().toString(36).slice(2, 9);
     girdi.id = kimlik;
+    let govde = girdi;
+    if (girdi.tagName === "INPUT" && girdi.type === "password") {
+      const gozDugme = el("button", {
+        class: "sifre-goz",
+        type: "button",
+        "aria-label": t("Şifreyi göster"),
+        "aria-pressed": "false",
+        title: t("Şifreyi göster"),
+        on: {
+          click: () => {
+            const acik = girdi.type === "password";
+            girdi.type = acik ? "text" : "password";
+            const yazi = acik ? t("Şifreyi gizle") : t("Şifreyi göster");
+            gozDugme.setAttribute("aria-label", yazi);
+            gozDugme.setAttribute("title", yazi);
+            gozDugme.setAttribute("aria-pressed", acik ? "true" : "false");
+            bosalt(gozDugme, ikon(acik ? "gozKapali" : "goz"));
+            girdi.focus();
+          },
+        },
+      }, ikon("goz"));
+      govde = el("div", { class: "sifre-kap" }, girdi, gozDugme);
+    }
     return el("div", { class: "alan" },
       el("div", { class: "alan-ust" }, el("label", { for: kimlik }, etiket), sag || null),
-      girdi,
+      govde,
       not ? el("div", { class: "alan-not" }, not) : null);
   }
 
@@ -548,7 +575,8 @@
   // sifreAlani, şifre girdisini güç çubuğuyla (ve isteğe bağlı notla) birlikte kurar.
   function sifreAlani(sifre, guc, not) {
     const a = alan(t("Şifre"), sifre, guc.etiket, not);
-    a.insertBefore(guc.cubuk, sifre.nextSibling);
+    const hedef = sifre.parentElement && sifre.parentElement.classList.contains("sifre-kap") ? sifre.parentElement : sifre;
+    a.insertBefore(guc.cubuk, hedef.nextSibling);
     return a;
   }
 
@@ -769,7 +797,9 @@
     if (bilgi.ad) sifre.focus();
   }
 
+  let basliyorZamanlayici = null;
   function baslatiliyorCiz(hataMetni) {
+    clearTimeout(basliyorZamanlayici);
     if (hataMetni) {
       bosalt(kok(), el("div", { class: "baslatiliyor" },
         el("div", { class: "kart" },
@@ -779,17 +809,20 @@
       return;
     }
     bosalt(kok(), el("div", { class: "baslatiliyor" },
-      el("div", null, el("div", { class: "donen" }), el("p", null, t("AND başlatılıyor…")))));
+      el("div", null,
+        el("div", { class: "donen" }),
+        el("p", null, t("AND başlatılıyor…")),
+        el("p", { id: "baslatiliyor-adim", class: "baslatiliyor-adim" }, D.baslangicAdimi || ""))));
     // Canlı olay kaçırılırsa diye arada bir sorulur.
-    setTimeout(async () => {
-      if (D.asama === "basliyor") {
-        try {
-          const b = await api("/api/baslangic");
-          if (b.asama === "uygulama") uygulamayaGec();
-          else if (b.baslangicHatasi) baslatiliyorCiz(b.baslangicHatasi);
-          else if (D.asama === "basliyor") baslatiliyorCiz();
-        } catch { /* yeniden denenir */ }
-      }
+    basliyorZamanlayici = setTimeout(async () => {
+      if (D.asama !== "basliyor") return;
+      try {
+        const b = await api("/api/baslangic");
+        if (b.baslangicAdimi) D.baslangicAdimi = b.baslangicAdimi;
+        if (b.asama === "uygulama") { uygulamayaGec(); return; }
+        if (b.baslangicHatasi) { D.baslangicHatasi = b.baslangicHatasi; baslatiliyorCiz(b.baslangicHatasi); return; }
+      } catch { /* yeniden denenir */ }
+      if (D.asama === "basliyor") baslatiliyorCiz();
     }, 1500);
   }
 

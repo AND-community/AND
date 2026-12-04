@@ -516,6 +516,8 @@
   "AND başlatılıyor…": {"en": "Starting AND…", "de": "AND wird gestartet…", "es": "Iniciando AND…", "fr": "Démarrage d'AND…", "ru": "Запуск AND…"},
   "AND kapanıyor…": {"en": "AND is closing…", "de": "AND wird beendet…", "es": "AND se está cerrando…", "fr": "Fermeture d'AND…", "ru": "AND закрывается…"},
   "Yeniden dene": {"en": "Retry", "de": "Erneut versuchen", "es": "Reintentar", "fr": "Réessayer", "ru": "Повторить"},
+  "Şifreyi göster": {"en": "Show password", "de": "Passwort anzeigen", "es": "Mostrar contraseña", "fr": "Afficher le mot de passe", "ru": "Показать пароль"},
+  "Şifreyi gizle": {"en": "Hide password", "de": "Passwort verbergen", "es": "Ocultar contraseña", "fr": "Masquer le mot de passe", "ru": "Скрыть пароль"},
   "AND'a ulaşılamıyor.": {"en": "Cannot reach AND.", "de": "AND ist nicht erreichbar.", "es": "No se puede contactar con AND.", "fr": "Impossible de joindre AND.", "ru": "Не удаётся связаться с AND."},
   "Arayüz dili": {"en": "Interface language", "de": "Sprache der Oberfläche", "es": "Idioma de la interfaz", "fr": "Langue de l'interface", "ru": "Язык интерфейса"},
   "Bağlantıyı aç": {"en": "Open link", "de": "Link öffnen", "es": "Abrir enlace", "fr": "Ouvrir le lien", "ru": "Открыть ссылку"},

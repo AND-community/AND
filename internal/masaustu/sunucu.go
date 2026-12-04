@@ -101,9 +101,14 @@ func yeniSunucu() (*sunucu, error) {
 }
 
 // acilisAdresi, arayüzü açan adrestir; içindeki kod yalnızca bir kez geçerlidir.
+// Mobil ön plan servisi canlıyken MainActivity yeniden açılırsa yeni bir tek
+// kullanımlık kod üretir.
 func (s *sunucu) acilisAdresi() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.acilisKodu == "" {
+		s.acilisKodu = rastgele()
+	}
 	return "http://" + s.adres + "/ac?kod=" + s.acilisKodu
 }
 

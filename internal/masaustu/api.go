@@ -112,9 +112,14 @@ func (u *Uygulama) baslangic(w http.ResponseWriter, _ *http.Request) {
 	if p := u.baslangicHata.Load(); p != nil {
 		baslangicHatasi = *p
 	}
+	baslangicAdimi := ""
+	if p := u.baslangicAdim.Load(); p != nil {
+		baslangicAdimi = *p
+	}
 	jsonYaz(w, map[string]any{
 		"asama":           asama,
 		"baslangicHatasi": baslangicHatasi,
+		"baslangicAdimi":  baslangicAdimi,
 		"dil":             dil.Etkin(),
 		"diller":          diller,
 		"surum":           updater.Version,

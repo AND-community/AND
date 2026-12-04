@@ -28,6 +28,7 @@ import (
 	"log"
 	"math/rand/v2"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -221,14 +222,15 @@ func StartDiscovery(ctx context.Context, node *Node, extraBootstrap []peer.AddrI
 	node.SetRelaySource(d.roleAdaylari)
 
 	muteNoisyMDNSLog()
-	mdnsSvc := mdns.NewMdnsService(h, mdnsServiceTag, peerFoundNotifee{ctx: ctx, kesif: d})
-	if err := mdnsSvc.Start(); err != nil {
-		// Android 11+ (netlinkrib: permission denied) veya çoklu yayın (multicast)
-		// kapalı ağlarda mDNS başlayamayabilir; DHT, bilinen eşler ve eş değişimi
-		// tek başına çalışmaya devam eder.
-		log.Printf("ağ: mDNS başlatılamadı (DHT ve bilinen eşlerle devam ediliyor): %v", err)
-	} else {
-		d.mdns = mdnsSvc
+	if runtime.GOOS != "android" {
+		mdnsSvc := mdns.NewMdnsService(h, mdnsServiceTag, peerFoundNotifee{ctx: ctx, kesif: d})
+		if err := mdnsSvc.Start(); err != nil {
+			// Çoklu yayın (multicast) kapalı ağlarda mDNS başlayamayabilir;
+			// DHT, bilinen eşler ve eş değişimi tek başına çalışmaya devam eder.
+			log.Printf("ağ: mDNS başlatılamadı (DHT ve bilinen eşlerle devam ediliyor): %v", err)
+		} else {
+			d.mdns = mdnsSvc
+		}
 	}
 
 	sub, err := h.EventBus().Subscribe(new(event.EvtPeerConnectednessChanged))

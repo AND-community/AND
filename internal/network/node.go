@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -191,11 +192,18 @@ func hostKur(priv lp2pcrypto.PrivKey, ayar Secenekler, dinleme []string) (host.H
 		opts = append(opts, libp2p.ConnectionGater(ayar.Gater))
 	}
 
+	if runtime.GOOS != "android" {
+		// Masaüstü/sunucu düğümleri modemde port açar, NAT ve röle hizmeti verir.
+		// Android cihazlar operatör NAT'ı arkasında ve pil kısıtlı olduğundan
+		// UPnP/NATPortMap taraması bloklayabilir veya gereksiz kaynak harcar.
+		opts = append(opts,
+			libp2p.NATPortMap(),
+			libp2p.EnableNATService(),
+			libp2p.EnableRelayService(),
+		)
+	}
 	opts = append(opts,
-		libp2p.NATPortMap(),
-		libp2p.EnableNATService(),
 		libp2p.EnableHolePunching(),
-		libp2p.EnableRelayService(),
 		// NAT arkasındaki düğüm, dışarıdan erişilebilmek için bir röleden yer
 		// ayırtır; adaylar keşiften gelir (bkz. Discovery.roleAdaylari). Genel
 		// röleler sık sık doludur: aday havuzu geniş tutulur ve yer vermeyen

@@ -178,6 +178,17 @@ func (d *Dugum) durumBildir() {
 
 func (d *Dugum) calistir() {
 	defer close(d.bitti)
+	defer func() {
+		if r := recover(); r != nil {
+			hata := fmt.Sprintf("panik: %v", r)
+			log.Printf("mobile: çekirdek paniği: %s", hata)
+			d.asama.Store("hata")
+			d.durumBildir()
+			if d.ui != nil {
+				d.ui.BaslangicHatasi(hata)
+			}
+		}
+	}()
 
 	id, err := d.ui.Giris()
 	if err != nil {
@@ -197,8 +208,15 @@ func (d *Dugum) calistir() {
 	}
 }
 
+func (d *Dugum) adimBildir(adim string) {
+	if d.ui != nil {
+		d.ui.BaslangicAdimi(adim)
+	}
+}
+
 func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	var arka guvenli.Grup
+	d.adimBildir("1/5 · Moderasyon")
 	myPubHex := hex.EncodeToString(id.PublicKey())
 	isFounder, err := moderation.LoadFounderKey(d.dir, myPubHex)
 	if err != nil {
@@ -210,6 +228,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		return err
 	}
 
+	d.adimBildir("2/5 · P2P ağı")
 	node, err := network.Yeni(id, network.Secenekler{Gater: mod, VeriDizini: d.dir, Surum: updater.Version})
 	if err != nil {
 		// Bazı mobil operatör/Wi-Fi ağlarında IPv6 soketi açılamayabilir;
@@ -226,12 +245,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	}
 	defer node.Close()
 
-	discovery, err := network.StartDiscovery(d.ctx, node, nil)
-	if err != nil {
-		return err
-	}
-	defer discovery.Close()
-
+	d.adimBildir("3/5 · Kanallar")
 	ps, err := network.NewPubSub(d.ctx, node.Host)
 	if err != nil {
 		return err
@@ -254,6 +268,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		defer modTopic.Close()
 	}
 
+	d.adimBildir("4/5 · Veritabanı")
 	forumStore, err := forum.New(id, forumTopic, filepath.Join(d.dir, "forum.db"))
 	if err != nil {
 		return err
@@ -321,7 +336,19 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 			return peersync.ProtocolSupport(node.Host.Peerstore(), pid, tui.ANDSyncProtocols()...)
 		},
 	})
-	arka.Git("geçmiş senkronu", func() { senkron.Run(d.ctx, discovery.PeerConnectedCh()) })
+	// Eş keşfi (DHT + bilinen eşler) arayüzün açılmasını engellemeden arka
+	// planda başlar; telefon çevrimdışı olsa bile uygulama hemen açılır.
+	arka.Git("keşif", func() {
+		discovery, err := network.StartDiscovery(d.ctx, node, nil)
+		if err != nil {
+			log.Printf("mobile: eş keşfi başlatılamadı: %v", err)
+			return
+		}
+		defer discovery.Close()
+		senkron.Run(d.ctx, discovery.PeerConnectedCh())
+	})
+
+	d.adimBildir("5/5 · Servisler")
 
 	dmBroker := dmmgr.New(node)
 	dmBroker.SetModerator(mod)
