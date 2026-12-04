@@ -179,10 +179,10 @@ func (u *Uygulama) BaslangicAdimi(adim string) {
 func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	d := yeniCekirdek(u.dir, c)
 	u.cek.Store(d)
-	// Kimlik açılıp çekirdek çalıştıktan sonra pencere kapatılınca uygulama
-	// sistem tepsisinde arka planda çalışmaya devam eder.
+	// Kimlik açılıp çekirdek çalıştıktan sonra kullanıcı ayarına göre (varsayılan:
+	// açık) pencere kapatılınca uygulama sistem tepsisinde arka planda çalışır.
 	if ap, ok := u.pen.(arkaPlanPenceresi); ok {
-		ap.arkaPlandaTut(true)
+		ap.arkaPlandaTut(masaustuAyarlariOku(u.dir).ArkaPlan)
 	}
 	u.yayin.gonder("hazir", true)
 	go u.olaylariIlet(ctx, d)

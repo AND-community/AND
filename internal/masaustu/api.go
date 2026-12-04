@@ -66,6 +66,8 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/eklenti/ac", u.cekirdekle(u.eklentiAc))
 	m.HandleFunc("GET /api/harici", u.cekirdekle(u.hariciDurumu))
 	m.HandleFunc("POST /api/harici", u.cekirdekle(u.hariciAyarla))
+	m.HandleFunc("GET /api/masaustu/ayarlar", u.masaustuAyarlariGetir)
+	m.HandleFunc("POST /api/masaustu/ayarlar", u.masaustuAyarlariKaydetIstek)
 	// AND'ın içinde çalışan eklentilerin terminalleri (bkz. terminal.go).
 	m.HandleFunc("GET /api/terminal/akis", u.term.yayin.isle)
 	m.HandleFunc("GET /api/terminal/liste", u.terminalListesi)
@@ -182,15 +184,16 @@ func (u *Uygulama) oturum(w http.ResponseWriter, _ *http.Request, d *cekirdek) {
 		ad = d.Kimlik.Name()
 	}
 	jsonYaz(w, map[string]any{
-		"ad":             ad,
-		"anahtar":        d.anahtar,
-		"peerID":         d.peerID,
-		"rol":            d.rol(d.anahtar),
-		"kurucu":         d.Kurucu,
-		"surum":          updater.Version,
-		"uyari":          d.Uyari,
-		"kurallarOnayli": tui.KurallarOnaylandi(u.dir),
-		"menu":           d.menuEklentileri(),
+		"ad":               ad,
+		"anahtar":          d.anahtar,
+		"peerID":           d.peerID,
+		"rol":              d.rol(d.anahtar),
+		"kurucu":           d.Kurucu,
+		"surum":            updater.Version,
+		"uyari":            d.Uyari,
+		"kurallarOnayli":   tui.KurallarOnaylandi(u.dir),
+		"menu":             d.menuEklentileri(),
+		"arkaPlanDestekli": u.arkaPlanDestekli(),
 	})
 }
 

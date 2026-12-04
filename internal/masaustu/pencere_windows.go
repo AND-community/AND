@@ -107,6 +107,8 @@ const (
 	swRestore          = 9
 	smCxScreen         = 0
 	smCyScreen         = 1
+	smCxSmIcon         = 49
+	smCySmIcon         = 50
 	imageIcon          = 1
 	lrDefaultSize      = 0x0040
 	lrShared           = 0x8000
@@ -238,10 +240,8 @@ func (p *winPencere) kapat() {
 
 func (p *winPencere) arkaPlandaTut(etkinMi bool) {
 	p.arkaPlan.Store(etkinMi)
-	if etkinMi {
-		if h := p.hwnd.Load(); h != 0 {
-			pPostMessageW.Call(h, wmTepsiEtkin, 0, 0)
-		}
+	if h := p.hwnd.Load(); h != 0 {
+		pPostMessageW.Call(h, wmTepsiEtkin, 0, 0)
 	}
 }
 
@@ -507,10 +507,17 @@ func pencereYarat(zemin [3]uint8) (uintptr, windows.Handle, error) {
 		return 0, 0, err
 	}
 	// AND'ın simgesi (kaynak kimliği 1; bkz. cmd/and/winres) yoksa
-	// Windows'un varsayılan uygulama simgesi kullanılır.
+	// Windows'un varsayılan uygulama simgesi kullanılır. Sistem tepsisi için
+	// küçük simge boyutu (SM_CXSMICON x SM_CYSMICON) ayrıca yüklenir.
 	simge, _, _ := pLoadImageW.Call(uintptr(ornek), 1, imageIcon, 0, 0, lrDefaultSize|lrShared)
 	if simge == 0 {
 		simge, _, _ = pLoadIconW.Call(0, idiApplication)
+	}
+	smG, _, _ := pGetSystemMetrics.Call(smCxSmIcon)
+	smY, _, _ := pGetSystemMetrics.Call(smCySmIcon)
+	kucukSimge, _, _ := pLoadImageW.Call(uintptr(ornek), 1, imageIcon, smG, smY, lrShared)
+	if kucukSimge == 0 {
+		kucukSimge = simge
 	}
 	sinifKaydi.Do(func() {
 		wmTaskbarCreate, _, _ = pRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("TaskbarCreated"))))
@@ -519,7 +526,7 @@ func pencereYarat(zemin [3]uint8) (uintptr, windows.Handle, error) {
 			lpfnWndProc:   pencereIslevi,
 			hInstance:     ornek,
 			hIcon:         windows.Handle(simge),
-			hIconSm:       windows.Handle(simge),
+			hIconSm:       windows.Handle(kucukSimge),
 			hCursor:       windows.Handle(imlec),
 			lpszClassName: sinifAdi,
 		}
@@ -557,7 +564,7 @@ func pencereYarat(zemin [3]uint8) (uintptr, windows.Handle, error) {
 		baslikRengi := uint32(zemin[0]) | uint32(zemin[1])<<8 | uint32(zemin[2])<<16
 		pDwmSetWindowAttribute.Call(hwnd, dwmaCaptionColor, uintptr(unsafe.Pointer(&baslikRengi)), unsafe.Sizeof(baslikRengi))
 	}
-	return hwnd, windows.Handle(simge), nil
+	return hwnd, windows.Handle(kucukSimge), nil
 }
 
 func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
@@ -570,8 +577,12 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 	}
 	switch msg {
 	case wmTepsiEtkin:
-		if p != nil && p.arkaPlan.Load() {
-			p.tepsiEkle(hwnd)
+		if p != nil {
+			if p.arkaPlan.Load() {
+				p.tepsiEkle(hwnd)
+			} else {
+				p.tepsiKaldir(hwnd)
+			}
 		}
 		return 0
 	case wmGoster:

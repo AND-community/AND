@@ -94,6 +94,7 @@
     sessiz: "M13.73 21a2 2 0 0 1-3.46 0M18.63 13A17.9 17.9 0 0 1 18 8M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.33-5M3 3l18 18",
     goz: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
     gozKapali: "M17.94 17.94A10.1 10.1 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24M3 3l18 18",
+    masaustu: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zM8 21h8M12 17v4",
   };
 
   function svgEl(etiket, ozellik, ...cocuklar) {
@@ -470,6 +471,7 @@
     k.addEventListener("baslangic-adim", (e) => { D.baslangicAdimi = JSON.parse(e.data); const a = document.getElementById("baslatiliyor-adim"); if (a) a.textContent = D.baslangicAdimi; });
     k.addEventListener("durum", (e) => { D.durum = JSON.parse(e.data); durumuGuncelle(); });
     k.addEventListener("tema", (e) => { temaUygula(JSON.parse(e.data)); if (D.gorunum === "ayarlar" && D.ayarSekmesi === "gorunum") sayfaCiz(); });
+    k.addEventListener("masaustu-ayarlar", () => { if (D.gorunum === "ayarlar" && D.ayarSekmesi === "sistem") sayfaCiz(); });
     k.addEventListener("menu", (e) => {
       if (!D.oturum) return;
       D.oturum.menu = JSON.parse(e.data) || [];
@@ -1100,7 +1102,7 @@
     if (g === "eklenti" && !alt) return;
     D.gorunum = g;
     if (g === "eklenti") D.eklentiAd = alt;
-    if (g === "ayarlar" && AYAR_SEKMELERI.some((s) => s[0] === alt)) D.ayarSekmesi = alt;
+    if (g === "ayarlar" && ayarSekmeleri().some((s) => s[0] === alt)) D.ayarSekmesi = alt;
     if (g === "hakkinda" && HAKKINDA_SEKMELERI.some((s) => s[0] === alt)) D.hakkindaSekmesi = alt;
     // Eski forum adresleri (#forum, #forum/<konu>) forum eklentisine gider.
     if (g === "forum") {
@@ -1382,7 +1384,7 @@
       if (hedef === "sohbet") git("sohbet");
       else if (hedef.startsWith("ayarlar")) {
         const [, alt] = hedef.split("/");
-        if (alt && AYAR_SEKMELERI.some((s) => s[0] === alt)) D.ayarSekmesi = alt;
+        if (alt && ayarSekmeleri().some((s) => s[0] === alt)) D.ayarSekmesi = alt;
         git("ayarlar");
       } else if (hedef === "hakkinda") git("hakkinda");
       else git("bildirimler");
@@ -1557,6 +1559,10 @@
     ["eklentiler", "eklenti", K("Eklentiler")],
     ["ag", "ag", K("Ağ")],
   ];
+  const SISTEM_SEKMESI = ["sistem", "masaustu", K("Sistem")];
+  function ayarSekmeleri() {
+    return (D.oturum && D.oturum.arkaPlanDestekli) ? [...AYAR_SEKMELERI, SISTEM_SEKMESI] : AYAR_SEKMELERI;
+  }
 
   let sayfaAlani = null;
   let agZamanlayici = null;
@@ -1574,10 +1580,12 @@
   }
 
   function ayarlarCiz() {
+    const liste = ayarSekmeleri();
+    if (!liste.some((s) => s[0] === D.ayarSekmesi)) D.ayarSekmesi = "profil";
     sayfaAlani = el("div", { class: "sayfa" });
     bosalt(gorunumAlani,
       ustCubuk("ayarlar", t("Ayarlar")),
-      sekmeler(AYAR_SEKMELERI, D.ayarSekmesi, (ad) => { D.ayarSekmesi = ad; adresiYaz(); ayarlarCiz(); }),
+      sekmeler(liste, D.ayarSekmesi, (ad) => { D.ayarSekmesi = ad; adresiYaz(); ayarlarCiz(); }),
       sayfaAlani);
     sayfaCiz();
   }
@@ -1597,6 +1605,7 @@
         case "gorunum": return await gorunumSekmesi(ic);
         case "dil": return dilSekmesi(ic);
         case "eklentiler": return await eklentilerSekmesi(ic);
+        case "sistem": return await sistemSekmesi(ic);
         case "ag": {
           await agSekmesi(ic);
           if (D.gorunum !== "ayarlar" || D.ayarSekmesi !== "ag" || !ic.isConnected) return;
@@ -1906,6 +1915,31 @@
       el("p", { class: "paragraf soluk" }, t("Seçilen dil terminal arayüzünde ve eklentilerde de kullanılır.")),
       izgara));
     izgarayiDengele(izgara, D.diller.length, { enDar: 150, hedef: 230, enGenis: 340, aralik: 10 });
+  }
+
+  // Sistem sekmesi: Windows masaüstü penceresinde kapatılınca sistem tepsisinde
+  // arka planda çalışma tercihi.
+  async function sistemSekmesi(ic) {
+    const s = await api("/api/masaustu/ayarlar");
+    const anahtar = el("input", { type: "checkbox", checked: !!s.arkaPlan, "aria-label": t("Kapatınca arka planda çalış") });
+    anahtar.addEventListener("change", async () => {
+      try {
+        const yeni = await api("/api/masaustu/ayarlar", { arkaPlan: anahtar.checked });
+        anahtar.checked = !!yeni.arkaPlan;
+        bildir(yeni.arkaPlan ? t("Arka planda çalışma açıldı") : t("Arka planda çalışma kapatıldı"), "iyi");
+      } catch (err) {
+        anahtar.checked = !anahtar.checked;
+        bildir(err.message, "hata");
+      }
+    });
+    bosalt(ic, el("div", { class: "bolum" }, el("h3", null, t("Sistem tepsisi")),
+      el("div", { class: "kutu" }, el("div", { class: "eklenti-karti" },
+        el("div", { class: "eklenti-simgesi" }, ikon("masaustu")),
+        el("div", { class: "bilgi" },
+          el("div", { class: "ad" }, t("Kapatınca arka planda çalış")),
+          el("p", { class: "aciklama" }, t("Açıkken pencereyi kapattığında AND tamamen kapanmaz; sağ alttaki sistem tepsisinde çalışmaya devam eder. Bildirimler ve bağlantılar kesilmez; tamamen kapatmak için tepsi simgesine sağ tıkla ya da Çıkış'ı kullan.")),
+          el("p", { class: "aciklama soluk" }, t("Kapalıyken pencerenin kapatma (X) düğmesi AND'ı doğrudan kapatır."))),
+        el("div", { class: "islemler" }, el("label", { class: "anahtar" }, anahtar, el("span")))))));
   }
 
   // hariciBolumu, VS Code'daki AND eklentisinin bu AND'a bağlanmasını açıp
@@ -3274,7 +3308,7 @@
     const ekle = (grup, ikonAd, ad, is, alt) => k.push({ grup, ikonAd, ad, is, alt });
     ekle(t("Gezinme"), "sohbet", t("Sohbet"), () => git("sohbet"));
     ekle(t("Gezinme"), "zil", t("Bildirimler"), () => git("bildirimler"));
-    for (const [ad, ikonAd, etiket] of AYAR_SEKMELERI) {
+    for (const [ad, ikonAd, etiket] of ayarSekmeleri()) {
       ekle(t("Gezinme"), ikonAd, t("Ayarlar") + " › " + t(etiket), () => { D.ayarSekmesi = ad; git("ayarlar"); });
     }
     ekle(t("Gezinme"), "bilgi", t("AND hakkında"), () => git("hakkinda"));
