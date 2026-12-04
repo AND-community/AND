@@ -67,3 +67,5 @@ func masaustuAc(dir, kimlikDosyasi string) (*masaustu.Uygulama, error) {
 }
 
 func masaustuKapatildi(err error) bool { return errors.Is(err, masaustu.ErrKapandi) }
+
+func mevcutPencereyiGoster() bool { return masaustu.MevcutPencereyiGoster() }

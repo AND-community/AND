@@ -38,6 +38,13 @@ type pencere interface {
 	kapat()
 }
 
+// arkaPlanPenceresi, kapatma düğmesine (X) basıldığında uygulamayı sonlandırmak
+// yerine sistem tepsisine gizlenebilen masaüstü pencerelerinin isteğe bağlı
+// arayüzüdür (bkz. pencere_windows.go).
+type arkaPlanPenceresi interface {
+	arkaPlandaTut(etkin bool)
+}
+
 // Uygulama, açık bir masaüstü arayüzüdür.
 type Uygulama struct {
 	dir   string
@@ -172,6 +179,11 @@ func (u *Uygulama) BaslangicAdimi(adim string) {
 func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	d := yeniCekirdek(u.dir, c)
 	u.cek.Store(d)
+	// Kimlik açılıp çekirdek çalıştıktan sonra pencere kapatılınca uygulama
+	// sistem tepsisinde arka planda çalışmaya devam eder.
+	if ap, ok := u.pen.(arkaPlanPenceresi); ok {
+		ap.arkaPlandaTut(true)
+	}
 	u.yayin.gonder("hazir", true)
 	go u.olaylariIlet(ctx, d)
 	// İzinleri onaylı eklentiler AND açılınca arka planda başlar (bkz.

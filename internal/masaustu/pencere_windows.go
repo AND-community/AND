@@ -2,15 +2,22 @@
 
 package masaustu
 
-// pencere_windows.go — AND'ın Windows'taki penceresi: düz bir Win32 penceresi
-// ve içine gömülü WebView2 (Windows 10/11 ile gelen Edge bileşeni). C
-// derleyicisi gerekmez; WebView2 yükleyicisi saf Go'dur
-// (github.com/wailsapp/go-webview2).
+// pencere_windows.go — AND'ın Windows'taki penceresi: düz bir Win32 penceresi,
+// içine gömülü WebView2 (Windows 10/11 ile gelen Edge bileşeni) ve sistem
+// tepsisi (bildirim alanı) simgesi. C derleyicisi gerekmez; WebView2 yükleyicisi
+// saf Go'dur (github.com/wailsapp/go-webview2).
 //
 // WebView2 bir COM bileşenidir: kendi OS iş parçacığında, tek iş parçacıklı
 // bir COM bölmesinde (STA) kurulur ve o iş parçacığının mesaj döngüsüyle
 // çalışır. Pencere bu yüzden kendi kilitli iş parçacığında açılır; öteki
-// goroutine'ler pencereye yalnızca PostMessage ile (kapat) dokunur.
+// goroutine'ler pencereye yalnızca PostMessage ile dokunur.
+//
+// Kullanıcı kimliğini açtıktan sonra pencerenin kapatma (X) düğmesine basarsa
+// uygulama kapanmaz: pencere gizlenir ve AND sağ alt sistem tepsisinde arka
+// planda çalışmayı sürdürür (P2P ağı, senkronizasyon, DM ve bildirimler açık
+// kalır). Tepsi simgesine tıklamak ya da and.exe'yi yeniden açmak pencereyi
+// geri getirir; sağ tık menüsündeki ya da arayüzdeki Çıkış düğmesi uygulamayı
+// tamamen kapatır.
 
 import (
 	"errors"
@@ -20,8 +27,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 
+	"github.com/lucian95511/and/dil"
 	"github.com/wailsapp/go-webview2/pkg/edge"
 	"github.com/wailsapp/go-webview2/webviewloader"
 	"golang.org/x/sys/windows"
@@ -44,7 +53,11 @@ var (
 	pShowWindow                    = user32.NewProc("ShowWindow")
 	pUpdateWindow                  = user32.NewProc("UpdateWindow")
 	pSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
+	pAllowSetForegroundWindow      = user32.NewProc("AllowSetForegroundWindow")
+	pFindWindowW                   = user32.NewProc("FindWindowW")
+	pRegisterWindowMessageW        = user32.NewProc("RegisterWindowMessageW")
 	pLoadImageW                    = user32.NewProc("LoadImageW")
+	pLoadIconW                     = user32.NewProc("LoadIconW")
 	pLoadCursorW                   = user32.NewProc("LoadCursorW")
 	pGetSystemMetrics              = user32.NewProc("GetSystemMetrics")
 	pSetWindowPos                  = user32.NewProc("SetWindowPos")
@@ -54,31 +67,76 @@ var (
 	pIsIconic                      = user32.NewProc("IsIconic")
 	pGetClientRect                 = user32.NewProc("GetClientRect")
 	pGetForegroundWindow           = user32.NewProc("GetForegroundWindow")
+	pGetCursorPos                  = user32.NewProc("GetCursorPos")
+	pCreatePopupMenu               = user32.NewProc("CreatePopupMenu")
+	pAppendMenuW                   = user32.NewProc("AppendMenuW")
+	pSetMenuDefaultItem            = user32.NewProc("SetMenuDefaultItem")
+	pTrackPopupMenu                = user32.NewProc("TrackPopupMenu")
+	pDestroyMenu                   = user32.NewProc("DestroyMenu")
 	pDwmSetWindowAttribute         = dwmapi.NewProc("DwmSetWindowAttribute")
 	pShellExecuteW                 = shell.NewProc("ShellExecuteW")
+	pShellNotifyIconW              = shell.NewProc("Shell_NotifyIconW")
 )
 
 const (
-	wmDestroy       = 0x0002
-	wmMove          = 0x0003
-	wmSize          = 0x0005
-	wmActivate      = 0x0006
-	wmClose         = 0x0010
-	wmGetMinMaxInfo = 0x0024
-	wmDpiChanged    = 0x02E0
-	sizeMinimized   = 1 // WM_SIZE wParam: SIZE_MINIMIZED
+	wmNull            = 0x0000
+	wmDestroy         = 0x0002
+	wmMove            = 0x0003
+	wmSize            = 0x0005
+	wmActivate        = 0x0006
+	wmClose           = 0x0010
+	wmQueryEndSession = 0x0011
+	wmEndSession      = 0x0016
+	wmGetMinMaxInfo   = 0x0024
+	wmContextMenu     = 0x007B
+	wmLButtonUp       = 0x0202
+	wmLButtonDblClk   = 0x0203
+	wmRButtonUp       = 0x0205
+	wmDpiChanged      = 0x02E0
+	wmApp             = 0x8000
+	wmTepsi           = wmApp + 1 // sistem tepsisi geri çağrı mesajı
+	wmTepsiEtkin      = wmApp + 2 // arka plan modu açılınca tepsi simgesi ekle
+	wmGoster          = wmApp + 3 // gizli pencereyi geri getir ve öne çıkar
+
+	sizeMinimized = 1 // WM_SIZE wParam: SIZE_MINIMIZED
 
 	wsOverlappedWindow = 0x00CF0000
-	swShow             = 5
+	swHide             = 0
 	swShowNormal       = 1
+	swShow             = 5
+	swRestore          = 9
 	smCxScreen         = 0
 	smCyScreen         = 1
 	imageIcon          = 1
 	lrDefaultSize      = 0x0040
 	lrShared           = 0x8000
+	idiApplication     = 32512
 	idcArrow           = 32512
 	swpNoZOrder        = 0x0004
 	swpNoActivate      = 0x0010
+	asfwAny            = ^uintptr(0) // ASFW_ANY (-1)
+
+	// Sistem tepsisi (Shell_NotifyIconW) sabitleri.
+	tepsiSimgeID = 1
+	nimAdd       = 0x00000000
+	nimModify    = 0x00000001
+	nimDelete    = 0x00000002
+	nifMessage   = 0x00000001
+	nifIcon      = 0x00000002
+	nifTip       = 0x00000004
+	nifInfo      = 0x00000010
+	niifInfo     = 0x00000001
+	niifNoSound  = 0x00000010
+
+	// Tepsi sağ tık menüsü sabitleri.
+	mfString      = 0x00000000
+	mfSeparator   = 0x00000800
+	tpmRightBtn   = 0x0002
+	tpmReturnCmd  = 0x0100
+	tpmNoNotify   = 0x0080
+	tpmBottomAlgn = 0x0020
+	menuKomutAc   = 1001
+	menuKomutCik  = 1002
 
 	dwmaUseImmersiveDarkMode = 20
 	dwmaCaptionColor         = 35
@@ -125,30 +183,78 @@ type minMaxInfo struct {
 	reserved, maxSize, maxPosition, minTrackSize, maxTrackSize nokta
 }
 
+// notifyIconDataW, Windows shellapi.h içindeki NOTIFYICONDATAW yapısının
+// bire bir karşılığıdır (64-bit Windows'ta 976 bayt).
+type notifyIconDataW struct {
+	cbSize           uint32
+	hWnd             uintptr
+	uID              uint32
+	uFlags           uint32
+	uCallbackMessage uint32
+	hIcon            windows.Handle
+	szTip            [128]uint16
+	dwState          uint32
+	dwStateMask      uint32
+	szInfo           [256]uint16
+	uTimeout         uint32
+	szInfoTitle      [64]uint16
+	dwInfoFlags      uint32
+	guidItem         windows.GUID
+	hBalloonIcon     windows.Handle
+}
+
 // winPencere, açık pencerenin durumudur. Windows'ta aynı anda tek pencere
 // vardır; pencere işlevi (wndproc) ona etkin değişkeninden ulaşır.
 type winPencere struct {
-	hwnd     atomic.Uintptr
-	chromium *edge.Chromium
-	hazir    atomic.Bool // chromium gömüldü; boyutlandırma artık güvenli
-	c        chan struct{}
-	once     sync.Once
+	hwnd       atomic.Uintptr
+	chromium   *edge.Chromium
+	hazir      atomic.Bool // chromium gömüldü; boyutlandırma artık güvenli
+	arkaPlan   atomic.Bool // pencere X ile kapanınca tepsiye gizlen
+	zorlaKapat atomic.Bool // gerçek çıkış (Çıkış düğmesi, Kapat() veya OS kapanışı)
+	tepsiVar   bool        // yalnızca pencere iş parçacığından okunur/yazılır
+	balonGostr bool        // ilk gizlemede tek seferlik bilgi balonu
+	simge      windows.Handle
+	c          chan struct{}
+	once       sync.Once
 }
 
 var (
-	etkin         *winPencere
-	sinifKaydi    sync.Once
-	sinifHatasi   error
-	sinifAdi      = windows.StringToUTF16Ptr("ANDMasaustu")
-	pencereIslevi = windows.NewCallback(wndproc)
+	etkin           *winPencere
+	sinifKaydi      sync.Once
+	sinifHatasi     error
+	sinifAdi        = windows.StringToUTF16Ptr("ANDMasaustu")
+	pencereIslevi   = windows.NewCallback(wndproc)
+	wmTaskbarCreate uintptr
 )
 
 func (p *winPencere) kapandi() <-chan struct{} { return p.c }
 
 func (p *winPencere) kapat() {
+	p.zorlaKapat.Store(true)
 	if h := p.hwnd.Load(); h != 0 {
 		pPostMessageW.Call(h, wmClose, 0, 0)
 	}
+}
+
+func (p *winPencere) arkaPlandaTut(etkinMi bool) {
+	p.arkaPlan.Store(etkinMi)
+	if etkinMi {
+		if h := p.hwnd.Load(); h != 0 {
+			pPostMessageW.Call(h, wmTepsiEtkin, 0, 0)
+		}
+	}
+}
+
+// MevcutPencereyiGoster, bu bilgisayarda zaten çalışan bir AND masaüstü
+// penceresi (ör. sistem tepsisinde gizli) varsa onu öne çıkarır ve true döner.
+func MevcutPencereyiGoster() bool {
+	h, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(sinifAdi)), 0)
+	if h == 0 {
+		return false
+	}
+	pAllowSetForegroundWindow.Call(asfwAny)
+	pPostMessageW.Call(h, wmGoster, 0, 0)
+	return true
 }
 
 // pencereAc, pencereyi kendi iş parçacığında açar ve arayüzü (adres)
@@ -173,7 +279,10 @@ func pencereAc(adres, veriDizini string, zemin [3]uint8) (pencere, error) {
 
 func (p *winPencere) calistir(adres, veriDizini string, zemin [3]uint8, hazir chan<- error) {
 	runtime.LockOSThread() // iş parçacığı goroutine'le birlikte sonlanır
-	defer p.once.Do(func() { close(p.c) })
+	defer func() {
+		etkin = nil
+		p.once.Do(func() { close(p.c) })
+	}()
 
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil &&
 		err != syscall.Errno(windows.S_FALSE) { // S_FALSE: zaten başlatılmış
@@ -185,11 +294,12 @@ func (p *winPencere) calistir(adres, veriDizini string, zemin [3]uint8, hazir ch
 	if pSetProcessDpiAwarenessContext.Find() == nil {
 		pSetProcessDpiAwarenessContext.Call(dpiPerMonitorV2)
 	}
-	hwnd, err := pencereYarat(zemin)
+	hwnd, simge, err := pencereYarat(zemin)
 	if err != nil {
 		hazir <- err
 		return
 	}
+	p.simge = simge
 	p.hwnd.Store(hwnd)
 	etkin = p
 
@@ -237,7 +347,115 @@ func (p *winPencere) calistir(adres, veriDizini string, zemin [3]uint8, hazir ch
 		pTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
 		pDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
 	}
+	p.tepsiKaldir(hwnd)
 	p.hwnd.Store(0)
+}
+
+// ── Sistem tepsisi (bildirim alanı) ─────────────────────────────────────────
+
+func utf16Kopyala(hedef []uint16, metin string) {
+	if len(hedef) == 0 {
+		return
+	}
+	kodlar := utf16.Encode([]rune(metin))
+	if len(kodlar) >= len(hedef) {
+		kodlar = kodlar[:len(hedef)-1]
+	}
+	copy(hedef, kodlar)
+	hedef[len(kodlar)] = 0
+}
+
+func (p *winPencere) tepsiEkle(hwnd uintptr) bool {
+	if p.tepsiVar || hwnd == 0 {
+		return p.tepsiVar
+	}
+	var nid notifyIconDataW
+	nid.cbSize = uint32(unsafe.Sizeof(nid))
+	nid.hWnd = hwnd
+	nid.uID = tepsiSimgeID
+	nid.uFlags = nifMessage | nifIcon | nifTip
+	nid.uCallbackMessage = wmTepsi
+	nid.hIcon = p.simge
+	utf16Kopyala(nid.szTip[:], "AND")
+	r, _, _ := pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&nid)))
+	if r != 0 {
+		p.tepsiVar = true
+	}
+	return p.tepsiVar
+}
+
+func (p *winPencere) tepsiBilgiGoster(hwnd uintptr) {
+	if !p.tepsiVar || p.balonGostr || hwnd == 0 {
+		return
+	}
+	p.balonGostr = true
+	var nid notifyIconDataW
+	nid.cbSize = uint32(unsafe.Sizeof(nid))
+	nid.hWnd = hwnd
+	nid.uID = tepsiSimgeID
+	nid.uFlags = nifInfo
+	nid.dwInfoFlags = niifInfo | niifNoSound
+	utf16Kopyala(nid.szInfoTitle[:], "AND")
+	utf16Kopyala(nid.szInfo[:], dil.T("AND arka planda çalışmaya devam ediyor."))
+	pShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
+}
+
+func (p *winPencere) tepsiKaldir(hwnd uintptr) {
+	if !p.tepsiVar || hwnd == 0 {
+		return
+	}
+	var nid notifyIconDataW
+	nid.cbSize = uint32(unsafe.Sizeof(nid))
+	nid.hWnd = hwnd
+	nid.uID = tepsiSimgeID
+	pShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&nid)))
+	p.tepsiVar = false
+}
+
+func (p *winPencere) pencereyiGoster(hwnd uintptr) {
+	if kucuk(hwnd) {
+		pShowWindow.Call(hwnd, swRestore)
+	} else {
+		pShowWindow.Call(hwnd, swShow)
+	}
+	pUpdateWindow.Call(hwnd)
+	pSetForegroundWindow.Call(hwnd)
+	if p.hazir.Load() {
+		p.boyutla(hwnd)
+		p.odakla(hwnd)
+	}
+}
+
+func (p *winPencere) tepsiMenusuGoster(hwnd uintptr) {
+	menu, _, _ := pCreatePopupMenu.Call()
+	if menu == 0 {
+		return
+	}
+	defer pDestroyMenu.Call(menu)
+
+	acEtiket, _ := windows.UTF16PtrFromString(dil.T("AND'ı aç"))
+	cikEtiket, _ := windows.UTF16PtrFromString(dil.T("Çıkış"))
+	pAppendMenuW.Call(menu, mfString, menuKomutAc, uintptr(unsafe.Pointer(acEtiket)))
+	pAppendMenuW.Call(menu, mfSeparator, 0, 0)
+	pAppendMenuW.Call(menu, mfString, menuKomutCik, uintptr(unsafe.Pointer(cikEtiket)))
+	pSetMenuDefaultItem.Call(menu, menuKomutAc, 0)
+
+	var pt nokta
+	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+	pSetForegroundWindow.Call(hwnd)
+	secim, _, _ := pTrackPopupMenu.Call(
+		menu,
+		tpmRightBtn|tpmReturnCmd|tpmNoNotify|tpmBottomAlgn,
+		uintptr(pt.x), uintptr(pt.y), 0, hwnd, 0,
+	)
+	pPostMessageW.Call(hwnd, wmNull, 0, 0)
+	switch secim {
+	case menuKomutAc:
+		p.pencereyiGoster(hwnd)
+	case menuKomutCik:
+		p.zorlaKapat.Store(true)
+		pDestroyWindow.Call(hwnd)
+	}
 }
 
 // Kütüphanenin Chromium.Resize ve Chromium.Focus işlevleri bir hata
@@ -283,15 +501,19 @@ func olcekle(deger int32, dpi uintptr) int32 {
 	return int32(int64(deger) * int64(dpi) / 96)
 }
 
-func pencereYarat(zemin [3]uint8) (uintptr, error) {
+func pencereYarat(zemin [3]uint8) (uintptr, windows.Handle, error) {
 	var ornek windows.Handle
 	if err := windows.GetModuleHandleEx(0, nil, &ornek); err != nil {
-		return 0, err
+		return 0, 0, err
+	}
+	// AND'ın simgesi (kaynak kimliği 1; bkz. cmd/and/winres) yoksa
+	// Windows'un varsayılan uygulama simgesi kullanılır.
+	simge, _, _ := pLoadImageW.Call(uintptr(ornek), 1, imageIcon, 0, 0, lrDefaultSize|lrShared)
+	if simge == 0 {
+		simge, _, _ = pLoadIconW.Call(0, idiApplication)
 	}
 	sinifKaydi.Do(func() {
-		// AND'ın simgesi (kaynak kimliği 1; bkz. cmd/and/winres) yoksa
-		// Windows'un varsayılan uygulama simgesi kullanılır.
-		simge, _, _ := pLoadImageW.Call(uintptr(ornek), 1, imageIcon, 0, 0, lrDefaultSize|lrShared)
+		wmTaskbarCreate, _, _ = pRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("TaskbarCreated"))))
 		imlec, _, _ := pLoadCursorW.Call(0, idcArrow)
 		wc := wndClassEx{
 			lpfnWndProc:   pencereIslevi,
@@ -307,7 +529,7 @@ func pencereYarat(zemin [3]uint8) (uintptr, error) {
 		}
 	})
 	if sinifHatasi != nil {
-		return 0, sinifHatasi
+		return 0, 0, sinifHatasi
 	}
 
 	var dpi uintptr = 96
@@ -325,7 +547,7 @@ func pencereYarat(zemin [3]uint8) (uintptr, error) {
 	hwnd, _, err := pCreateWindowExW.Call(0, uintptr(unsafe.Pointer(sinifAdi)), uintptr(unsafe.Pointer(baslik)),
 		wsOverlappedWindow, uintptr(x), uintptr(ust), uintptr(g), uintptr(y), 0, 0, uintptr(ornek), 0)
 	if hwnd == 0 {
-		return 0, fmt.Errorf("CreateWindowExW: %w", err)
+		return 0, 0, fmt.Errorf("CreateWindowExW: %w", err)
 	}
 	// Windows 11'de başlık çubuğu koyu kipe geçer ve rengi arayüzün koyu
 	// zeminine (COLORREF: 0x00BBGGRR) uyar (eski sürümlerde yok sayılır).
@@ -335,12 +557,38 @@ func pencereYarat(zemin [3]uint8) (uintptr, error) {
 		baslikRengi := uint32(zemin[0]) | uint32(zemin[1])<<8 | uint32(zemin[2])<<16
 		pDwmSetWindowAttribute.Call(hwnd, dwmaCaptionColor, uintptr(unsafe.Pointer(&baslikRengi)), unsafe.Sizeof(baslikRengi))
 	}
-	return hwnd, nil
+	return hwnd, windows.Handle(simge), nil
 }
 
 func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 	p := etkin
+	if wmTaskbarCreate != 0 && msg == wmTaskbarCreate && p != nil && p.arkaPlan.Load() {
+		// Explorer yeniden başlarsa tepsi simgesini geri ekle.
+		p.tepsiVar = false
+		p.tepsiEkle(hwnd)
+		return 0
+	}
 	switch msg {
+	case wmTepsiEtkin:
+		if p != nil && p.arkaPlan.Load() {
+			p.tepsiEkle(hwnd)
+		}
+		return 0
+	case wmGoster:
+		if p != nil {
+			p.pencereyiGoster(hwnd)
+		}
+		return 0
+	case wmTepsi:
+		if p != nil {
+			switch lp & 0xFFFF {
+			case wmLButtonUp, wmLButtonDblClk:
+				p.pencereyiGoster(hwnd)
+			case wmRButtonUp, wmContextMenu:
+				p.tepsiMenusuGoster(hwnd)
+			}
+		}
+		return 0
 	case wmSize:
 		if p != nil && p.hazir.Load() {
 			p.boyutla(hwnd)
@@ -375,10 +623,34 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 		pSetWindowPos.Call(hwnd, 0, uintptr(r.sol), uintptr(r.ust), uintptr(r.sag-r.sol), uintptr(r.alt-r.ust),
 			swpNoZOrder|swpNoActivate)
 		return 0
+	case wmQueryEndSession:
+		// Windows kapanıyor ya da oturum kapanıyor: arka planda tutma, temiz çıkışa izin ver.
+		if p != nil {
+			p.zorlaKapat.Store(true)
+		}
+		return 1
+	case wmEndSession:
+		if wp != 0 && p != nil {
+			p.zorlaKapat.Store(true)
+			p.tepsiKaldir(hwnd)
+			pDestroyWindow.Call(hwnd)
+		}
+		return 0
 	case wmClose:
+		if p != nil && p.arkaPlan.Load() && !p.zorlaKapat.Load() && p.tepsiEkle(hwnd) {
+			pShowWindow.Call(hwnd, swHide)
+			p.tepsiBilgiGoster(hwnd)
+			return 0
+		}
+		if p != nil {
+			p.tepsiKaldir(hwnd)
+		}
 		pDestroyWindow.Call(hwnd)
 		return 0
 	case wmDestroy:
+		if p != nil {
+			p.tepsiKaldir(hwnd)
+		}
 		pPostQuitMessage.Call(0)
 		return 0
 	}

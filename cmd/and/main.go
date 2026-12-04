@@ -196,9 +196,13 @@ func run() error {
 	}
 	// Aynı veri dizininde ikinci bir AND açılmaz: iki süreç aynı dosyalara
 	// yazınca biri diğerinin kaydettiklerini (DM geçmişi, giden kutusu,
-	// yasak listeleri…) sessizce ezerdi.
-	kilit, err := veriDiziniKilidi(dir, 5*time.Second)
+	// yasak listeleri…) sessizce ezerdi. Masaüstünde zaten açık (ör. sistem
+	// tepsisinde gizli) bir pencere varsa onu öne çıkarıp sessizce döner.
+	kilit, err := veriDiziniKilidiSec(dir, 5*time.Second, masaustuKipi)
 	if err != nil {
+		if errors.Is(err, errMevcutPencereAcildi) {
+			return nil
+		}
 		return err
 	}
 	defer kilit.Birak()
@@ -622,12 +626,18 @@ func run() error {
 	return nil
 }
 
+var errMevcutPencereAcildi = errors.New("mevcut masaüstü penceresi öne çıkarıldı")
+
 // veriDiziniKilidi, veri dizinini bu sürece ayırır (bkz. dosya.Kilit).
-// Kilit başka bir AND'daysa en çok bekle kadar bekler: güncellemeden sonra
-// yeniden başlatılan sürüm, eskisi kapanırken açılır. Kilit dosya sistemi
-// yüzünden hiç alınamıyorsa (ör. kilit desteklemeyen bir ağ sürücüsü) nil
-// döner ve AND kilitsiz açılır — eski davranış, hiç açılamamaktan iyidir.
+// Kilit başka bir AND'daysa ve masaüstü kipinde mevcut bir pencere (ör. sistem
+// tepsisinde gizli) varsa onu öne çıkarıp errMevcutPencereAcildi döner.
+// Yoksa (ör. güncellemeden sonra eski süreç kapanırken) en çok bekle kadar
+// bekler. Kilit dosya sistemi yüzünden hiç alınamıyorsa nil döner.
 func veriDiziniKilidi(dir string, bekle time.Duration) (*dosya.Kilit, error) {
+	return veriDiziniKilidiSec(dir, bekle, false)
+}
+
+func veriDiziniKilidiSec(dir string, bekle time.Duration, pencereyiAc bool) (*dosya.Kilit, error) {
 	son := time.Now().Add(bekle)
 	for {
 		k, err := dosya.KilitAl(dir)
@@ -637,6 +647,9 @@ func veriDiziniKilidi(dir string, bekle time.Duration) (*dosya.Kilit, error) {
 		if !errors.Is(err, dosya.ErrKilitli) {
 			log.Printf("veri dizini kilitlenemedi, kilitsiz devam ediliyor: %v", err)
 			return nil, nil
+		}
+		if pencereyiAc && mevcutPencereyiGoster() {
+			return nil, errMevcutPencereAcildi
 		}
 		if time.Now().After(son) {
 			return nil, errors.New(dil.F("AND zaten çalışıyor: %s başka bir AND tarafından kullanılıyor. İki AND aynı anda çalışırsa biri diğerinin kaydettiklerinin üzerine yazar; önce açık olanı kapat.", dir))
