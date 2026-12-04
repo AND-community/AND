@@ -16,7 +16,7 @@ on:
       - "v*.*.*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android-apk:
@@ -102,3 +102,41 @@ jobs:
           name: AND-android-apk
           path: dist-android/
           if-no-files-found: error
+
+      - name: Android APK ön sürümünü yayınla (android-latest)
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA_SUM="$(cat dist-android/SHA256SUMS.txt)"
+          NOTES=$(cat <<EOF
+          AND Android APK (**Android 8.0+**, \`arm64-v8a\` + \`armeabi-v7a\`) — \`${GITHUB_SHA::7}\`.
+
+          **Doğrudan indirme / Direct download:** \`AND-android.apk\`
+
+          ### Kurulum (TR)
+          1. Aşağıdaki \`AND-android.apk\` dosyasına dokunup indirin.
+          2. İndirilen dosyayı açın; sorulursa *"Bilinmeyen uygulamalara izin ver"* seçeneğini onaylayın.
+          3. İlk açılışta bildirim iznini verin.
+
+          ### Install (EN)
+          1. Download \`AND-android.apk\` below and open it on your Android device.
+          2. Allow installing from unknown sources if prompted.
+          3. Grant notification permission on first launch.
+
+          ### SHA-256
+          \`\`\`
+          ${SHA_SUM}
+          \`\`\`
+          EOF
+          )
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest dist-android/AND-android.apk dist-android/SHA256SUMS.txt --clobber
+            gh release edit android-latest --title "AND Android APK (Latest)" --prerelease --notes "$NOTES"
+          else
+            gh release create android-latest dist-android/AND-android.apk dist-android/SHA256SUMS.txt \
+              --target main \
+              --title "AND Android APK (Latest)" \
+              --prerelease \
+              --notes "$NOTES"
+          fi
