@@ -134,7 +134,7 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 				continue
 			}
 			u.yayin.gonder("forum", map[string]string{"tur": "yanit", "konu": r.PostID})
-			if d.Bildirim != nil && d.Forum != nil && r.AuthorKey != d.anahtar {
+			if d.Bildirim != nil && d.Forum != nil && r.AuthorKey != d.anahtar && d.gecerliBildirimKaynagi("forum") {
 				if p := d.Forum.PostByID(r.PostID); p != nil && p.AuthorKey == d.anahtar {
 					_, _, _ = d.Bildirim.Ekle(bildirim.Girdi{
 						Kaynak:       "forum",
@@ -152,6 +152,10 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 				bildirimler = nil
 				continue
 			}
+			if o.Bildirim != nil && !d.gecerliBildirimKaynagi(o.Bildirim.Kaynak) {
+				continue
+			}
+			o.Okunmamis = d.gecerliOkunmamisSayisi()
 			u.yayin.gonder("bildirim", o)
 		case m, ok := <-iletiler:
 			if !ok {

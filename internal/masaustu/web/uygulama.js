@@ -1253,6 +1253,9 @@
       D.bildirimler.okunmamis = v.okunmamis || 0;
       D.bildirimler.ayarlar = v.ayarlar || {};
       D.bildirimler.kaynaklar = v.kaynaklar || [];
+      if (D.bildirimler.kaynak && !D.bildirimler.kaynaklar.some((k) => k.ad === D.bildirimler.kaynak)) {
+        D.bildirimler.kaynak = "";
+      }
       D.bildirimler.yuklendi = true;
       gezinmeCiz();
       if (D.gorunum === "bildirimler") bildirimlerCiz();
@@ -2415,7 +2418,7 @@
     const bilgi = eklentiBilgisi(s.ad) || { etiket: s.ad };
     const e = s.ekran || {};
     const durum = durumuYakala(alan);
-    const kapatDugmesi = el("button", { class: "ikon-dugme", title: t("Eklentiyi kapat"), "aria-label": t("Eklentiyi kapat"), on: { click: () => arayuzKapat(s) } }, ikon("kapat"));
+    const kapatDugmesi = el("button", { class: "ikon-dugme a-kapat-dugme", title: t("Eklentiyi kapat"), "aria-label": t("Eklentiyi kapat"), on: { click: () => arayuzKapat(s) } }, ikon("kapat"));
     const araclar = s.bitti ? [] : (e.araclar || []).map((o, i) => ogeCiz(s, o, "a" + i));
     const baslik = e.baslik || bilgi.etiket;
     const ust = (e.yol && e.yol.length)
@@ -2553,6 +2556,15 @@
       el("article", { class: "ana-metin" }, govde, araclar));
   }
 
+  function sagBosMu(o) {
+    if (!o) return true;
+    if (o.tur === "bos") return true;
+    if ((o.tur === "yigin" || o.tur === "bolum") && Array.isArray(o.cocuklar)) {
+      return o.cocuklar.length === 0 || o.cocuklar.every(sagBosMu);
+    }
+    return false;
+  }
+
   function ogeCiz(s, o, yol) {
     if (!o) return null;
     const anahtar = o.id || yol;
@@ -2561,9 +2573,19 @@
       case "gonderi": return gonderiCiz(s, o, yol);
       case "yigin": return el("div", { class: "a-yigin a-aralik-" + (o.aralik || "orta") }, cocuklar(o.cocuklar));
       case "satir": return el("div", { class: "a-satir" + (o.sarmala ? " sarmal" : "") + (o.hizala ? " a-hizala-" + o.hizala : "") }, cocuklar(o.cocuklar));
-      case "bolunmus": return el("div", { class: "a-bolunmus" },
-        el("div", { class: "a-sol", "data-kaydir": anahtar + "/sol" }, ogeCiz(s, o.sol, yol + ".sol")),
-        el("div", { class: "a-sag", "data-kaydir": anahtar + "/sag" }, ogeCiz(s, o.sag, yol + ".sag")));
+      case "bolunmus": {
+        const sagBos = sagBosMu(o.sag);
+        const sagAnahtar = sagBos ? "" : JSON.stringify(o.sag).slice(0, 120);
+        if (s.sonSagAnahtar !== sagAnahtar) {
+          s.sonSagAnahtar = sagAnahtar;
+          if (!sagBos) s.mobilListe = false;
+        }
+        const geriCubuk = !sagBos ? el("div", { class: "a-mobil-geri" },
+          el("button", { class: "dugme hayalet kucuk", type: "button", on: { click: () => { s.mobilListe = true; arayuzCiz(s); } } }, ikon("geri"), tb("geri"))) : null;
+        return el("div", { class: "a-bolunmus" + (sagBos ? " sag-bos" : "") + (s.mobilListe ? " mobil-liste" : "") },
+          el("div", { class: "a-sol", "data-kaydir": anahtar + "/sol" }, ogeCiz(s, o.sol, yol + ".sol")),
+          el("div", { class: "a-sag", "data-kaydir": anahtar + "/sag" }, geriCubuk, ogeCiz(s, o.sag, yol + ".sag")));
+      }
       case "bolum": return el("section", { class: "a-bolum" },
         o.baslik || (o.araclar && o.araclar.length) ? el("div", { class: "a-bolum-ust" },
           el("div", null, o.baslik ? el("h3", null, o.baslik) : null, o.aciklama ? el("p", { class: "soluk" }, o.aciklama) : null),
@@ -2731,13 +2753,13 @@
       const g = ogeler.filter((x) => !suzgec || (x.baslik + " " + (x.alt || "")).toLocaleLowerCase(DIL).includes(suzgec));
       bosalt(satirlar, g.length ? g.map((x) => el("div", {
         class: "a-oge" + (o.secili === x.id ? " etkin" : "") + (x.soluk ? " soluk" : ""), role: "option", "aria-selected": o.secili === x.id ? "true" : "false", "data-oge": x.id,
-        on: { click: () => { if (o.secili !== x.id) arayuzOlayi(s, "sec", o.id, x.id); }, dblclick: () => arayuzOlayi(s, "ac", o.id, x.id) },
+        on: { click: () => { s.mobilListe = false; if (o.secili !== x.id) arayuzOlayi(s, "sec", o.id, x.id); else arayuzCiz(s); }, dblclick: () => arayuzOlayi(s, "ac", o.id, x.id) },
       }, x.ikon ? ikon(x.ikon, "a-oge-ikon") : null,
       el("div", { class: "a-oge-metin" }, el("div", { class: "a-oge-baslik" }, el("span", { class: "a-oge-baslik-metin" }, x.baslik), (x.rozetler || []).map((r) => rozetCiz(r.metin, r.renk))),
         x.alt ? el("div", { class: "a-oge-alt" }, x.alt) : null),
       x.sag ? el("span", { class: "a-oge-sag" }, x.sag) : null,
       x.dugmeler && x.dugmeler.length ? el("div", { class: "a-oge-dugmeler" }, x.dugmeler.map((d) => dugmeCiz(s, d, x.id))) : null))
-        : el("p", { class: "a-bos-metin soluk" }, o.bos || ""));
+        : el("p", { class: "a-bos-metin soluk" }, o.bos || t("Sonuç yok")));
     };
     ciz();
     const arama = o.arama ? el("input", { class: "girdi a-suz", type: "search", placeholder: t("Süz…"), "data-anahtar": anahtar + "/suz",
@@ -3128,8 +3150,17 @@
       mobilAltCiz();
       return true;
     }
-    if (D.gorunum === "eklenti" && arayuzTusu({ key: "Escape", preventDefault() {} })) {
-      return true;
+    if (D.gorunum === "eklenti") {
+      const s = D.eklentiAd && D.arayuzler[D.eklentiAd];
+      const bol = D.arayuzAlani && D.arayuzAlani.querySelector(".a-bolunmus:not(.sag-bos):not(.mobil-liste)");
+      if (s && bol && window.matchMedia("(max-width: 720px)").matches) {
+        s.mobilListe = true;
+        arayuzCiz(s);
+        return true;
+      }
+      if (arayuzTusu({ key: "Escape", preventDefault() {} })) {
+        return true;
+      }
     }
     return false;
   };

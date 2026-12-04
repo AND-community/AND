@@ -9,12 +9,70 @@ import (
 	"sort"
 
 	"github.com/lucian95511/and/internal/bildirim"
+	"github.com/lucian95511/and/pluginapi"
 )
 
 type bildirimKaynagi struct {
 	Ad     string `json:"ad"`
 	Etiket string `json:"etiket"`
 	Sessiz bool   `json:"sessiz,omitempty"`
+}
+
+// yukluBildirimKaynaklari, bildirim gösterebilecek geçerli kaynakları döndürür:
+// AND çekirdeği ile şu an kurulu ve etkin olan (tema dışı) eklentiler.
+func (d *cekirdek) yukluBildirimKaynaklari() map[string]string {
+	etiket := map[string]string{
+		bildirim.KaynakAND: "AND",
+	}
+	d.mu.Lock()
+	for _, p := range d.eklentiler {
+		if p.Enabled && p.Manifest.Category != pluginapi.KategoriTema {
+			etiket[p.Name()] = etiketi(p)
+		}
+	}
+	d.mu.Unlock()
+	return etiket
+}
+
+// BildirimKaynagiGecerli, belirtilen bildirim kaynağının AND çekirdeği ya da
+// şu an kurulu ve etkin bir eklentiye ait olup olmadığını döndürür.
+func (u *Uygulama) BildirimKaynagiGecerli(kaynak string) bool {
+	if u == nil {
+		return true
+	}
+	d := u.cek.Load()
+	if d == nil {
+		return true
+	}
+	return d.gecerliBildirimKaynagi(kaynak)
+}
+
+func (d *cekirdek) gecerliBildirimKaynagi(kaynak string) bool {
+	if kaynak == "" || kaynak == bildirim.KaynakAND {
+		return true
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, p := range d.eklentiler {
+		if p.Enabled && p.Manifest.Category != pluginapi.KategoriTema && p.Name() == kaynak {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *cekirdek) gecerliOkunmamisSayisi() int {
+	if d.Bildirim == nil {
+		return 0
+	}
+	izinli := d.yukluBildirimKaynaklari()
+	n := 0
+	for _, b := range d.Bildirim.Listele(bildirim.Filtre{SadeceOkunmamis: true}) {
+		if _, ok := izinli[b.Kaynak]; ok {
+			n++
+		}
+	}
+	return n
 }
 
 func (u *Uygulama) bildirimListesi(w http.ResponseWriter, r *http.Request, d *cekirdek) {
@@ -27,49 +85,29 @@ func (u *Uygulama) bildirimListesi(w http.ResponseWriter, r *http.Request, d *ce
 		})
 		return
 	}
+	izinli := d.yukluBildirimKaynaklari()
 	kaynak := r.URL.Query().Get("kaynak")
 	sadeceOkunmamis := r.URL.Query().Get("okunmamis") == "1"
-	liste := d.Bildirim.Listele(bildirim.Filtre{
+	ham := d.Bildirim.Listele(bildirim.Filtre{
 		Kaynak:          kaynak,
 		SadeceOkunmamis: sadeceOkunmamis,
 	})
-	if liste == nil {
-		liste = []bildirim.Bildirim{}
+	liste := make([]bildirim.Bildirim, 0, len(ham))
+	for _, b := range ham {
+		if _, ok := izinli[b.Kaynak]; ok {
+			liste = append(liste, b)
+		}
 	}
 	ayarlar := d.Bildirim.Ayarlar()
 	jsonYaz(w, map[string]any{
 		"bildirimler": liste,
-		"okunmamis":   d.Bildirim.OkunmamisSayisi(),
+		"okunmamis":   d.gecerliOkunmamisSayisi(),
 		"ayarlar":     ayarlar,
-		"kaynaklar":   d.bildirimKaynaklari(liste, ayarlar),
+		"kaynaklar":   bildirimKaynakListesi(izinli, ayarlar),
 	})
 }
 
-func (d *cekirdek) bildirimKaynaklari(liste []bildirim.Bildirim, ayarlar bildirim.Ayarlar) []bildirimKaynagi {
-	etiket := map[string]string{
-		bildirim.KaynakAND: "AND",
-	}
-	d.mu.Lock()
-	for _, p := range d.eklentiler {
-		if p.Enabled {
-			etiket[p.Name()] = etiketi(p)
-		}
-	}
-	d.mu.Unlock()
-	for _, b := range liste {
-		if _, ok := etiket[b.Kaynak]; !ok {
-			if b.KaynakEtiket != "" {
-				etiket[b.Kaynak] = b.KaynakEtiket
-			} else {
-				etiket[b.Kaynak] = b.Kaynak
-			}
-		}
-	}
-	for k := range ayarlar.SessizKaynaklar {
-		if _, ok := etiket[k]; !ok {
-			etiket[k] = k
-		}
-	}
+func bildirimKaynakListesi(etiket map[string]string, ayarlar bildirim.Ayarlar) []bildirimKaynagi {
 	out := make([]bildirimKaynagi, 0, len(etiket))
 	for ad, et := range etiket {
 		out = append(out, bildirimKaynagi{
@@ -113,7 +151,7 @@ func (u *Uygulama) bildirimOkundu(w http.ResponseWriter, r *http.Request, d *cek
 		hataYaz(w, http.StatusBadRequest, "")
 		return
 	}
-	jsonYaz(w, map[string]int{"okunmamis": d.Bildirim.OkunmamisSayisi()})
+	jsonYaz(w, map[string]int{"okunmamis": d.gecerliOkunmamisSayisi()})
 }
 
 func (u *Uygulama) bildirimSil(w http.ResponseWriter, r *http.Request, d *cekirdek) {
@@ -139,7 +177,7 @@ func (u *Uygulama) bildirimSil(w http.ResponseWriter, r *http.Request, d *cekird
 		hataYaz(w, http.StatusBadRequest, "")
 		return
 	}
-	jsonYaz(w, map[string]int{"okunmamis": d.Bildirim.OkunmamisSayisi()})
+	jsonYaz(w, map[string]int{"okunmamis": d.gecerliOkunmamisSayisi()})
 }
 
 func (u *Uygulama) bildirimAyarla(w http.ResponseWriter, r *http.Request, d *cekirdek) {

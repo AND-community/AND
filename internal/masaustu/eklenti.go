@@ -19,6 +19,7 @@ import (
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/pluginui"
@@ -162,6 +163,13 @@ func (u *Uygulama) eklentiEtkin(w http.ResponseWriter, r *http.Request, d *cekir
 	case err != nil:
 		hataYaz(w, http.StatusInternalServerError, err.Error())
 	default:
+		if d.Bildirim != nil {
+			u.yayin.gonder("bildirim", bildirim.Olay{
+				Tur:       bildirim.OlayAyarlar,
+				Okunmamis: d.gecerliOkunmamisSayisi(),
+				Ayarlar:   d.Bildirim.Ayarlar(),
+			})
+		}
 		jsonYaz(w, map[string]any{"menu": d.menuEklentileri()})
 	}
 }

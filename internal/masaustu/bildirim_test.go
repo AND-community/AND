@@ -6,12 +6,26 @@ import (
 	"testing"
 
 	"github.com/lucian95511/and/internal/bildirim"
+	"github.com/lucian95511/and/internal/pluginmgr"
+	"github.com/lucian95511/and/pluginapi"
 )
 
 func TestBildirimAPI(t *testing.T) {
 	merkez := bildirim.Yeni(t.TempDir())
 	d := yeniDeneme(t)
-	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{Bildirim: merkez}))
+	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{
+		Bildirim: merkez,
+		Eklentiler: []pluginmgr.Plugin{
+			{
+				Manifest: pluginapi.Manifest{Name: "hava", Label: "Hava Durumu", Category: pluginapi.KategoriIletisim},
+				Enabled:  true,
+			},
+			{
+				Manifest: pluginapi.Manifest{Name: "kapali", Label: "Kapalı Eklenti", Category: pluginapi.KategoriIletisim},
+				Enabled:  false,
+			},
+		},
+	}))
 
 	b, _, err := merkez.Ekle(bildirim.Girdi{
 		Kaynak:       "hava",
@@ -22,6 +36,19 @@ func TestBildirimAPI(t *testing.T) {
 		Hedef:        "sehir:ankara",
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Kurulu olmayan ve devre dışı eklenti bildirimleri listede ve kaynaklarda görünmemeli.
+	if _, _, err := merkez.Ekle(bildirim.Girdi{
+		Kaynak: "kaldirilmis",
+		Baslik: "Görünmemeli",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := merkez.Ekle(bildirim.Girdi{
+		Kaynak: "kapali",
+		Baslik: "Kapalı görünmemeli",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -42,11 +69,21 @@ func TestBildirimAPI(t *testing.T) {
 	if len(yanit.Bildirimler) != 1 || yanit.Okunmamis != 1 || yanit.Bildirimler[0].ID != b.ID {
 		t.Fatalf("beklenmeyen liste: %+v", yanit)
 	}
+	if len(yanit.Kaynaklar) != 2 {
+		t.Fatalf("yalnızca AND ve kurulu/etkin eklentiler kaynak olmalı, gelen: %+v", yanit.Kaynaklar)
+	}
 
 	// Okundu işaretle
 	r = d.gonder("/api/bildirim/okundu", map[string]any{"id": b.ID})
-	if r.Code != http.StatusOK || merkez.OkunmamisSayisi() != 0 {
-		t.Fatalf("okundu işaretlenmedi: %d okunmamis=%d", r.Code, merkez.OkunmamisSayisi())
+	if r.Code != http.StatusOK {
+		t.Fatalf("okundu işaretlenmedi: %d", r.Code)
+	}
+	var okunduYanit struct {
+		Okunmamis int `json:"okunmamis"`
+	}
+	_ = json.Unmarshal(r.Body.Bytes(), &okunduYanit)
+	if okunduYanit.Okunmamis != 0 {
+		t.Fatalf("geçerli kaynaklar için okunmamis=0 olmalı, gelen=%d", okunduYanit.Okunmamis)
 	}
 
 	// Ayarlar (rahatsız etme + kaynak sessize alma)
@@ -65,7 +102,7 @@ func TestBildirimAPI(t *testing.T) {
 
 	// Sil
 	r = d.gonder("/api/bildirim/sil", map[string]any{"id": b.ID})
-	if r.Code != http.StatusOK || len(merkez.Listele(bildirim.Filtre{})) != 0 {
+	if r.Code != http.StatusOK || len(merkez.Listele(bildirim.Filtre{Kaynak: "hava"})) != 0 {
 		t.Fatalf("bildirim silinmedi: %d", r.Code)
 	}
 }

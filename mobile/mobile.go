@@ -365,6 +365,9 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	bildirimMerkezi := bildirim.Yeni(d.dir)
 	if d.bildirimDinleyici != nil {
 		bildirimMerkezi.SistemGondericiAyarla(d.ctx, func(_ context.Context, b bildirim.Bildirim) error {
+			if d.ui != nil && !d.ui.BildirimKaynagiGecerli(b.Kaynak) {
+				return nil
+			}
 			d.bildirimDinleyici.BildirimGoster(b.ID, b.Kaynak, b.KaynakEtiket, b.Baslik, b.Metin, b.Tur, b.Hedef, b.Sayac)
 			return nil
 		})

@@ -1366,6 +1366,7 @@ button.a-yol-oge:hover { color: var(--yazi); background: var(--yuzey-2); }
 .a-hizala-yay { justify-content: space-between; }
 
 .a-bolunmus { display: grid; grid-template-columns: minmax(270px, 336px) minmax(0, 1fr); min-height: 0; }
+.a-mobil-geri { display: none; }
 .a-sol {
   min-height: 0; overflow-y: auto; padding: 12px 10px 20px;
   border-right: 1px solid var(--cizgi-2); background: var(--yuzey-1);
@@ -1527,7 +1528,10 @@ h3.a-baslik { font-size: 14.5px; }
 @media (max-width: 760px) {
   .a-bolunmus { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
   .a-sol { border-right: 0; border-bottom: 1px solid var(--cizgi-2); max-height: 40vh; }
-  .a-govde, .a-sag { padding-left: 14px; padding-right: 14px; }
+  .a-govde { padding: 14px 12px 24px; overflow-x: hidden; }
+  .a-govde:has(> .a-bolunmus) { padding: 0; overflow: hidden; }
+  .a-govde > .a-bolunmus { margin: 0; width: 100%; height: 100%; }
+  .a-sag { padding: 14px 14px 24px; }
 }
 
 /* ── Telefon düzeni (mobil WebView ve PWA) ───────────────────────────── */
@@ -1535,6 +1539,7 @@ h3.a-baslik { font-size: 14.5px; }
 
 @media (max-width: 720px) {
   html, body, .kok { height: 100dvh; }
+  ::-webkit-scrollbar { width: 3px; height: 3px; }
   .uygulama { height: 100%; grid-template-columns: 1fr; position: relative; }
   .durum-cubugu { display: none; }
 
@@ -1589,7 +1594,32 @@ h3.a-baslik { font-size: 14.5px; }
 
   /* Dokunmatik hedefler ve alan optimizasyonu */
   .ust-cubuk { padding: 8px 12px; gap: 8px; flex-wrap: wrap; min-height: 48px; height: auto; }
-  .sayfa { padding: 14px 14px 24px; }
+  .ust-cubuk .baslik-grubu { min-width: 0; }
+  .ust-cubuk h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ust-cubuk .a-alan { margin: 0; display: flex; align-items: center; flex: 0 1 auto; }
+  .ust-cubuk .secim {
+    appearance: auto; -webkit-appearance: auto; background-image: none;
+    width: auto; max-width: 140px; font-size: 13px; line-height: 1.3; height: 34px; min-height: 34px; padding: 4px 10px;
+  }
+  .ust-cubuk .dugme { height: 32px; padding: 0 10px; font-size: 12.5px; }
+  .eklenti-arayuzu .a-kapat-dugme { display: none; }
+  .eklenti-arayuzu > .ust-cubuk { flex-wrap: nowrap; }
+
+  /* Mobil sekme çubuğu (Ayarlar vb.): yatay kaydırma çubuğu olmadan akıcı kaydırma */
+  .sekmeler { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 0 8px; gap: 2px; }
+  .sekmeler::-webkit-scrollbar { display: none; }
+  .sekmeler .sekme { padding: 0 10px; font-size: 12.5px; gap: 5px; flex: none; }
+
+  /* Mobil bölünmüş eklenti ekranı: liste ve ayrıntı tam yükseklikte sırayla gösterilir */
+  .a-bolunmus { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+  .a-bolunmus.sag-bos .a-sag, .a-bolunmus.mobil-liste .a-sag { display: none; }
+  .a-bolunmus.sag-bos .a-sol, .a-bolunmus.mobil-liste .a-sol { flex: 1; max-height: none; border-bottom: 0; padding: 12px; }
+  .a-bolunmus:not(.sag-bos):not(.mobil-liste) .a-sol { display: none; }
+  .a-bolunmus:not(.sag-bos):not(.mobil-liste) .a-sag { flex: 1; padding: 10px 14px 24px; }
+  .a-mobil-geri { display: flex; align-items: center; margin: -2px 0 6px; padding-bottom: 8px; border-bottom: 1px solid var(--cizgi); }
+  .a-durum { padding: 0 12px; }
+
+  .sayfa { padding: 14px 14px 28px; }
   .yazma { padding: 8px 12px 10px; }
   .sohbet-akisi { padding: 12px; }
   .bildirim-suzgec { padding: 0 12px; flex-wrap: wrap; gap: 8px; }
@@ -1614,8 +1644,8 @@ h3.a-baslik { font-size: 14.5px; }
   .giris-ust .surum { display: none; }
   .dil-secici .secim {
     appearance: auto; -webkit-appearance: auto; background-image: none;
-    font-size: 12.5px; line-height: normal; height: 32px; min-height: 32px;
-    padding: 0 8px;
+    font-size: 12.5px; line-height: 1.3; height: 34px; min-height: 34px;
+    padding: 4px 10px;
   }
   .giris-orta {
     display: flex; flex-direction: column; align-items: center;
