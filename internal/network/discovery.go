@@ -221,10 +221,14 @@ func StartDiscovery(ctx context.Context, node *Node, extraBootstrap []peer.AddrI
 	node.SetRelaySource(d.roleAdaylari)
 
 	muteNoisyMDNSLog()
-	d.mdns = mdns.NewMdnsService(h, mdnsServiceTag, peerFoundNotifee{ctx: ctx, kesif: d})
-	if err := d.mdns.Start(); err != nil {
-		kdht.Close()
-		return nil, fmt.Errorf("network: start mDNS: %w", err)
+	mdnsSvc := mdns.NewMdnsService(h, mdnsServiceTag, peerFoundNotifee{ctx: ctx, kesif: d})
+	if err := mdnsSvc.Start(); err != nil {
+		// Android 11+ (netlinkrib: permission denied) veya çoklu yayın (multicast)
+		// kapalı ağlarda mDNS başlayamayabilir; DHT, bilinen eşler ve eş değişimi
+		// tek başına çalışmaya devam eder.
+		log.Printf("ağ: mDNS başlatılamadı (DHT ve bilinen eşlerle devam ediliyor): %v", err)
+	} else {
+		d.mdns = mdnsSvc
 	}
 
 	sub, err := h.EventBus().Subscribe(new(event.EvtPeerConnectednessChanged))
@@ -888,7 +892,10 @@ func (d *Discovery) Close() error {
 		d.eventSub.Close()
 	}
 	d.node.kesif.CompareAndSwap(d, nil)
-	mdnsErr := d.mdns.Close()
+	var mdnsErr error
+	if d.mdns != nil {
+		mdnsErr = d.mdns.Close()
+	}
 	dhtErr := d.dht.Close()
 	if mdnsErr != nil {
 		return mdnsErr

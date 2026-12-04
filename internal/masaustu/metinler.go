@@ -21,6 +21,7 @@ var arayuzKaynaklari = []string{
 	dil.K("adsız"),
 	dil.K("Ağ"),
 	dil.K("ağa bağlanıyor…"),
+	dil.K("AND başlatılamadı"),
 	dil.K("AND başlatılıyor…"),
 	dil.K("AND hakkında"),
 	dil.K("AND kapanıyor…"),
@@ -182,6 +183,7 @@ var arayuzKaynaklari = []string{
 	dil.K("Yeni iletiler"),
 	dil.K("Yeni şifre belirle"),
 	dil.K("Yeniden aç"),
+	dil.K("Yeniden dene"),
 	dil.K("Yüklenemedi."),
 }
 

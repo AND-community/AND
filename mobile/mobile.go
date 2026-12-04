@@ -189,6 +189,11 @@ func (d *Dugum) calistir() {
 
 	if err := d.cekirdegiCalistir(id); err != nil && d.ctx.Err() == nil {
 		log.Printf("mobile: çekirdek hatası: %v", err)
+		d.asama.Store("hata")
+		d.durumBildir()
+		if d.ui != nil {
+			d.ui.BaslangicHatasi(err.Error())
+		}
 	}
 }
 
@@ -206,6 +211,16 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	}
 
 	node, err := network.Yeni(id, network.Secenekler{Gater: mod, VeriDizini: d.dir, Surum: updater.Version})
+	if err != nil {
+		// Bazı mobil operatör/Wi-Fi ağlarında IPv6 soketi açılamayabilir;
+		// yalnızca IPv4 dinleme adresleriyle yeniden dene.
+		node, err = network.Yeni(id, network.Secenekler{
+			Gater:            mod,
+			VeriDizini:       d.dir,
+			Surum:            updater.Version,
+			DinlemeAdresleri: []string{"/ip4/0.0.0.0/tcp/0", "/ip4/0.0.0.0/udp/0/quic-v1"},
+		})
+	}
 	if err != nil {
 		return err
 	}

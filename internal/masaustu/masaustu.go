@@ -61,6 +61,9 @@ type Uygulama struct {
 
 	// guncelleme, indirilen yeni sürümün bildirimidir (boşsa yok).
 	guncelleme atomic.Pointer[string]
+	// baslangicHata, kimlik açıldıktan sonra çekirdek kurulamazsa arayüze
+	// gösterilen hatadır (boşsa başlangıç sürüyor ya da tamamlanmıştır).
+	baslangicHata atomic.Pointer[string]
 }
 
 // Ac, arayüzün sunucusunu başlatır ve pencereyi açar. kimlikDosyasi,
@@ -141,6 +144,16 @@ func (u *Uygulama) Giris() (*stdcrypto.Identity, error) {
 	case <-u.bitti:
 		return nil, ErrKapandi
 	}
+}
+
+// BaslangicHatasi, kimlik açıldıktan sonra çekirdek başlatılamazsa hatayı
+// arayüze bildirir; böylece kullanıcı sonsuza kadar "başlatılıyor" ekranında kalmaz.
+func (u *Uygulama) BaslangicHatasi(hata string) {
+	if u == nil || hata == "" {
+		return
+	}
+	u.baslangicHata.Store(&hata)
+	u.yayin.gonder("baslangic-hata", hata)
 }
 
 // Calistir, çekirdek hazır olunca arayüzün ana ekranlarını açar ve pencere

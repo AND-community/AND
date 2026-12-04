@@ -8,6 +8,7 @@ on:
       - "mobile/**"
       - "internal/masaustu/**"
       - "internal/bildirim/**"
+      - "internal/network/**"
       - "arayuz/**"
       - "pluginapi/**"
       - "go.mod"

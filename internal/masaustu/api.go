@@ -108,13 +108,18 @@ func (u *Uygulama) baslangic(w http.ResponseWriter, _ *http.Request) {
 	for i, d := range dil.Diller {
 		diller[i] = map[string]string{"kod": d.Kod, "ad": d.Ad}
 	}
+	baslangicHatasi := ""
+	if p := u.baslangicHata.Load(); p != nil {
+		baslangicHatasi = *p
+	}
 	jsonYaz(w, map[string]any{
-		"asama":    asama,
-		"dil":      dil.Etkin(),
-		"diller":   diller,
-		"surum":    updater.Version,
-		"metinler": arayuzMetinleri(),
-		"tema":     temaRenkleri(tui.TemaOku(u.dir)),
+		"asama":           asama,
+		"baslangicHatasi": baslangicHatasi,
+		"dil":             dil.Etkin(),
+		"diller":          diller,
+		"surum":           updater.Version,
+		"metinler":        arayuzMetinleri(),
+		"tema":            temaRenkleri(tui.TemaOku(u.dir)),
 	})
 }
 

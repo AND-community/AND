@@ -397,6 +397,7 @@
       metinleriUygula(b);
       temaUygula(b.tema);
       D.asama = b.asama;
+      D.baslangicHatasi = b.baslangicHatasi || "";
       D.surum = b.surum;
       D.diller = b.diller;
       olaylariDinle();
@@ -410,7 +411,7 @@
   function ciz() {
     switch (D.asama) {
       case "uygulama": return uygulamaCiz();
-      case "basliyor": return baslatiliyorCiz();
+      case "basliyor": return baslatiliyorCiz(D.baslangicHatasi);
       default: return girisCiz();
     }
   }
@@ -418,6 +419,7 @@
   function olaylariDinle() {
     const k = new EventSource("/api/olaylar");
     k.addEventListener("hazir", () => { if (D.asama !== "uygulama") uygulamayaGec(); });
+    k.addEventListener("baslangic-hata", (e) => { D.baslangicHatasi = JSON.parse(e.data); if (D.asama === "basliyor") baslatiliyorCiz(D.baslangicHatasi); });
     k.addEventListener("durum", (e) => { D.durum = JSON.parse(e.data); durumuGuncelle(); });
     k.addEventListener("tema", (e) => { temaUygula(JSON.parse(e.data)); if (D.gorunum === "ayarlar" && D.ayarSekmesi === "gorunum") sayfaCiz(); });
     k.addEventListener("sohbet", (e) => iletiGeldi(JSON.parse(e.data)));
@@ -767,7 +769,15 @@
     if (bilgi.ad) sifre.focus();
   }
 
-  function baslatiliyorCiz() {
+  function baslatiliyorCiz(hataMetni) {
+    if (hataMetni) {
+      bosalt(kok(), el("div", { class: "baslatiliyor" },
+        el("div", { class: "kart" },
+          el("h2", null, t("AND başlatılamadı")),
+          el("div", { class: "hata-kutusu" }, ikon("uyari"), el("div", null, hataMetni)),
+          el("button", { class: "dugme birincil genis", type: "button", on: { click: () => location.reload() } }, t("Yeniden dene")))));
+      return;
+    }
     bosalt(kok(), el("div", { class: "baslatiliyor" },
       el("div", null, el("div", { class: "donen" }), el("p", null, t("AND başlatılıyor…")))));
     // Canlı olay kaçırılırsa diye arada bir sorulur.
@@ -776,6 +786,7 @@
         try {
           const b = await api("/api/baslangic");
           if (b.asama === "uygulama") uygulamayaGec();
+          else if (b.baslangicHatasi) baslatiliyorCiz(b.baslangicHatasi);
           else if (D.asama === "basliyor") baslatiliyorCiz();
         } catch { /* yeniden denenir */ }
       }
