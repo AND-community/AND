@@ -20,17 +20,13 @@ type bildirimKaynagi struct {
 	Sessiz bool   `json:"sessiz,omitempty"`
 }
 
-// bildirimDesteklerMi, kurulu ve etkin bir eklentinin bildirim üretebilip
-// üretemeyeceğini döndürür: notify izni beyan eden eklentiler ile çekirdek
-// tarafından doğrudan bildirimi üretilen kurulu forum / ozel_chat eklentileri.
+// bildirimDesteklerMi, kurulu ve etkin bir eklentinin bildirim sisteminde
+// yer alıp almayacağını döndürür: yalnızca kurulu, etkin, tema dışı ve
+// bildirim izni ("notify") beyan eden eklentiler bildirim sisteminde görünür.
 func bildirimDesteklerMi(p pluginmgr.Plugin) bool {
-	if !p.Enabled || p.Manifest.Category == pluginapi.KategoriTema {
-		return false
-	}
-	if slices.Contains(p.Manifest.Permissions, pluginapi.IzinBildirim) {
-		return true
-	}
-	return p.Name() == "forum" || p.Name() == "ozel_chat"
+	return p.Enabled &&
+		p.Manifest.Category != pluginapi.KategoriTema &&
+		slices.Contains(p.Manifest.Permissions, pluginapi.IzinBildirim)
 }
 
 // yukluBildirimKaynaklari, bildirim gösterebilecek geçerli kaynakları döndürür:

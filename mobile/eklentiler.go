@@ -23,18 +23,6 @@ func mobilGomuluEklentiler() ([]pluginmgr.Plugin, map[string]func(*pluginapi.Cli
 	eklentiler := []pluginmgr.Plugin{
 		{
 			Manifest: pluginapi.Manifest{
-				Name:        "forum",
-				Label:       "Forum",
-				Version:     "1.0.0",
-				Author:      "AND",
-				Category:    pluginapi.KategoriIletisim,
-				Permissions: []string{pluginapi.IzinForum, pluginapi.IzinBildirim},
-				UI:          arayuz.Surum,
-			},
-			Enabled: true,
-		},
-		{
-			Manifest: pluginapi.Manifest{
 				Name:        "ozel_chat",
 				Label:       "Özel Chat",
 				Version:     "1.0.0",
@@ -45,23 +33,9 @@ func mobilGomuluEklentiler() ([]pluginmgr.Plugin, map[string]func(*pluginapi.Cli
 			},
 			Enabled: true,
 		},
-		{
-			Manifest: pluginapi.Manifest{
-				Name:        "site",
-				Label:       "Kişisel site",
-				Version:     "1.0.0",
-				Author:      "AND",
-				Category:    pluginapi.KategoriIcerik,
-				Permissions: []string{pluginapi.IzinSite},
-				UI:          arayuz.Surum,
-			},
-			Enabled: true,
-		},
 	}
 	fabrikalar := map[string]func(*pluginapi.Client, string) arayuz.Model{
-		"forum":     func(c *pluginapi.Client, _ string) arayuz.Model { return yeniMobilForumModel(c) },
 		"ozel_chat": func(c *pluginapi.Client, _ string) arayuz.Model { return yeniMobilDMModel(c) },
-		"site":      func(c *pluginapi.Client, _ string) arayuz.Model { return yeniMobilSiteModel(c) },
 	}
 	return eklentiler, fabrikalar
 }

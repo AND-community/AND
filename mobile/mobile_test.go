@@ -67,8 +67,8 @@ func TestBaslatVeKapat(t *testing.T) {
 
 func TestGomuluMobilEklentilerTanimli(t *testing.T) {
 	eklentiler, fabrikalar := mobilGomuluEklentiler()
-	if len(eklentiler) != 3 {
-		t.Fatalf("3 gömülü eklenti beklenirdi, gelen: %d", len(eklentiler))
+	if len(eklentiler) != 1 || eklentiler[0].Name() != "ozel_chat" {
+		t.Fatalf("yalnızca ozel_chat gömülü eklentisi beklenirdi, gelen: %+v", eklentiler)
 	}
 	for _, e := range eklentiler {
 		f, ok := fabrikalar[e.Name()]

@@ -36,6 +36,15 @@ func TestBildirimAPI(t *testing.T) {
 			},
 			{
 				Manifest: pluginapi.Manifest{
+					Name:        "forum",
+					Label:       "Forum",
+					Category:    pluginapi.KategoriIletisim,
+					Permissions: []string{pluginapi.IzinForum},
+				},
+				Enabled: true,
+			},
+			{
+				Manifest: pluginapi.Manifest{
 					Name:        "site",
 					Label:       "Kişisel site",
 					Category:    pluginapi.KategoriIcerik,

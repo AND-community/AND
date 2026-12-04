@@ -842,9 +842,6 @@
 
   function mobilAltCiz() {
     if (!mobilAltAlani) return;
-    const o = D.oturum;
-    const menu = (o && o.menu) || [];
-    const forum = menu.find((e) => e.ad === FORUM);
     const oge = (etkin, ikonAd, etiket, sayac, is) => el("button", {
       class: "mobil-sekme" + (etkin ? " etkin" : ""),
       type: "button",
@@ -855,12 +852,11 @@
       el("span", { class: "mobil-sekme-ad" }, etiket));
     const menuAcik = uygulamaAlani && uygulamaAlani.classList.contains("mobil-menu-acik");
     bosalt(mobilAltAlani,
-      forum ? oge(D.gorunum === "eklenti" && D.eklentiAd === FORUM, "forum", forum.etiket, null, () => eklentiGoster(FORUM)) : null,
       oge(D.gorunum === "sohbet", "sohbet", t("Sohbet"), D.sohbet.yeniVar && D.gorunum !== "sohbet" ? "•" : null, () => git("sohbet")),
       oge(D.gorunum === "bildirimler", "zil", t("Bildirimler"), D.bildirimler.okunmamis > 99 ? "99+" : (D.bildirimler.okunmamis || null), () => git("bildirimler")),
       oge(D.gorunum === "ayarlar", "ayarlar", t("Ayarlar"), null, () => git("ayarlar")),
       el("button", {
-        class: "mobil-sekme" + (menuAcik ? " etkin" : ""),
+        class: "mobil-sekme" + (menuAcik || D.gorunum === "eklenti" ? " etkin" : ""),
         type: "button",
         "aria-label": t("Gezinme"),
         "aria-expanded": String(!!menuAcik),
@@ -1427,8 +1423,9 @@
     }
     akis.append(govde);
 
-    const ic = el("div", { class: "bildirim-merkezi" + (kaynaklar.length ? "" : " tek-sutun") }, akis);
-    if (kaynaklar.length) {
+    const cokKaynak = kaynaklar.length > 1;
+    const ic = el("div", { class: "bildirim-merkezi" + (cokKaynak ? "" : " tek-sutun") }, akis);
+    if (cokKaynak) {
       ic.append(el("aside", { class: "bildirim-kaynaklar" },
         el("div", { class: "bildirim-kaynaklar-ust" },
           el("h3", null, t("Kaynaklar")),
@@ -1449,8 +1446,11 @@
         }))));
     }
 
+    const araclar = el("div", { class: "bildirim-araclar" }, sistemDugme, rahatsizDugme, hepsiOkunduDugme, temizleDugme);
+    const ust = ustCubuk("zil", t("Bildirimler"), null, araclar);
+    ust.classList.add("bildirim-ust");
     bosalt(gorunumAlani,
-      ustCubuk("zil", t("Bildirimler"), null, sistemDugme, rahatsizDugme, hepsiOkunduDugme, temizleDugme),
+      ust,
       suzgecSatiri,
       ic);
   }
