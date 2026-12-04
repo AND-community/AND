@@ -8,18 +8,24 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 
 /**
@@ -58,10 +64,18 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
         bildirimIzniKontrolEt()
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#08080B"))
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -69,6 +83,8 @@ class MainActivity : AppCompatActivity() {
                 allowFileAccess = false
                 allowContentAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                useWideViewPort = true
+                loadWithOverviewMode = true
                 setSupportZoom(false)
             }
             webViewClient = object : WebViewClient() {
@@ -93,7 +109,31 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        setContentView(webView)
+        val kokKap = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#08080B"))
+            addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(kokKap) { gorunum, kenarlar ->
+            val sistem = kenarlar.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val klavye = kenarlar.getInsets(WindowInsetsCompat.Type.ime())
+            gorunum.setPadding(
+                sistem.left,
+                sistem.top,
+                sistem.right,
+                maxOf(sistem.bottom, klavye.bottom)
+            )
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(kokKap)
+        ViewCompat.requestApplyInsets(kokKap)
         bildirimHedefiniOku(intent)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

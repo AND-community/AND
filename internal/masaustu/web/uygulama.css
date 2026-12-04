@@ -96,6 +96,7 @@ button { cursor: pointer; }
 }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, .26); }
 ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
 
 h1, h2, h3 { font-family: var(--baslik); font-weight: 600; letter-spacing: -.018em; }
 kbd {
@@ -312,7 +313,7 @@ kbd {
 
 /* Orta alan: bütün ekranı kaplayan koordinat ızgarası + ağ topolojisi + ortalı kimlik kasası. */
 .giris-orta {
-  position: relative; min-height: 0; overflow-y: auto;
+  position: relative; min-height: 0; overflow-x: hidden; overflow-y: auto;
   display: grid; place-items: center; padding: 36px 24px;
 }
 .giris-orta::before {
@@ -1589,7 +1590,49 @@ h3.a-baslik { font-size: 14.5px; }
   .pencere { width: calc(100vw - 20px); max-height: calc(100dvh - 24px); }
   .girdi, .secim, .metin-alani { font-size: 16px; }
   .satir-kv { grid-template-columns: 1fr; gap: 2px; }
-  .giris-kart { padding: 20px 18px; }
+  .ana, .icerik { min-width: 0; overflow-x: hidden; }
+
+  /* Giriş / kimlik oluşturma ekranları (dar telefonlarda sıfır yatay taşma) */
+  .giris { grid-template-rows: auto 1fr; }
+  .giris-ust { height: 48px; padding: 0 12px; gap: 8px; }
+  .amblem { gap: 8px; }
+  .amblem .logo { width: 24px; height: 24px; }
+  .giris-ust h1 { font-size: 15px; }
+  .giris-araclar { gap: 8px; }
+  .giris-ust .surum { display: none; }
+  .dil-secici .secim {
+    appearance: auto; -webkit-appearance: auto; background-image: none;
+    font-size: 12.5px; line-height: normal; height: 32px; min-height: 32px;
+    padding: 0 8px;
+  }
+  .giris-orta {
+    display: flex; flex-direction: column; align-items: center;
+    padding: 16px 12px 24px; overflow-x: hidden; overflow-y: auto;
+  }
+  .giris-orta::before, .giris-sahne { inset: 50px 0 0; }
+  .giris-alt { display: none; }
+  .kart {
+    width: 100%; max-width: 440px; min-width: 0;
+    margin: auto 0; padding: 20px 16px 18px;
+  }
+  .kart h2 { font-size: 20px; }
+  .kart .aciklama { margin-bottom: 18px; font-size: 13px; }
+  .kart .alan { min-width: 0; margin-bottom: 14px; }
+  .kart .girdi { min-width: 0; max-width: 100%; font-size: 16px; }
+  .kart .girdi.es-aralikli { font-size: 12.5px; letter-spacing: -.01em; }
+  .kart .alan-not { overflow-wrap: anywhere; }
+  .adimlar {
+    display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr);
+    align-items: start; gap: 4px; margin-bottom: 18px; font-size: 10.5px;
+  }
+  .adim {
+    flex-direction: column; align-items: center; text-align: center;
+    gap: 5px; white-space: normal; line-height: 1.25; min-width: 0;
+  }
+  .adim-cizgi { align-self: start; margin-top: 10px; min-width: 0; width: 100%; }
+  .kurtarma-kodu { padding: 10px; gap: 6px; }
+  .kurtarma-kodu span { font-size: 13px; padding: 8px 6px; letter-spacing: .04em; overflow-wrap: anywhere; }
+  .dugme-satiri { flex-wrap: wrap; }
 }
 
 @media (hover: none) {
