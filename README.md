@@ -435,8 +435,9 @@ a change in one shows up in the other. Only one AND can run on a data directory 
 ### Sign in with AND
 
 You can sign in to websites that have a "Sign up with AND" button with your AND identity, without
-giving them an email address or a password. Site owners find how to add the button in the
-[giris/](giris/) folder; the protocol is in [giris/PROTOKOL.md](giris/PROTOKOL.md).
+giving them an email address or a password. **Site owners:** [giris/README.md](giris/README.md) adds the
+button in about 15 minutes (WordPress plugin, PHP, Node.js, Python, Go); the protocol is in
+[giris/PROTOKOL.md](giris/PROTOKOL.md).
 
 - **Approval:** when you press the button, AND asks you which site wants what: on the desktop the
   window comes to the front and an approval dialog opens; in the terminal interface an approval

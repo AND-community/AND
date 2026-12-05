@@ -431,8 +431,8 @@ yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda y
 ### AND ile giriş
 
 "AND ile kaydol" düğmesi olan web sitelerine e-posta ya da parola vermeden, AND kimliğinle
-girebilirsin. Site sahipleri düğmeyi nasıl ekleyeceklerini [giris/](giris/) klasöründe bulur;
-protokol [giris/PROTOKOL.md](giris/PROTOKOL.md)'dedir.
+girebilirsin. **Site sahipleri:** [giris/README.tr.md](giris/README.tr.md) düğmeyi yaklaşık 15 dakikada ekletir
+(WordPress eklentisi, PHP, Node.js, Python, Go); protokol [giris/PROTOKOL.md](giris/PROTOKOL.md)'dedir.
 
 - **Onay:** Düğmeye basınca AND, hangi sitenin ne istediğini sorar: masaüstünde pencere öne gelir
   ve bir onay penceresi açılır, terminal arayüzünde bir onay ekranı (`space` işaretler, `e` onaylar,

@@ -702,10 +702,9 @@ class AndGiris:
                 if y is None:
                     return Response('404', status=404)
                 y = self._girisi_tamamla(y, kul, request)
-            r = Response(y.govde, status=y.kod)
-            for k, v in y.basliklar:
-                r.headers.add(k, v)
-            return r
+            # Başlıklar kurucuya verilir: sonradan eklenirse Flask'ın varsayılan
+            # Content-Type'ı (text/html) ikinci bir Content-Type olarak kalır.
+            return Response(y.govde, status=y.kod, headers=y.basliklar)
 
         bp.add_url_rule('/.well-known/and-giris.json', 'kesif', lambda: isle('/.well-known/and-giris.json'), methods=['GET', 'HEAD'])
         bp.add_url_rule(self.onek + '/<uc>', 'uc', lambda uc: isle(self.onek + '/' + uc), methods=['GET', 'HEAD', 'POST'])

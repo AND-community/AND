@@ -51,3 +51,5 @@ Thumbs.db
 # Duplicate / temporary files.
 *.gitignore(1)
 "*.gitignore(1)"
+# Python derleme önbelleği (giris/python testleri yazar)
+__pycache__/

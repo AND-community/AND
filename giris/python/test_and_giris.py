@@ -324,6 +324,8 @@ class FlaskTestleri(unittest.TestCase):
         c = app.test_client()
         self.assertEqual(c.get('/.well-known/and-giris.json').get_json()['surum'], 1)
         r = c.post('/and-giris/baslat', json={}, base_url='https://ornek.com')
+        self.assertEqual(r.headers.getlist('Content-Type'), ['application/json; charset=utf-8'])
+        self.assertEqual(len(r.headers.getlist('Set-Cookie')), 1)
         istek = r.get_json()['istek']
         r = c.post('/and-giris/dogrula', json={'belge': belge(istek, 'yerel')}, base_url='https://ornek.com')
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))

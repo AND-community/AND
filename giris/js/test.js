@@ -189,3 +189,16 @@ test('akış: and:// sonrasında odak değişmezse "indir" önerilir', async () 
   await akis(b);
   assert.ok(kayit.olaylar.some(([ad]) => ad === 'indir'));
 });
+
+test('README: jsDelivr adresi bu sürümün etiketiyle, SRI özeti bu dosyayla aynı', () => {
+  // GitHub'daki dosya LF'dir; Windows'ta çekilmiş kopya CRLF olabilir.
+  const kaynak = fs.readFileSync(path.join(__dirname, 'and-giris.js'), 'utf8').replace(/\r\n/g, '\n');
+  const surum = /var SURUM = '([^']+)'/.exec(kaynak)[1];
+  const adres = `https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v${surum}/giris/js/and-giris.js`;
+  const sri = 'sha384-' + require('node:crypto').createHash('sha384').update(kaynak).digest('base64');
+  for (const ad of ['README.md', 'README.tr.md']) {
+    const metin = fs.readFileSync(path.join(__dirname, '..', ad), 'utf8');
+    assert.ok(metin.includes(`src="${adres}"`), `${ad}: ${adres}`);
+    assert.ok(metin.includes(`integrity="${sri}"`), `${ad}: ${sri}`);
+  }
+});

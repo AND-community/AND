@@ -87,6 +87,85 @@ jobs:
       - name: Yarış testiyle çalıştır
         run: go test -race -count=1 ./...
 
+  # AND ile Giriş'in site kütüphaneleri (giris/), desteklenen en eski ve en
+  # yeni sürümlerle. Go kütüphanesi yukarıdaki go test ./... ile sınanır.
+  giris-node:
+    name: AND ile Giriş (Node.js ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["18", "24"]
+
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: Node kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Kütüphane, düğme ve örnek site testleri
+        run: node --test giris/node/test.js giris/js/test.js giris/ornek/test.js
+
+      - name: WordPress eklentisini paketle
+        run: node giris/wordpress/paketle.js
+
+  giris-php:
+    name: AND ile Giriş (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["7.4", "8.4"]
+
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: PHP kur
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: sodium
+          coverage: none
+
+      - name: Kütüphane testleri
+        run: php giris/php/test.php
+
+      - name: WordPress eklentisi testleri
+        run: php giris/wordpress/test.php
+
+  giris-python:
+    name: AND ile Giriş (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.14"]
+
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      # Kütüphane bağımlılıksızdır; Flask/Django testleri burada atlanır.
+      - name: Testler (bağımlılıksız)
+        working-directory: giris/python
+        run: python -m unittest -v test_and_giris
+
+      - name: Flask, Django ve cryptography'yi kur
+        run: python -m pip install flask django cryptography
+
+      - name: Testler (Flask, Django ve cryptography ile)
+        working-directory: giris/python
+        run: python -m unittest -v test_and_giris
+
   and-vscode:
     name: and-vscode (typecheck/build/test)
     runs-on: ubuntu-latest
