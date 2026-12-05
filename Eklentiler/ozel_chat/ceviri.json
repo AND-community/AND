@@ -68,5 +68,6 @@
   "Gönderen": {"en": "Sender", "de": "Absender", "es": "Remitente", "fr": "Expéditeur", "ru": "Отправитель"},
   "Reddet": {"en": "Decline", "de": "Ablehnen", "es": "Rechazar", "fr": "Refuser", "ru": "Отклонить"},
   "Başlat": {"en": "Start", "de": "Starten", "es": "Empezar", "fr": "Démarrer", "ru": "Начать"},
-  "Vazgeç": {"en": "Cancel", "de": "Abbrechen", "es": "Cancelar", "fr": "Annuler", "ru": "Отмена"}
+  "Vazgeç": {"en": "Cancel", "de": "Abbrechen", "es": "Cancelar", "fr": "Annuler", "ru": "Отмена"},
+  "Gönderilemedi: ": {"en": "Could not send: ", "de": "Senden fehlgeschlagen: ", "es": "No se pudo enviar: ", "fr": "Envoi impossible : ", "ru": "Не удалось отправить: "}
 }
