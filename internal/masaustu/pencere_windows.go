@@ -103,6 +103,7 @@ const (
 	wsOverlappedWindow = 0x00CF0000
 	swHide             = 0
 	swShowNormal       = 1
+	swShowMaximized    = 3
 	swShow             = 5
 	swRestore          = 9
 	smCxScreen         = 0
@@ -333,7 +334,8 @@ func (p *winPencere) calistir(adres, veriDizini string, zemin [3]uint8, hazir ch
 	}
 	ch.Navigate(adres)
 
-	pShowWindow.Call(hwnd, swShow)
+	pShowWindow.Call(hwnd, swShowMaximized)
+	p.boyutla(hwnd)
 	pUpdateWindow.Call(hwnd)
 	pSetForegroundWindow.Call(hwnd)
 	hazir <- nil
