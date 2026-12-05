@@ -291,7 +291,7 @@ func (d *Discovery) peerEventLoop(ctx context.Context, sub event.Subscription) {
 				return
 			}
 			e, ok := evt.(event.EvtPeerConnectednessChanged)
-			if ok && e.Connectedness == libp2pnet.Connected {
+			if ok && (e.Connectedness == libp2pnet.Connected || e.Connectedness == libp2pnet.Limited) {
 				select {
 				case d.peerConnected <- e.Peer:
 				default:
@@ -975,6 +975,15 @@ func (d *Discovery) Close() error {
 		return mdnsErr
 	}
 	return dhtErr
+}
+
+// YerelEsBulundu, yerel ağ UDP keşfiyle bulunan bir AND düğümüne arka planda
+// bağlanmayı başlatır.
+func (d *Discovery) YerelEsBulundu(ctx context.Context, pi peer.AddrInfo) {
+	if d == nil {
+		return
+	}
+	d.arkadaBaglan(ctx, pi)
 }
 
 // peerFoundNotifee, yerel ağda mDNS ile bulunan düğümlere bağlanır.

@@ -87,10 +87,12 @@ type Dugum struct {
 	esler atomic.Int64
 	okunm atomic.Int64
 
-	kesifMu  sync.Mutex
-	kesif    *network.Discovery
-	dnsMu    sync.RWMutex
-	dnsListe []string
+	kesifMu    sync.Mutex
+	kesif      *network.Discovery
+	yerel      *network.YerelKesif
+	yerelYayin []string
+	dnsMu      sync.RWMutex
+	dnsListe   []string
 }
 
 // Baslat, AND'ın yerel arayüz sunucusunu başlatır ve kullanıcı kimliğini
@@ -154,6 +156,29 @@ func (d *Dugum) DnsAyarla(sunucular string) {
 	d.dnsMu.Unlock()
 }
 
+// YerelYayinAyarla, Android ConnectivityManager'dan hesaplanan yerel Wi-Fi
+// alt ağ yayın adreslerini (virgülle ayrılmış IPv4, ör. "192.168.1.255")
+// UDP yerel keşfine bildirir.
+func (d *Dugum) YerelYayinAyarla(adresler string) {
+	if d == nil {
+		return
+	}
+	var temiz []string
+	for _, parca := range strings.Split(adresler, ",") {
+		p := strings.TrimSpace(parca)
+		if p != "" {
+			temiz = append(temiz, p)
+		}
+	}
+	d.kesifMu.Lock()
+	d.yerelYayin = temiz
+	y := d.yerel
+	d.kesifMu.Unlock()
+	if y != nil {
+		y.YayinAdresleriAyarla(temiz)
+	}
+}
+
 // AgDegisti, telefonun ağı değiştiğinde (Wi-Fi ↔ hücresel veri) keşif ve
 // bootstrap döngülerini beklemeden uyandırır.
 func (d *Dugum) AgDegisti() {
@@ -162,9 +187,13 @@ func (d *Dugum) AgDegisti() {
 	}
 	d.kesifMu.Lock()
 	k := d.kesif
+	y := d.yerel
 	d.kesifMu.Unlock()
 	if k != nil {
 		k.AgDegisti()
+	}
+	if y != nil {
+		y.Durt()
 	}
 }
 
@@ -357,6 +386,55 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	arka.Git("forum", func() { forumStore.Run(d.ctx) })
 	forumStore.RegisterSync(node.Host)
 
+	esCihaz, esErr := forumStore.EsCihazSenkronBaslat(d.ctx)
+	if esErr != nil {
+		log.Printf("mobile: eş cihaz senkronu başlatılamadı: %v", esErr)
+	} else {
+		defer esCihaz.Close()
+	}
+	yerelKesif, yerelErr := network.YerelKesifBaslat(d.ctx, network.YerelKesifAyar{
+		Host:        node.Host,
+		EsCihazPort: esCihaz.Port(),
+		OnPeer: func(pi peer.AddrInfo) {
+			d.kesifMu.Lock()
+			k := d.kesif
+			d.kesifMu.Unlock()
+			if k != nil {
+				k.YerelEsBulundu(d.ctx, pi)
+				return
+			}
+			go func() {
+				cctx, iptal := context.WithTimeout(d.ctx, 10*time.Second)
+				defer iptal()
+				_ = node.Host.Connect(cctx, pi)
+			}()
+		},
+		OnEsCihaz: func(adres, cihazID string) {
+			esCihaz.EsCihazGor(d.ctx, adres, cihazID)
+		},
+	})
+	if yerelErr != nil {
+		log.Printf("mobile: yerel UDP keşfi başlatılamadı: %v", yerelErr)
+	} else {
+		d.kesifMu.Lock()
+		d.yerel = yerelKesif
+		yayinlar := append([]string(nil), d.yerelYayin...)
+		d.kesifMu.Unlock()
+		if len(yayinlar) > 0 {
+			yerelKesif.YayinAdresleriAyarla(yayinlar)
+		}
+		defer func() {
+			d.kesifMu.Lock()
+			d.yerel = nil
+			d.kesifMu.Unlock()
+			yerelKesif.Close()
+		}()
+	}
+	forumStore.YerelDegisimDinle(func() {
+		esCihaz.DegisiklikleriEsle(d.ctx)
+		yerelKesif.Durt()
+	})
+
 	profileTopic, err := network.JoinTopic(ps, node.Host, profile.ProfileTopic)
 	if err != nil {
 		profileTopic = nil
@@ -392,17 +470,17 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 			return nil
 		},
 		Connected: func() []peer.ID {
-			var out []peer.ID
-			for _, e := range node.Esler.Esler() {
-				if !e.Sinirli {
-					out = append(out, e.ID)
-				}
+			esler := node.Esler.Esler()
+			out := make([]peer.ID, 0, len(esler))
+			for _, e := range esler {
+				out = append(out, e.ID)
 			}
 			return out
 		},
 		Supports: func(pid peer.ID) peersync.Support {
 			return peersync.ProtocolSupport(node.Host.Peerstore(), pid, tui.ANDSyncProtocols()...)
 		},
+		Interval: 2 * time.Minute,
 	})
 	// Eş keşfi (DHT + bilinen eşler) arayüzün açılmasını engellemeden arka
 	// planda başlar; geçici hata olursa üstel beklemeyle yeniden denenir.

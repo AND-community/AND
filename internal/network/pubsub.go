@@ -71,7 +71,11 @@ func (t *Topic) Messages(ctx context.Context) <-chan []byte {
 			if err != nil {
 				return
 			}
-			if msg.GetFrom() == t.self.ID() {
+			// Yalnızca bu düğümün kendi yerel Publish() yankısını atla.
+			// Aynı kimliği kullanan başka bir cihazın (ör. telefon + PC)
+			// üçüncü bir eş üzerinden ilettiği mesajlar ReceivedFrom != self.ID()
+			// olduğundan düşürülmez.
+			if msg.ReceivedFrom == t.self.ID() {
 				continue
 			}
 			select {

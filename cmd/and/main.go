@@ -331,6 +331,32 @@ func run() error {
 
 	forumStore.RegisterSync(node.Host)
 
+	esCihaz, esErr := forumStore.EsCihazSenkronBaslat(ctx)
+	if esErr != nil {
+		log.Printf("forum: eş cihaz senkronu başlatılamadı: %v", esErr)
+	} else {
+		defer esCihaz.Close()
+	}
+	yerelKesif, yerelErr := network.YerelKesifBaslat(ctx, network.YerelKesifAyar{
+		Host:        node.Host,
+		EsCihazPort: esCihaz.Port(),
+		OnPeer: func(pi peer.AddrInfo) {
+			discovery.YerelEsBulundu(ctx, pi)
+		},
+		OnEsCihaz: func(adres, cihazID string) {
+			esCihaz.EsCihazGor(ctx, adres, cihazID)
+		},
+	})
+	if yerelErr != nil {
+		log.Printf("ağ: yerel UDP keşfi başlatılamadı: %v", yerelErr)
+	} else {
+		defer yerelKesif.Close()
+	}
+	forumStore.YerelDegisimDinle(func() {
+		esCihaz.DegisiklikleriEsle(ctx)
+		yerelKesif.Durt()
+	})
+
 	chatStore, err := chatlog.New(id, chatTopic, forumStore.DB(), dir)
 	if err != nil {
 		return fmt.Errorf("init chatlog: %w", err)
@@ -400,20 +426,21 @@ func run() error {
 			}
 			return nil
 		},
-		// Periyodik turlar yalnızca doğrudan bağlı AND düğümleriyle yapılır:
-		// röle üzerinden kurulan sınırlı bağlantı geçmiş taşıyamaz.
+		// Periyodik turlar doğrudan ve röle (Limited) üzerinden bağlı tüm AND
+		// düğümlerini kapsar; mobil CGNAT arkasında delik açılamasa da forum
+		// senkronu küçük paketlerle akar.
 		Connected: func() []peer.ID {
-			var out []peer.ID
-			for _, e := range node.Esler.Esler() {
-				if !e.Sinirli {
-					out = append(out, e.ID)
-				}
+			esler := node.Esler.Esler()
+			out := make([]peer.ID, 0, len(esler))
+			for _, e := range esler {
+				out = append(out, e.ID)
 			}
 			return out
 		},
 		Supports: func(pid peer.ID) peersync.Support {
 			return peersync.ProtocolSupport(node.Host.Peerstore(), pid, tui.ANDSyncProtocols()...)
 		},
+		Interval: 2 * time.Minute,
 	})
 	arka.Git("geçmiş senkronu", func() { senkron.Run(ctx, discovery.PeerConnectedCh()) })
 	tui.SyncStatus = senkron.Status

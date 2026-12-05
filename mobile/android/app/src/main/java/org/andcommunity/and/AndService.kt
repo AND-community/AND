@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.wifi.WifiManager
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
@@ -21,6 +22,8 @@ import mobile.Dugum
 import mobile.DurumDinleyici
 import mobile.Mobile
 import java.io.File
+import java.net.Inet4Address
+import java.net.InetAddress
 
 /**
  * AND'ın Go çekirdeğini (libp2p ağı, SQLite depoları, yerel arayüz sunucusu,
@@ -47,21 +50,19 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     @Volatile
     private var sonServisMetni: String = ""
     private var agIzleyiciKayitli = false
+    private var multicastKilidi: WifiManager.MulticastLock? = null
     private val logoBitmap by lazy {
         BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_and)
     }
 
     private val agCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            dnsleriGuncelle(network)
+            agBilgileriniGuncelle(network)
             dugum?.agDegisti()
         }
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-            val liste = linkProperties.dnsServers.mapNotNull { it.hostAddress }.joinToString(",")
-            if (liste.isNotEmpty()) {
-                dugum?.dnsAyarla(liste)
-            }
+            linkBilgileriniIsle(linkProperties)
             dugum?.agDegisti()
         }
     }
@@ -70,6 +71,7 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
         super.onCreate()
         kanallariKur()
         onPlanBildirimiBaslat(getString(R.string.servis_baslatiliyor))
+        multicastKilidiAl()
         dugumuBaslat()
         agIzleyiciBaslat()
     }
@@ -95,6 +97,7 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
 
     override fun onDestroy() {
         agIzleyiciDurdur()
+        multicastKilidiBirak()
         val kapatilacak = dugum
         dugum = null
         if (kapatilacak != null) {
@@ -119,7 +122,7 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
             val yeni = Mobile.baslat(veriDizini.absolutePath, this, this)
             dugum = yeni
             val cm = getSystemService(ConnectivityManager::class.java)
-            cm?.activeNetwork?.let { dnsleriGuncelle(it) }
+            cm?.activeNetwork?.let { agBilgileriniGuncelle(it) }
         } catch (e: Exception) {
             android.util.Log.e("AndService", "Go çekirdeği başlatılamadı", e)
             servisBildirimiGuncelle(getString(R.string.servis_hata))
@@ -132,7 +135,7 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
             val cm = getSystemService(ConnectivityManager::class.java) ?: return
             cm.registerDefaultNetworkCallback(agCallback)
             agIzleyiciKayitli = true
-            cm.activeNetwork?.let { dnsleriGuncelle(it) }
+            cm.activeNetwork?.let { agBilgileriniGuncelle(it) }
         } catch (_: Exception) {
         }
     }
@@ -147,15 +150,68 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
         }
     }
 
-    private fun dnsleriGuncelle(network: Network) {
+    private fun agBilgileriniGuncelle(network: Network) {
         try {
             val cm = getSystemService(ConnectivityManager::class.java) ?: return
             val lp = cm.getLinkProperties(network) ?: return
-            val liste = lp.dnsServers.mapNotNull { it.hostAddress }.joinToString(",")
-            if (liste.isNotEmpty()) {
-                dugum?.dnsAyarla(liste)
+            linkBilgileriniIsle(lp)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun linkBilgileriniIsle(lp: LinkProperties) {
+        try {
+            val dnsListe = lp.dnsServers.mapNotNull { it.hostAddress }.joinToString(",")
+            if (dnsListe.isNotEmpty()) {
+                dugum?.dnsAyarla(dnsListe)
+            }
+            val yayinlar = lp.linkAddresses.mapNotNull { la ->
+                val addr = la.address as? Inet4Address ?: return@mapNotNull null
+                if (addr.isLoopbackAddress) return@mapNotNull null
+                val prefix = la.prefixLength
+                if (prefix !in 1..30) return@mapNotNull null
+                val b = addr.address
+                val ip = ((b[0].toInt() and 0xFF) shl 24) or
+                    ((b[1].toInt() and 0xFF) shl 16) or
+                    ((b[2].toInt() and 0xFF) shl 8) or
+                    (b[3].toInt() and 0xFF)
+                val mask = (-1 shl (32 - prefix))
+                val bcast = ip or mask.inv()
+                val out = byteArrayOf(
+                    ((bcast ushr 24) and 0xFF).toByte(),
+                    ((bcast ushr 16) and 0xFF).toByte(),
+                    ((bcast ushr 8) and 0xFF).toByte(),
+                    (bcast and 0xFF).toByte()
+                )
+                InetAddress.getByAddress(out).hostAddress
+            }.distinct().joinToString(",")
+            if (yayinlar.isNotEmpty()) {
+                dugum?.yerelYayinAyarla(yayinlar)
             }
         } catch (_: Exception) {
+        }
+    }
+
+    private fun multicastKilidiAl() {
+        try {
+            val wm = applicationContext.getSystemService(WifiManager::class.java) ?: return
+            val kilit = wm.createMulticastLock("and_yerel_kesif").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            multicastKilidi = kilit
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun multicastKilidiBirak() {
+        try {
+            multicastKilidi?.let {
+                if (it.isHeld) it.release()
+            }
+        } catch (_: Exception) {
+        } finally {
+            multicastKilidi = null
         }
     }
 

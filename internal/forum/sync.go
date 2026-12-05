@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	libp2phost "github.com/libp2p/go-libp2p/core/host"
@@ -34,8 +35,14 @@ const syncTimeout = 30 * time.Second
 // Limits memory and bandwidth for the initial sync of a new peer.
 const maxSyncPosts = 500
 
+// maxRelaySyncPosts, yalnızca röle (Limited) üzerinden bağlı bir eşe tek
+// turda gönderilen en fazla konu sayısıdır: genel libp2p rölelerinin kısa
+// süre ve küçük bayt sınırlarına sığar; en yeni konular önceliklidir.
+const maxRelaySyncPosts = 25
+
 type syncRequest struct {
 	PostIDs    []string `json:"post_ids"`
+	ReplyIDs   []string `json:"reply_ids"`
 	Tombstones []string `json:"tombstones,omitempty"` // imzalı DeleteMsg JSON'ları
 }
 
@@ -49,6 +56,119 @@ type syncResponse struct {
 // once after forum.New so incoming sync requests from peers are handled.
 func (f *Forum) RegisterSync(h libp2phost.Host) {
 	h.SetStreamHandler(SyncProtocol, f.handleSyncStream)
+}
+
+// senkronIstegiHazirla, bu düğümün elindeki konu, yanıt ve silme kayıtlarını
+// bir senkron isteği olarak paketler.
+func (f *Forum) senkronIstegiHazirla() syncRequest {
+	f.mu.Lock()
+	ids := make([]string, 0, len(f.byID))
+	for id := range f.byID {
+		ids = append(ids, id)
+	}
+	replyIDs := make([]string, 0)
+	for _, rs := range f.replies {
+		for _, r := range rs {
+			replyIDs = append(replyIDs, r.ID)
+		}
+	}
+	f.mu.Unlock()
+	myTombs, _ := f.db.AllTombstoneJSON()
+	return syncRequest{PostIDs: ids, ReplyIDs: replyIDs, Tombstones: myTombs}
+}
+
+// senkronYanitiHazirla, karşı eşin gönderdiği isteğe göre tombstone'ları
+// uygular ve eşin eksik olduğu konu/yanıtları (en yeni konular öncelikli)
+// en fazla postSiniri konuyla sınırlandırarak döndürür.
+func (f *Forum) senkronYanitiHazirla(req syncRequest, postSiniri int) syncResponse {
+	if postSiniri <= 0 || postSiniri > maxSyncPosts {
+		postSiniri = maxSyncPosts
+	}
+
+	// Gelen tombstone'ları uygula: peer'ın sildiği postları biz de silelim.
+	// Postlar önceden memory'de; tombstone doğrulaması author eşleşmesine bakabilir.
+	// Her tombstone JSON'ı önce kendi-silme (DeleteMsg), doğrulanamazsa
+	// moderatör/kurucu silmesi (ModDeleteMsg) olarak denenir — iki tipin
+	// imza payload biçimleri kesişmediğinden (bkz. deleteMsgPayload/
+	// ModDeletePayload/FounderDeletePayload) biri diğeri gibi yanlışlıkla
+	// kabul edilemez.
+	for _, tsJSON := range req.Tombstones {
+		var d DeleteMsg
+		if json.Unmarshal([]byte(tsJSON), &d) == nil && verifyDeleteMsg(&d) {
+			if f.rl.muted(d.AuthorKey) || f.authorBanned(d.AuthorKey) {
+				continue
+			}
+			if f.rl.allowDelete(d.AuthorKey) {
+				f.applyDelete(d.PostID, d.AuthorKey, []byte(tsJSON))
+			}
+			continue
+		}
+		var md ModDeleteMsg
+		if json.Unmarshal([]byte(tsJSON), &md) == nil {
+			f.applyModDelete(&md)
+		}
+	}
+
+	have := make(map[string]bool, len(req.PostIDs))
+	for _, id := range req.PostIDs {
+		have[id] = true
+	}
+	haveReply := make(map[string]bool, len(req.ReplyIDs))
+	for _, id := range req.ReplyIDs {
+		haveReply[id] = true
+	}
+
+	f.mu.Lock()
+	var newPosts []*Post
+	// En yeni konular önce gönderilir (f.posts kronolojik sıradadır); böylece
+	// röle sınırında bile en güncel konular hemen ulaşır.
+	for i := len(f.posts) - 1; i >= 0; i-- {
+		p := f.posts[i]
+		if !have[p.ID] {
+			newPosts = append(newPosts, p)
+			if len(newPosts) >= postSiniri {
+				break
+			}
+		}
+	}
+	slices.Reverse(newPosts) // alıcıda kronolojik (eskiden yeniye) sıra korunsun
+	// Eksik konuların tüm yanıtlarını ve (karşı taraf mevcut konularına gelen
+	// çevrimdışı yanıtları da kaçırmış olabileceğinden) sahip olunan konulardaki
+	// eksik yanıtları ekle.
+	newReplies := make(map[string][]*Reply, len(newPosts))
+	for _, p := range newPosts {
+		if rs, ok := f.replies[p.ID]; ok && len(rs) > 0 {
+			newReplies[p.ID] = append([]*Reply(nil), rs...)
+		}
+	}
+	if req.ReplyIDs != nil {
+		const maxExtraReplyPosts = 64
+		eklenenKonu := 0
+		for i := len(f.posts) - 1; i >= 0 && eklenenKonu < maxExtraReplyPosts; i-- {
+			p := f.posts[i]
+			if !have[p.ID] {
+				continue
+			}
+			rs := f.replies[p.ID]
+			if len(rs) == 0 {
+				continue
+			}
+			var eksik []*Reply
+			for _, r := range rs {
+				if !haveReply[r.ID] {
+					eksik = append(eksik, r)
+				}
+			}
+			if len(eksik) > 0 {
+				newReplies[p.ID] = eksik
+				eklenenKonu++
+			}
+		}
+	}
+	f.mu.Unlock()
+
+	ourTombs, _ := f.db.AllTombstoneJSON()
+	return syncResponse{Posts: newPosts, Replies: newReplies, Tombstones: ourTombs}
 }
 
 // handleSyncStream serves an incoming sync request.
@@ -67,73 +187,15 @@ func (f *Forum) handleSyncStream(s libp2pnet.Stream) {
 		return
 	}
 	// Anormal büyüklükte postID listesi → bağlantıyı kes.
-	if len(req.PostIDs) > maxSyncPosts*4 {
+	if len(req.PostIDs) > maxSyncPosts*4 || len(req.ReplyIDs) > maxSyncPosts*40 {
 		return
 	}
 
-	// Gelen tombstone'ları uygula: peer'ın sildiği postları biz de silelim.
-	// Postlar önceden memory'de; tombstone doğrulaması author eşleşmesine bakabilir.
-	// Her tombstone JSON'ı önce kendi-silme (DeleteMsg), doğrulanamazsa
-	// moderatör/kurucu silmesi (ModDeleteMsg) olarak denenir — iki tipin
-	// imza payload biçimleri kesişmediğinden (bkz. deleteMsgPayload/
-	// ModDeletePayload/FounderDeletePayload) biri diğeri gibi yanlışlıkla
-	// kabul edilemez.
-	for _, tsJSON := range req.Tombstones {
-		var d DeleteMsg
-		if json.Unmarshal([]byte(tsJSON), &d) == nil && verifyDeleteMsg(&d) {
-			// Canlı "delete" mesaj yolundaki (handleMessage) muted/banned
-			// kontrolleriyle aynı: bir sync isteği, susturulmuş ya da
-			// ağdan banlı bir yazarın kendi-silme tombstone'unu canlı
-			// gossip yolunun reddedeceği bir mesajı sessizce uygulatmak
-			// için kullanılamamalı.
-			if f.rl.muted(d.AuthorKey) || f.authorBanned(d.AuthorKey) {
-				continue
-			}
-			// Canlı "delete" mesaj yolundaki (handleMessage) rlMaxDeletes/
-			// rlGlobalMaxDeletes kontrolüyle aynı: doğrulanmış her tombstone
-			// burada da hız sınırından geçmeli, yoksa bir peer sync yanıtı
-			// olarak sınırsız sayıda sahte kendi-silme mesajı gönderip aynı
-			// korumayı bypass edebilir.
-			if f.rl.allowDelete(d.AuthorKey) {
-				f.applyDelete(d.PostID, d.AuthorKey, []byte(tsJSON))
-			}
-			continue
-		}
-		var md ModDeleteMsg
-		if json.Unmarshal([]byte(tsJSON), &md) == nil {
-			f.applyModDelete(&md)
-		}
+	sinir := maxSyncPosts
+	if s.Conn() != nil && s.Conn().Stat().Limited {
+		sinir = maxRelaySyncPosts
 	}
-
-	have := make(map[string]bool, len(req.PostIDs))
-	for _, id := range req.PostIDs {
-		have[id] = true
-	}
-
-	f.mu.Lock()
-	var newPosts []*Post
-	for _, p := range f.posts {
-		if !have[p.ID] {
-			newPosts = append(newPosts, p)
-			if len(newPosts) >= maxSyncPosts {
-				break // tek seferde max post gönder; peer bir sonraki sync'te kalanları alır
-			}
-		}
-	}
-	// Sadece yeni postların reply'larını gönder; peer'ın zaten sahip olduğu
-	// postların reply'ları GossipSub üzerinden canlı olarak iletilmiş olmalı.
-	newReplies := make(map[string][]*Reply, len(newPosts))
-	for _, p := range newPosts {
-		if rs, ok := f.replies[p.ID]; ok {
-			newReplies[p.ID] = rs
-		}
-	}
-	f.mu.Unlock()
-
-	// Kendi tombstone'larımızı gönder.
-	ourTombs, _ := f.db.AllTombstoneJSON()
-
-	resp := syncResponse{Posts: newPosts, Replies: newReplies, Tombstones: ourTombs}
+	resp := f.senkronYanitiHazirla(req, sinir)
 	_ = json.NewEncoder(s).Encode(resp)
 }
 
@@ -144,6 +206,10 @@ func (f *Forum) SyncWithPeer(ctx context.Context, h libp2phost.Host, peerID peer
 	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
 	defer cancel()
 
+	// Mobil operatör CGNAT'ı gibi ortamlarda delik açma başarısız kalırsa
+	// bağlantı röle üzerinden (Limited) sürer; forum senkronu yine de küçük
+	// paketlerle akabilsin diye sınırlı bağlantıya izin verilir.
+	ctx = libp2pnet.WithAllowLimitedConn(ctx, "and-forum-sync")
 	s, err := h.NewStream(ctx, peerID, SyncProtocol)
 	if err != nil {
 		return fmt.Errorf("sync: open stream to %s: %w", peerID.ShortString(), err)
@@ -152,18 +218,7 @@ func (f *Forum) SyncWithPeer(ctx context.Context, h libp2phost.Host, peerID peer
 
 	s.SetDeadline(time.Now().Add(syncTimeout)) //nolint:errcheck
 
-	// Send our known post IDs so the peer can skip them.
-	f.mu.Lock()
-	ids := make([]string, 0, len(f.byID))
-	for id := range f.byID {
-		ids = append(ids, id)
-	}
-	f.mu.Unlock()
-
-	// Kendi tombstone'larımızı gönder; peer bunları uygulayabilir.
-	myTombs, _ := f.db.AllTombstoneJSON()
-
-	if err := json.NewEncoder(s).Encode(syncRequest{PostIDs: ids, Tombstones: myTombs}); err != nil {
+	if err := json.NewEncoder(s).Encode(f.senkronIstegiHazirla()); err != nil {
 		return fmt.Errorf("sync: send request: %w", err)
 	}
 	s.CloseWrite() //nolint:errcheck
