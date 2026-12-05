@@ -14,6 +14,8 @@ AndGiris::ayarla([
     //   ['kimlik' => 'bu siteye özel, kalıcı kimlik', 'ad' => 'görünen ad (paylaşıldıysa)',
     //    'and_kimligi' => 'gerçek AND kimliği (istendiyse ve paylaşıldıysa)', 'kanal' => 'yerel' | 'baglanti']
     // Kullanıcıyı 'kimlik' ile bul; yoksa hesap aç. Sonra oturumu aç.
+    // Girişi reddetmek için hata fırlat: iletisi ziyaretçiye gösterilir
+    // (ör. throw new RuntimeException('Bu sitede yeni hesap açılamıyor.')).
     'giris_yapildi' => function (array $kullanici) {
         if (session_status() !== PHP_SESSION_ACTIVE) {
             session_start();

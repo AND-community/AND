@@ -5,60 +5,9 @@
 
 declare(strict_types=1);
 require __DIR__ . '/and-giris.php';
-
-$hatalar = 0;
-$sayac = 0;
-function esit($beklenen, $gercek, string $ad): void
-{
-    global $hatalar, $sayac;
-    $sayac++;
-    if ($beklenen !== $gercek) {
-        $hatalar++;
-        fwrite(STDERR, "HATA: $ad\n  beklenen: " . var_export($beklenen, true) . "\n  gerçek:   " . var_export($gercek, true) . "\n");
-    }
-}
+require __DIR__ . '/test-yardimci.php';
 
 $v = json_decode(file_get_contents(__DIR__ . '/../testdata/vektorler.json'), true);
-
-// ── AND'ın yerine geçen test yardımcısı (Go'daki BelgeUret'in aynısı) ──
-
-function b64u(string $b): string { return rtrim(strtr(base64_encode($b), '+/', '-_'), '='); }
-
-function siteTohumu(string $tohum, string $alan): string
-{
-    return hash_hmac('sha256', "AND-GIRIS/site-anahtari/1\x00" . $alan, $tohum, true);
-}
-
-function acikAnahtar(string $tohum): string
-{
-    return sodium_crypto_sign_publickey(sodium_crypto_sign_seed_keypair($tohum));
-}
-
-function imzala(string $tohum, string $mesaj): string
-{
-    return sodium_crypto_sign_detached($mesaj, sodium_crypto_sign_secretkey(sodium_crypto_sign_seed_keypair($tohum)));
-}
-
-function belgeUretTest(string $tohumHex, string $peer, string $ad, array $istek, string $kanal, array $paylasim, int $simdi): string
-{
-    $tohum = hex2bin($tohumHex);
-    $st = siteTohumu($tohum, $istek['alan']);
-    $sub = b64u(acikAnahtar($st));
-    $yuk = ['surum' => 1, 'iss' => 'and', 'sub' => $sub, 'aud' => $istek['koken'], 'alan' => $istek['alan'], 'istek' => $istek['id'],
-        'nonce' => $istek['nonce'], 'kanal' => $kanal, 'iat' => $simdi, 'exp' => $simdi + 120];
-    if (!empty($paylasim['ad']) && in_array('ad', $istek['istenenler'], true)) {
-        $kirpik = mb_substr(preg_replace('/^\s+|\s+$/u', '', $ad), 0, 64, 'UTF-8');
-        if ($kirpik !== '') {
-            $yuk['name'] = $kirpik;
-        }
-    }
-    if (!empty($paylasim['and_kimligi']) && in_array('and_kimligi', $istek['istenenler'], true)) {
-        $yuk['and_id'] = $peer;
-        $yuk['and_kanit'] = b64u(imzala($tohum, "AND-GIRIS-KIMLIK/1\x00" . $istek['alan'] . "\x00" . $sub));
-    }
-    $girdi = b64u('{"alg":"EdDSA","typ":"and-giris+jwt"}') . '.' . b64u(json_encode($yuk, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-    return $girdi . '.' . b64u(imzala($st, $girdi));
-}
 
 // ── Vektörler ──
 
@@ -108,6 +57,34 @@ foreach ([
     $mesaj = '';
     try { AndGiris::ayarla($ayar); } catch (InvalidArgumentException $e) { $mesaj = $e->getMessage(); }
     esit(true, strpos($mesaj, $ileti) !== false, "yanlış ayar ($ileti): $mesaj");
+}
+
+// Uç adresi kalıbı (WordPress REST gibi yol biçimli uçlar).
+function dugmeHtml(): string
+{
+    ob_start();
+    AndGiris::dugme();
+    return (string)ob_get_clean();
+}
+AndGiris::ayarla(['koken' => 'https://ornek.com', 'giris_yapildi' => 'strlen', 'adres' => '/x/and-giris.php']);
+esit(['https://ornek.com/x/and-giris.php?u=kesif', 'ornek.com/x/and-giris.php', '/x/and-giris.php'],
+    array_values(AndGiris::kesifBilgisi()), 'varsayılan keşif');
+esit(true, strpos(dugmeHtml(), 'data-adres="/x/and-giris.php?u="') !== false, 'varsayılan düğme adresi');
+AndGiris::ayarla(['koken' => 'https://ornek.com', 'giris_yapildi' => 'strlen', 'ad' => 'Ö', 'uc_adresi' => '/blog/wp-json/and-giris/v1/{uc}', 'js' => '/j.js']);
+esit(['https://ornek.com/blog/wp-json/and-giris/v1/kesif', 'ornek.com/blog/wp-json/and-giris/v1', '/blog/wp-json/and-giris/v1/'],
+    array_values(AndGiris::kesifBilgisi()), 'yol biçimli keşif');
+esit(['surum' => 1, 'ad' => 'Ö', 'istek_adresi' => 'https://ornek.com/blog/wp-json/and-giris/v1/istek', 'yanit_adresi' => 'https://ornek.com/blog/wp-json/and-giris/v1/yanit'],
+    json_decode(AndGiris::kesifBelgesi(), true), 'yol biçimli keşif belgesi');
+esit(true, strpos(dugmeHtml(), 'data-adres="/blog/wp-json/and-giris/v1/"') !== false, 'yol biçimli düğme adresi');
+AndGiris::ayarla(['koken' => 'https://ornek.com', 'giris_yapildi' => 'strlen', 'uc_adresi' => '/?rest_route=/and-giris/v1/{uc}', 'kesif_yolu' => 'ornek.com/index.php']);
+esit(['https://ornek.com/?rest_route=/and-giris/v1/kesif', 'ornek.com/index.php', '/'], array_values(AndGiris::kesifBilgisi()), 'sorgu biçimli keşif');
+esit(true, strpos(dugmeHtml(), 'data-adres="/?rest_route=/and-giris/v1/"') !== false, 'sorgu biçimli düğme adresi');
+AndGiris::ayarla(['koken' => 'https://ornek.com', 'giris_yapildi' => 'strlen', 'uc_adresi' => '/wp-json/and-giris/v1/{uc}', 'well_known' => true]);
+esit(['https://ornek.com/.well-known/and-giris.json', 'ornek.com', '/wp-json/and-giris/v1/'], array_values(AndGiris::kesifBilgisi()), 'well-known keşif');
+foreach (['/wp-json/and-giris/v1/', '/{uc}/x', 'wp-json/{uc}'] as $yanlis) {
+    $mesaj = '';
+    try { AndGiris::ayarla(['koken' => 'https://ornek.com', 'giris_yapildi' => 'strlen', 'uc_adresi' => $yanlis]); } catch (InvalidArgumentException $e) { $mesaj = $e->getMessage(); }
+    esit(true, strpos($mesaj, 'uc_adresi') !== false, "yanlış uc_adresi $yanlis: $mesaj");
 }
 
 // ── Akışlar: PHP'nin yerleşik sunucusu ──

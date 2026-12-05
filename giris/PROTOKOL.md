@@ -148,4 +148,7 @@ söylenmelidir.
 | `GET <önek>/saglik` | Herkes | `{surum, koken, alan, saat, kesif}`; kurulum denetleyicisi için |
 
 Hata yanıtları `{"hata": "<kod>", "ileti": "…"}` biçimindedir; kodlar yukarıdakilere ek olarak `sinir`
-(deneme sınırı), `bulunamadi` ve `cerez` (istek bu tarayıcıda başlatılmamış).
+(deneme sınırı), `bulunamadi`, `cerez` (istek bu tarayıcıda başlatılmamış) ve `site` (belge geçerli ama
+site girişi reddetti: kütüphanelerde `giris_yapildi`'nin fırlattığı hata). `site`'nin iletisi düğmede
+ziyaretçiye olduğu gibi gösterilir (ör. "Bu sitede yeni hesap açılamıyor."); bu yüzden iç ayrıntı
+içermemelidir. Öteki kodların iletisi gösterilmez, düğme kendi metnini kullanır.

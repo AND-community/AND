@@ -76,7 +76,10 @@ final class AndGiris
      * (zorunlu; function (array $kullanici)), alan, ad, istenenler (['ad']),
      * zorunlu, yalniz_yerel, depo_klasoru, gelistirici, saat (function (): int),
      * adres (bu dosyanın URL yolu), js (and-giris.js'in adresi), well_known
-     * (site /.well-known/and-giris.json'u sunuyorsa true).
+     * (site /.well-known/and-giris.json'u sunuyorsa true), uc_adresi (uçların
+     * yol kalıbı; varsayılan adres.'?u={uc}', ör. /wp-json/and-giris/v1/{uc}),
+     * kesif_yolu (kullanıcının "Kodla giriş"e yazacağı adres; varsayılanı
+     * kalıptan çıkar).
      */
     public static function ayarla(array $a): void
     {
@@ -109,6 +112,10 @@ final class AndGiris
             }
         }
         $adres = isset($a['adres']) ? (string)$a['adres'] : self::kendiAdresi();
+        $uc = isset($a['uc_adresi']) ? (string)$a['uc_adresi'] : $adres . '?u={uc}';
+        if ($uc === '' || $uc[0] !== '/' || substr_count($uc, '{uc}') !== 1 || substr($uc, -4) !== '{uc}') {
+            throw new InvalidArgumentException('uc_adresi "/" ile başlamalı ve tek bir {uc} ile bitmeli (ör. /wp-json/and-giris/v1/{uc}): ' . json_encode($uc));
+        }
         self::$ayar = [
             'koken' => $koken,
             'alan' => $alan,
@@ -122,6 +129,39 @@ final class AndGiris
             'adres' => $adres,
             'js' => (string)($a['js'] ?? (rtrim(dirname($adres), '/\\') . '/and-giris.js')),
             'well_known' => !empty($a['well_known']),
+            'uc_adresi' => $uc,
+            'kesif_yolu' => (string)($a['kesif_yolu'] ?? ''),
+        ];
+    }
+
+    /** Uç noktanın kökene göre adresi (ör. /and-giris.php?u=istek). */
+    private static function uc(string $ad): string
+    {
+        return str_replace('{uc}', $ad, self::ayar()['uc_adresi']);
+    }
+
+    /**
+     * Keşif adresi, kullanıcının "Kodla giriş"e yazacağı adres ve tarayıcı
+     * çerezinin yolu: ['kesif' => …, 'kesif_yolu' => …, 'cerez_yolu' => …].
+     */
+    public static function kesifBilgisi(): array
+    {
+        $a = self::ayar();
+        $taban = substr($a['uc_adresi'], 0, -4);
+        $q = strpos($taban, '?');
+        $yol = $q === false ? $taban : substr($taban, 0, $q);
+        $host = (string)preg_replace('#^https?://#', '', $a['koken']);
+        if ($a['well_known']) {
+            $kesifYolu = $host;
+        } elseif ($a['kesif_yolu'] !== '') {
+            $kesifYolu = $a['kesif_yolu'];
+        } else {
+            $kesifYolu = $host . rtrim($yol, '/');
+        }
+        return [
+            'kesif' => $a['well_known'] ? $a['koken'] . '/.well-known/and-giris.json' : $a['koken'] . self::uc('kesif'),
+            'kesif_yolu' => $kesifYolu,
+            'cerez_yolu' => $yol === '' ? '/' : $yol,
         ];
     }
 
@@ -161,14 +201,14 @@ final class AndGiris
 
     /**
      * "AND ile kaydol / giriş yap" düğmesini yazar. Seçenekler: sonra (girişten
-     * sonra gidilecek adres), metin ('kaydol'|'giris'), tema ('acik'|'koyu'|
+     * sonra gidilecek adres), metin ('kaydol'|'giris'|'bagla'), tema ('acik'|'koyu'|
      * 'otomatik'), boyut, dil, yontem ('otomatik'|'yerel'|'baglanti').
      */
     public static function dugme(array $s = []): void
     {
         $a = self::ayar();
         $h = function ($x) { return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); };
-        $nit = ' data-adres="' . $h($a['adres'] . '?u=') . '"';
+        $nit = ' data-adres="' . $h(substr($a['uc_adresi'], 0, -4)) . '"';
         foreach (['sonra', 'metin', 'tema', 'boyut', 'dil', 'yontem'] as $k) {
             if (isset($s[$k])) {
                 $nit .= ' data-' . $k . '="' . $h($s[$k]) . '"';
@@ -182,7 +222,7 @@ final class AndGiris
     {
         $a = self::ayar();
         return self::json(['surum' => self::SURUM, 'ad' => $a['ad'],
-            'istek_adresi' => $a['koken'] . $a['adres'] . '?u=istek', 'yanit_adresi' => $a['koken'] . $a['adres'] . '?u=yanit']);
+            'istek_adresi' => $a['koken'] . self::uc('istek'), 'yanit_adresi' => $a['koken'] . self::uc('yanit')]);
     }
 
     // ── Yardımcılar (testler de kullanır) ──
@@ -545,12 +585,15 @@ final class AndGiris
         return ['koken' => $a['koken'], 'alan' => $a['alan'], 'yalniz_yerel' => $a['yalniz_yerel'], 'zorunlu' => $a['zorunlu']];
     }
 
-    /** Uç noktayı işler (dosya doğrudan istendiğinde kendiliğinden çağrılır). */
-    public static function isle(): void
+    /**
+     * Uç noktayı işler (dosya doğrudan istendiğinde kendiliğinden çağrılır).
+     * $u verilmezse uç ?u= parametresinden okunur (yol biçimli uçlarda verilir).
+     */
+    public static function isle(?string $u = null): void
     {
         try {
             $a = self::ayar();
-            $u = (string)($_GET['u'] ?? '');
+            $u = $u ?? (string)($_GET['u'] ?? '');
             $yontemler = ['kesif' => 'GET', 'baslat' => 'POST', 'istek' => 'GET', 'yanit' => 'POST', 'durum' => 'GET', 'dogrula' => 'POST', 'saglik' => 'GET'];
             if (!isset($yontemler[$u])) {
                 http_response_code(404);
@@ -629,11 +672,10 @@ final class AndGiris
             self::kayitYaz($d, ['istek' => $ist, 'tarayici_ozeti' => hash('sha256', $cerez), 'durum' => 'bekliyor', 'kullanici' => null, 'denemeler' => 0]);
             file_put_contents($d . 'k-' . self::kodNormalize($ist['kod']) . '.txt', $ist['id'], LOCK_EX);
         });
-        setcookie(self::CEREZ, $cerez, ['expires' => time() + self::ISTEK_OMRU, 'path' => $a['adres'], 'httponly' => true,
+        $k = self::kesifBilgisi();
+        setcookie(self::CEREZ, $cerez, ['expires' => time() + self::ISTEK_OMRU, 'path' => $k['cerez_yolu'], 'httponly' => true,
             'samesite' => 'Lax', 'secure' => strncmp($a['koken'], 'https://', 8) === 0]);
-        $kesif = $a['well_known'] ? $a['koken'] . '/.well-known/and-giris.json' : $a['koken'] . $a['adres'] . '?u=kesif';
-        $yol = preg_replace('#^https?://#', '', $a['koken']) . ($a['well_known'] ? '' : $a['adres']);
-        self::yanit(200, ['istek' => $ist, 'kesif' => $kesif, 'kesif_yolu' => $yol]);
+        self::yanit(200, ['istek' => $ist, 'kesif' => $k['kesif'], 'kesif_yolu' => $k['kesif_yolu']]);
     }
 
     private static function istekGetir(): void

@@ -10,13 +10,30 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 
 const { _ic } = require('./and-giris.js');
-const { ucAdresi, dilSec, akis, METINLER, PORTLAR } = _ic;
+const { ucAdresi, dilSec, akis, METINLER, PORTLAR, metinSec, hataMetni } = _ic;
 
 test('uç adresi: yol ve sorgu biçimi', () => {
   assert.equal(ucAdresi('/and-giris', 'baslat'), '/and-giris/baslat');
   assert.equal(ucAdresi('/and-giris/', 'baslat'), '/and-giris/baslat');
   assert.equal(ucAdresi('/and-giris.php?u=', 'baslat'), '/and-giris.php?u=baslat');
   assert.equal(ucAdresi('/wp-json/and-giris/v1', 'durum'), '/wp-json/and-giris/v1/durum');
+  assert.equal(ucAdresi('/?rest_route=/and-giris/v1/', 'durum'), '/?rest_route=/and-giris/v1/durum');
+});
+
+test('hata metni: bilinen kod, sitenin iletisi, genel', () => {
+  const m = METINLER.tr;
+  const h = (kod, ileti) => Object.assign(new Error(ileti || kod), { kod });
+  assert.equal(hataMetni(m, h('saat')), m.saat);
+  assert.equal(hataMetni(m, h('site', 'Bu sitede yeni hesap açılamıyor.')), 'Bu sitede yeni hesap açılamıyor.');
+  assert.equal(hataMetni(m, h('site')), m.genel);
+  assert.equal(hataMetni(m, h('sunucu', 'PDOException: …')), m.genel);
+});
+
+test('düğme metni: kaydol, giriş, bağla', () => {
+  const m = METINLER.tr;
+  assert.deepEqual(metinSec(m, undefined), [m.kaydol, m.tamam]);
+  assert.deepEqual(metinSec(m, 'giris'), [m.giris, m.tamam]);
+  assert.deepEqual(metinSec(m, 'bagla'), ["AND'ı bu hesaba bağla", 'AND bu hesaba bağlandı.']);
 });
 
 test('dil seçimi ve bütün dillerde bütün metinler', () => {

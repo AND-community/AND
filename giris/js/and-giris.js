@@ -15,7 +15,9 @@
 
   var METINLER = {
     tr: {
-      kaydol: 'AND ile kaydol', giris: 'AND ile giriş yap', baslik: "AND'da onayla",
+      kaydol: 'AND ile kaydol', giris: 'AND ile giriş yap',
+      bagla: "AND'ı bu hesaba bağla", baglandi: 'AND bu hesaba bağlandı.',
+      baslik: "AND'da onayla",
       bekliyor: "AND'daki onay penceresine bak; sayfadaki kod oradakiyle aynı olmalı.",
       kod: 'Eşleşme kodu', baskaCihaz: "Başka bir cihazdasın? Bilgisayarındaki AND'da Siteye giriş'i aç ve şunu yaz:",
       indir: 'AND yüklü değil mi?', indirBaglanti: "AND'ı indir", iptal: 'Vazgeç', kopyala: 'Kopyala', kopyalandi: 'Kopyalandı',
@@ -26,7 +28,9 @@
       suresi_doldu: 'Süre doldu; yeniden dene.', ag: 'Siteye ulaşılamadı.', genel: 'Giriş tamamlanamadı.',
     },
     en: {
-      kaydol: 'Sign up with AND', giris: 'Sign in with AND', baslik: 'Confirm in AND',
+      kaydol: 'Sign up with AND', giris: 'Sign in with AND',
+      bagla: 'Link AND to this account', baglandi: 'AND is now linked to this account.',
+      baslik: 'Confirm in AND',
       bekliyor: 'Check the confirmation window in AND; the code on this page must match the one there.',
       kod: 'Matching code', baskaCihaz: 'On another device? Open Sign in to a site in AND on your computer and type:',
       indir: "Don't have AND?", indirBaglanti: 'Download AND', iptal: 'Cancel', kopyala: 'Copy', kopyalandi: 'Copied',
@@ -37,7 +41,9 @@
       suresi_doldu: 'Time ran out; try again.', ag: 'Could not reach the site.', genel: 'Sign-in could not be completed.',
     },
     de: {
-      kaydol: 'Mit AND registrieren', giris: 'Mit AND anmelden', baslik: 'In AND bestätigen',
+      kaydol: 'Mit AND registrieren', giris: 'Mit AND anmelden',
+      bagla: 'AND mit diesem Konto verknüpfen', baglandi: 'AND ist jetzt mit diesem Konto verknüpft.',
+      baslik: 'In AND bestätigen',
       bekliyor: 'Sieh im Bestätigungsfenster von AND nach; der Code auf dieser Seite muss mit dem dort übereinstimmen.',
       kod: 'Abgleichcode', baskaCihaz: 'Auf einem anderen Gerät? Öffne in AND auf deinem Computer „Bei einer Website anmelden“ und gib ein:',
       indir: 'Kein AND installiert?', indirBaglanti: 'AND herunterladen', iptal: 'Abbrechen', kopyala: 'Kopieren', kopyalandi: 'Kopiert',
@@ -48,7 +54,9 @@
       suresi_doldu: 'Die Zeit ist abgelaufen; versuche es erneut.', ag: 'Die Website war nicht erreichbar.', genel: 'Die Anmeldung konnte nicht abgeschlossen werden.',
     },
     es: {
-      kaydol: 'Regístrate con AND', giris: 'Inicia sesión con AND', baslik: 'Confirma en AND',
+      kaydol: 'Regístrate con AND', giris: 'Inicia sesión con AND',
+      bagla: 'Vincular AND a esta cuenta', baglandi: 'AND ya está vinculado a esta cuenta.',
+      baslik: 'Confirma en AND',
       bekliyor: 'Mira la ventana de confirmación de AND; el código de esta página debe coincidir con el de allí.',
       kod: 'Código de verificación', baskaCihaz: '¿Estás en otro dispositivo? Abre «Iniciar sesión en un sitio» en AND en tu ordenador y escribe:',
       indir: '¿No tienes AND?', indirBaglanti: 'Descargar AND', iptal: 'Cancelar', kopyala: 'Copiar', kopyalandi: 'Copiado',
@@ -59,7 +67,9 @@
       suresi_doldu: 'Se agotó el tiempo; vuelve a intentarlo.', ag: 'No se pudo conectar con el sitio.', genel: 'No se pudo completar el inicio de sesión.',
     },
     fr: {
-      kaydol: "S'inscrire avec AND", giris: 'Se connecter avec AND', baslik: 'Confirmez dans AND',
+      kaydol: "S'inscrire avec AND", giris: 'Se connecter avec AND',
+      bagla: 'Associer AND à ce compte', baglandi: 'AND est maintenant associé à ce compte.',
+      baslik: 'Confirmez dans AND',
       bekliyor: 'Regardez la fenêtre de confirmation dans AND ; le code de cette page doit correspondre à celui qui y est affiché.',
       kod: 'Code de correspondance', baskaCihaz: 'Sur un autre appareil ? Ouvrez « Se connecter à un site » dans AND sur votre ordinateur et tapez :',
       indir: "Vous n'avez pas AND ?", indirBaglanti: 'Télécharger AND', iptal: 'Annuler', kopyala: 'Copier', kopyalandi: 'Copié',
@@ -70,7 +80,9 @@
       suresi_doldu: 'Le délai est écoulé ; réessayez.', ag: 'Impossible de joindre le site.', genel: "La connexion n'a pas pu aboutir.",
     },
     ru: {
-      kaydol: 'Регистрация через AND', giris: 'Войти через AND', baslik: 'Подтвердите в AND',
+      kaydol: 'Регистрация через AND', giris: 'Войти через AND',
+      bagla: 'Привязать AND к этому аккаунту', baglandi: 'AND привязан к этому аккаунту.',
+      baslik: 'Подтвердите в AND',
       bekliyor: 'Посмотрите на окно подтверждения в AND; код на этой странице должен совпадать с кодом там.',
       kod: 'Код сопоставления', baskaCihaz: 'Вы на другом устройстве? Откройте «Вход на сайт» в AND на компьютере и введите:',
       indir: 'Нет AND?', indirBaglanti: 'Скачать AND', iptal: 'Отмена', kopyala: 'Копировать', kopyalandi: 'Скопировано',
@@ -81,6 +93,19 @@
       suresi_doldu: 'Время истекло; попробуйте снова.', ag: 'Не удалось связаться с сайтом.', genel: 'Не удалось выполнить вход.',
     },
   };
+
+  // Düğme metni ve başarı iletisi: metin 'kaydol' (varsayılan) | 'giris' | 'bagla'.
+  function metinSec(m, metin) {
+    if (metin === 'bagla') return [m.bagla, m.baglandi];
+    return [metin === 'giris' ? m.giris : m.kaydol, m.tamam];
+  }
+
+  // Hata metni: bilinen kodun metni; sitenin kendi reddi ("site") için
+  // sitenin iletisi; başka her şey için genel metin.
+  function hataMetni(m, e) {
+    if (m[e.kod]) return m[e.kod];
+    return e.kod === 'site' && e.message && e.message !== 'site' ? e.message : m.genel;
+  }
 
   function ucAdresi(adres, ad) {
     return adres.indexOf('?') >= 0 ? adres + ad : adres.replace(/\/+$/, '') + '/' + ad;
@@ -310,12 +335,12 @@
           }
         },
       }).then(function (k) {
-        durumP.textContent = m.tamam;
+        durumP.textContent = metinSec(m, s.metin)[1];
         setTimeout(kapat, 600);
         coz(k);
       }, function (e) {
         if (iptal) return red(hata('iptal'));
-        hataP.textContent = m[e.kod] || m.genel;
+        hataP.textContent = hataMetni(m, e);
         hataP.classList.remove('x');
         vazgec.textContent = m.iptal;
         red(e);
@@ -334,7 +359,7 @@
     var b = el('button', 'd ' + (s.boyut || '') + (s.tema === 'acik' ? ' acik' : ''));
     b.type = 'button';
     b.innerHTML = GLOBE;
-    b.appendChild(kok.document.createTextNode(s.metin === 'giris' ? m.giris : m.kaydol));
+    b.appendChild(kok.document.createTextNode(metinSec(m, s.metin)[0]));
     golge.appendChild(stil);
     golge.appendChild(b);
     b.onclick = function () {
@@ -358,7 +383,7 @@
 
   var dis = { dugme: dugme, basla: basla, surum: SURUM };
   if (typeof module === 'object' && module.exports) {
-    module.exports = { _ic: { ucAdresi: ucAdresi, dilSec: dilSec, akis: akis, METINLER: METINLER, PORTLAR: PORTLAR } };
+    module.exports = { _ic: { metinSec: metinSec, hataMetni: hataMetni, ucAdresi: ucAdresi, dilSec: dilSec, akis: akis, METINLER: METINLER, PORTLAR: PORTLAR } };
   } else if (kok && kok.document) {
     kok.ANDGiris = dis;
     if (kok.document.readyState === 'loading') kok.document.addEventListener('DOMContentLoaded', otomatik);

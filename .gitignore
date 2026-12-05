@@ -28,6 +28,7 @@ forum.json.migrated
 # Build artifacts.
 /bin/
 /dist/
+/giris/wordpress/dist/
 *.exe
 *.exe~
 *.dll
