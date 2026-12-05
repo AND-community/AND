@@ -207,7 +207,8 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
 
     private fun servisBildirimiOlustur(metin: String) =
         NotificationCompat.Builder(this, KANAL_SERVIS)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(R.drawable.ic_stat_and)
+            .setLargeIcon(logoBitmap)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(metin)
             .setOngoing(true)
@@ -245,7 +246,7 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
         val kod = if (hamKod == SERVIS_BILDIRIM_ID) hamKod + 1 else hamKod
 
         val n = NotificationCompat.Builder(this, KANAL_BILDIRIM)
-            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setSmallIcon(R.drawable.ic_stat_and)
             .setLargeIcon(logoBitmap)
             .setContentTitle(bildirimBaslik)
             .setContentText(metin.orEmpty())

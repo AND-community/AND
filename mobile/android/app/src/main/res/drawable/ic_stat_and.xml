@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Dış çember -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,2.5A9.5,9.5 0 1,0 12,21.5A9.5,9.5 0 1,0 12,2.5Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8" />
+    <!-- Dikey eksen ve ekvator -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,2.5L12,21.5M2.5,12L21.5,12"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.45" />
+    <!-- Sol ve sağ boylam yayları -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,2.5A5.2,9.5 0 0,0 12,21.5M12,2.5A5.2,9.5 0 0,1 12,21.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.45" />
+    <!-- Üst ve alt enlem çizgileri -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M3.8,7.25L20.2,7.25M3.8,16.75L20.2,16.75"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.45" />
+</vector>
