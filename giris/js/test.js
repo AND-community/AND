@@ -190,6 +190,19 @@ test('akış: and:// sonrasında odak değişmezse "indir" önerilir', async () 
   assert.ok(kayit.olaylar.some(([ad]) => ad === 'indir'));
 });
 
+test('giris/ her platformda LF çekilir: WordPress zip\'i ve SRI özeti aynı baytlardan', (t) => {
+  // core.autocrlf=true ile Windows'ta çekilen kopya CRLF olursa paketle.js
+  // sitedeki zip'ten farklı bir zip üretir.
+  const { spawnSync } = require('node:child_process');
+  const kok = path.join(__dirname, '..', '..');
+  const ls = spawnSync('git', ['ls-files', 'giris'], { cwd: kok, encoding: 'utf8' });
+  if (ls.status !== 0) return t.skip('git deposu değil');
+  const dosyalar = ls.stdout.split('\n').filter(Boolean);
+  const r = spawnSync('git', ['check-attr', 'eol', '--', ...dosyalar], { cwd: kok, encoding: 'utf8' });
+  const lfOlmayan = r.stdout.split('\n').filter((s) => s && !s.endsWith(': eol: lf'));
+  assert.deepStrictEqual(lfOlmayan, []);
+});
+
 test('README: jsDelivr adresi bu sürümün etiketiyle, SRI özeti bu dosyayla aynı', () => {
   // GitHub'daki dosya LF'dir; Windows'ta çekilmiş kopya CRLF olabilir.
   const kaynak = fs.readFileSync(path.join(__dirname, 'and-giris.js'), 'utf8').replace(/\r\n/g, '\n');

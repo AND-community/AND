@@ -19,3 +19,8 @@ internal/eklentisablon/sablon/* text eol=lf
 # (sürümü ve lisansı: internal/lisans/uret, webBilesenleri).
 internal/masaustu/web/xterm/** linguist-vendored -diff
 internal/masaustu/web/xterm-fit/** linguist-vendored -diff
+
+# AND ile Giriş: jsDelivr betiği depodaki (LF) haliyle sunar ve SRI özeti o
+# baytlarındır; WordPress zip'i (giris/wordpress/paketle.js) de her platformda
+# aynı baytlardan çıksın. giris/ altında ikili dosya yoktur.
+giris/** text eol=lf
