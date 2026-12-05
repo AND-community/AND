@@ -108,6 +108,12 @@ func Yeni(dataDir, surum string, portlar ...int) (*Servis, error) {
 		kokenSayac: map[string][]time.Time{}, olaylar: make(chan Olay, 64)}, nil
 }
 
+// SaatAyarla, servisin saatini değiştirir: önizleme ve uçtan uca testler
+// saati yanlış bir bilgisayarı böyle canlandırır. Baslat'tan önce çağrılmalı.
+func (s *Servis) SaatAyarla(saat func() time.Time) {
+	s.saat = saat
+}
+
 // KimlikAyarla, kimliğin kilidi açılınca çağrılır; o zamana dek istekler
 // "kilitli" yanıtını alır.
 func (s *Servis) KimlikAyarla(id *stdcrypto.Identity) {

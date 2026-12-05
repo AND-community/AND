@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -354,5 +355,41 @@ func TestSiteler_Unut(t *testing.T) {
 	s2, _ := Yeni(s.dir, "test")
 	if len(s2.Siteler()) != 0 {
 		t.Error("dosyadan okunan kayıt unutulmamış")
+	}
+}
+
+// TestSaatAyarla: önizleme ve uçtan uca testler AND'ın saatini kaydırabilir
+// (saati yanlış bir bilgisayarı canlandırmak için); belge o saatle imzalanır.
+func TestSaatAyarla(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Yeni(dir, "test", bosPortlar(t)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	geri := time.Now().Add(-5 * time.Minute)
+	s.SaatAyarla(func() time.Time { return geri })
+	s.KimlikAyarla(yeniKimlik(t))
+	ctx, iptal := context.WithCancel(context.Background())
+	t.Cleanup(iptal)
+	if err := s.Baslat(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ts := &testServisi{Servis: s, t: t, dir: dir, iptal: iptal}
+	ist := istekOlustur(t, "https://ornek.com", "ad")
+	r, err := ts.gonder(ctx, "https://ornek.com", ist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := ts.olayBekle()
+	if err := s.Karar(o.Onay.ID, Secim{Onay: true}); err != nil {
+		t.Fatal(err)
+	}
+	belge := govdeJSON(t, r)["belge"]
+	b := giris.Beklenen{Koken: "https://ornek.com", Alan: "ornek.com"}
+	if _, err := giris.Dogrula(belge, b, ist, time.Now()); !errors.Is(err, giris.ErrSaat) {
+		t.Fatalf("5 dk geri saatle imzalanan belge sitede saat hatası vermeli: %v", err)
+	}
+	if _, err := giris.Dogrula(belge, b, ist, geri); err != nil {
+		t.Fatalf("belge kaydırılmış saatle geçerli olmalı: %v", err)
 	}
 }

@@ -13,7 +13,10 @@ package masaustu
 // ONIZLEME_VITRIN=1 bütün arayüz bileşenlerini gösteren sahte bir arayüz
 // eklentisini ("Vitrin", Araçlar) başlatır. ONIZLEME_ARAYUZ=<exe> gerçek bir
 // arayüz eklentisini (ör. DeltaX) sahte bir AND API'siyle "DeltaX" olarak
-// başlatır.
+// başlatır. AND ile Giriş: ONIZLEME_WEBGIRIS=1 örnek bir giriş isteği getirir;
+// ONIZLEME_WEBGIRIS_PORTLAR=standart köprüyü gerçek AND'ın portlarında
+// (47391-47393) dinletir (tarayıcıdaki düğme bulsun diye; giris/e2e);
+// ONIZLEME_SAAT_KAYMASI=-5m AND'ın saatini kaydırır.
 
 import (
 	"bytes"
@@ -306,9 +309,20 @@ func onizlemeWebGiris(t *testing.T, ben *stdcrypto.Identity) *webgiris.Servis {
 	if err := os.WriteFile(filepath.Join(dir, "giris_siteler.json"), veri, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wg, err := webgiris.Yeni(dir, "onizleme", bosPort(t), bosPort(t), bosPort(t))
+	portlar := []int{bosPort(t), bosPort(t), bosPort(t)}
+	if os.Getenv("ONIZLEME_WEBGIRIS_PORTLAR") == "standart" {
+		portlar = nil
+	}
+	wg, err := webgiris.Yeni(dir, "onizleme", portlar...)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if k := os.Getenv("ONIZLEME_SAAT_KAYMASI"); k != "" {
+		kayma, err := time.ParseDuration(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wg.SaatAyarla(func() time.Time { return time.Now().Add(kayma) })
 	}
 	wg.KimlikAyarla(ben)
 	if err := wg.Baslat(context.Background()); err != nil {
