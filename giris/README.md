@@ -150,7 +150,7 @@ PHP (`AndGiris::dugme`) and WordPress add the button themselves. With Node.js, P
 script and an element where the button should appear:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-YwhHXzfjJ+ZjEuVO5enX76Nt2+eZzdONR/T5KP1CzgjfUY0ZcVhGR9Q92IJWwSh1" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-dB4x61tG8ijLrA1EMQuukqZ1DgnnFl6syzkiQu9DfTneGh9bdhMF2m2PdwlBl8a7" crossorigin="anonymous" defer></script>
 <div data-and-giris data-sonra="/account"></div>
 ```
 
@@ -245,9 +245,11 @@ point `depo_klasoru` at a shared folder.
   Apache `mod_remoteip`, Werkzeug `ProxyFix`, rewriting `RemoteAddr` in Go), otherwise the limit applies
   to all visitors together.
 - **Content Security Policy:** the button talks to AND on the visitor's computer, so a site with a CSP
-  needs `connect-src 'self' http://127.0.0.1:47391 http://127.0.0.1:47392 http://127.0.0.1:47393`, the
-  script's origin in `script-src` (`https://cdn.jsdelivr.net` or `'self'`) and `'unsafe-inline'` in
-  `style-src` (the button styles its shadow root with a `<style>` element).
+  needs `connect-src 'self' http://127.0.0.1:47391 http://127.0.0.1:47392 http://127.0.0.1:47393` and the
+  script's origin in `script-src` (`https://cdn.jsdelivr.net` or `'self'`). `style-src` needs nothing: the
+  button styles its shadow root with a constructable stylesheet, which CSP does not block (browsers
+  older than 2023 fall back to a `<style>` element, which a strict `style-src` blocks). The example site
+  in [`ornek/`](ornek/) runs with such a policy.
 - **Nothing to keep.** The libraries do not log the sign-in document or keep it after verifying it;
   pending records expire on their own.
 

@@ -15,6 +15,18 @@ const path = require('node:path');
 const { andGiris } = require('../node/and-giris.js');
 
 const sayfa = (ad) => fs.readFileSync(path.join(__dirname, 'sayfalar', ad), 'utf8');
+// html, sayfayı sıkı bir CSP ile gönderir: satır içi stil yalnızca sayfanın
+// kendi <style>'ı (özetiyle), betik yalnızca bu sunucudan, bağlantı bu sunucuya
+// ve AND'ın yerel köprüsüne. Düğme bu CSP'de 'unsafe-inline' olmadan çalışır.
+const KOPRU = 'http://127.0.0.1:47391 http://127.0.0.1:47392 http://127.0.0.1:47393';
+function html(res, govde) {
+  const stiller = [...govde.matchAll(/<style>([\s\S]*?)<\/style>/g)]
+    .map((m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Content-Security-Policy', ["default-src 'none'", "script-src 'self'", `style-src ${stiller.join(' ') || "'none'"}`,
+    "img-src 'self'", `connect-src 'self' ${KOPRU}`, "form-action 'self'", "base-uri 'none'", "frame-ancestors 'none'"].join('; '));
+  return res.end(govde);
+}
 const kacis = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function siteyiBaslat({ port = 3000, sessiz = false } = {}) {
@@ -32,8 +44,7 @@ function siteyiBaslat({ port = 3000, sessiz = false } = {}) {
   sunucu.on('request', async (req, res) => {
     const url = new URL(req.url, 'http://yerel');
     if (url.pathname === '/' && req.method === 'GET') {
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.end(sayfa('giris.html'));
+      return html(res, sayfa('giris.html'));
     }
     if (url.pathname === '/and-giris.js') {
       res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -45,8 +56,7 @@ function siteyiBaslat({ port = 3000, sessiz = false } = {}) {
         res.writeHead(302, { Location: '/' });
         return res.end();
       }
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.end(sayfa('hesabim.html')
+      return html(res, sayfa('hesabim.html')
         .replace('{{ad}}', kacis(k.ad || 'AND kullanıcısı'))
         .replace('{{kimlik}}', kacis(k.kimlik))
         .replace('{{kanal}}', kacis(k.kanal === 'yerel' ? 'yerel köprü (tarayıcı doğruladı)' : 'and:// bağlantısı ya da kod'))

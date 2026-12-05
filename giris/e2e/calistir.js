@@ -198,21 +198,41 @@ async function tarayiciAc() {
   };
 }
 
+// Son hatadan sonra panelde yalnızca hata kalır: "AND'daki pencereye bak",
+// eşleşme kodu ve başka cihaz satırı artık geçersizdir.
+function hataSonrasi(panel) {
+  if (panel.durum || panel.kod || panel.baska || panel.kopya) throw new Error('hatadan sonra eski durum görünüyor: ' + JSON.stringify(panel));
+}
+
+// Düğmenin hesaplanmış biçimi: sıkı CSP'de stil uygulanmadıysa yükseklik 44px olmaz.
+const DUGME_STILI = `(() => {
+  const h = document.querySelector('[data-and-giris]');
+  const b = h && h.shadowRoot && h.shadowRoot.querySelector('button');
+  if (!b) return null;
+  const s = getComputedStyle(b);
+  return { yukseklik: s.height, zemin: s.backgroundImage };
+})()`;
+
 // Sayfadaki düğmeye basar (gölge DOM).
 const DUGMEYE_BAS = `document.querySelector('[data-and-giris]').shadowRoot.querySelector('button').click(), true`;
-// Açık giriş panelinin metinleri: durum, hata, kod ve "başka cihaz" satırı.
+// Açık giriş panelinin görünen metinleri: durum, hata, kod, "başka cihaz" satırı
+// ve Kopyala düğmesi (gizlenenler boş döner).
 const PANEL = `(() => {
   const h = [...document.body.children].reverse().find((e) => e.shadowRoot && e.shadowRoot.querySelector('.p'));
   if (!h) return null;
   const r = h.shadowRoot;
   const g = (s) => { const e = r.querySelector(s); return e && !e.classList.contains('x') ? e.textContent : ''; };
-  return { durum: g('.s'), hata: g('.h'), kod: g('.k'), baska: (r.querySelector('.b code') || {}).textContent || '' };
+  const kopya = r.querySelector('.a button'); // ilk düğme Kopyala, ikincisi Vazgeç
+  return { durum: g('.s'), hata: g('.h'), kod: g('.k'), baska: (r.querySelector('.b:not(.x) code') || {}).textContent || '', kopya: !!kopya && !kopya.classList.contains('x') };
 })()`;
 
 // ── Senaryolar ──
 
 async function yol2(t, and, taban) {
   await t.git(taban + '/');
+  // Örnek site style-src'de 'unsafe-inline' vermez: düğme yine de biçimlenmiş olmalı.
+  const dugme = await bekle(() => t.degerlendir(DUGME_STILI), 5000, 'düğme');
+  if (dugme.yukseklik !== '44px' || !dugme.zemin.includes('linear-gradient')) throw new Error('düğme biçimlenmemiş (CSP): ' + JSON.stringify(dugme));
   await t.degerlendir(DUGMEYE_BAS);
   const onay = await and.onayBekle(taban);
   if (onay.kanal !== 'yerel' || !onay.ilk || onay.istek.alan !== 'localhost') throw new Error('onay: ' + JSON.stringify(onay));
@@ -235,6 +255,7 @@ async function ret(t, and, taban) {
   await and.api('POST', '/api/webgiris/karar', { id: onay.id, onay: false });
   const panel = await bekle(async () => { const p = await t.degerlendir(PANEL); return p && p.hata ? p : null; }, 10000, 'ret iletisi');
   if (panel.hata !== "Giriş AND'da reddedildi.") throw new Error('panel: ' + JSON.stringify(panel));
+  hataSonrasi(panel);
   if (await t.degerlendir(`location.pathname`) !== '/') throw new Error('retten sonra sayfa değişmemeli');
   await t.ekran('c-ret');
 }
@@ -264,6 +285,7 @@ async function saat(t, and, taban) {
   await and.api('POST', '/api/webgiris/karar', { id: onay.id, onay: true, ad: true });
   const panel = await bekle(async () => { const p = await t.degerlendir(PANEL); return p && p.hata ? p : null; }, 10000, 'saat iletisi');
   if (panel.hata !== 'Bilgisayarının saati yanlış görünüyor; saati düzeltip yeniden dene.') throw new Error('panel: ' + JSON.stringify(panel));
+  hataSonrasi(panel);
   if (await t.degerlendir(`location.pathname`) !== '/') throw new Error('saat hatasında giriş yapılmamalı');
   await t.ekran('d-saat');
 }

@@ -147,7 +147,7 @@ PHP (`AndGiris::dugme`) ve WordPress düğmeyi kendileri ekler. Node.js, Python 
 düğmenin görüneceği öğeyi sayfaya koy:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-YwhHXzfjJ+ZjEuVO5enX76Nt2+eZzdONR/T5KP1CzgjfUY0ZcVhGR9Q92IJWwSh1" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-dB4x61tG8ijLrA1EMQuukqZ1DgnnFl6syzkiQu9DfTneGh9bdhMF2m2PdwlBl8a7" crossorigin="anonymous" defer></script>
 <div data-and-giris data-sonra="/hesabim"></div>
 ```
 
@@ -243,9 +243,11 @@ nesnedir; `kod`, kaydı normalleştirilmiş koduyla bulur. PHP'yi birden çok su
   `real_ip`, Apache `mod_remoteip`, Werkzeug `ProxyFix`, Go'da `RemoteAddr`'ı yeniden yazmak); yoksa sınır
   bütün ziyaretçilere birlikte uygulanır.
 - **İçerik Güvenliği Politikası (CSP):** düğme ziyaretçinin bilgisayarındaki AND'la konuşur; CSP'si olan
-  bir site `connect-src 'self' http://127.0.0.1:47391 http://127.0.0.1:47392 http://127.0.0.1:47393`,
-  `script-src`'de betiğin kökeni (`https://cdn.jsdelivr.net` ya da `'self'`) ve `style-src`'de
-  `'unsafe-inline'` ister (düğme gölge kökünü bir `<style>` öğesiyle biçimlendirir).
+  bir site `connect-src 'self' http://127.0.0.1:47391 http://127.0.0.1:47392 http://127.0.0.1:47393` ve
+  `script-src`'de betiğin kökenini (`https://cdn.jsdelivr.net` ya da `'self'`) ister. `style-src`'ye bir şey
+  gerekmez: düğme gölge kökünü CSP'nin engellemediği kurulabilir bir stil sayfasıyla biçimlendirir
+  (2023'ten eski tarayıcılar `<style>` öğesine düşer, onu sıkı bir `style-src` engeller).
+  [`ornek/`](ornek/)'teki örnek site böyle bir politikayla çalışır.
 - **Saklanacak bir şey yok.** Kütüphaneler giriş belgesini günlüğe yazmaz ve doğruladıktan sonra
   tutmaz; bekleyen kayıtların süresi kendiliğinden dolar.
 

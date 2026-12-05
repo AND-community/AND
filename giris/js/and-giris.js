@@ -246,6 +246,25 @@
     return e;
   }
 
+  // stilEkle, gölge kökü biçimlendirir. Kurulabilir stil sayfası (adoptedStyleSheets)
+  // sitenin CSP'sinde style-src 'unsafe-inline' gerektirmez; onu bilmeyen eski
+  // tarayıcılarda <style> öğesine düşülür.
+  var stilSayfasi = null;
+  function stilEkle(golge) {
+    var C = kok.CSSStyleSheet;
+    if (C && 'adoptedStyleSheets' in golge && C.prototype.replaceSync) {
+      try {
+        if (!stilSayfasi) {
+          stilSayfasi = new C();
+          stilSayfasi.replaceSync(CSS);
+        }
+        golge.adoptedStyleSheets = [stilSayfasi];
+        return;
+      } catch (e) { /* <style>'a düş */ }
+    }
+    golge.appendChild(el('style', '', CSS));
+  }
+
   function odakKaybi(ms) {
     return new Promise(function (coz) {
       var oldu = false;
@@ -270,8 +289,6 @@
     var iptal = false;
     var host = el('div');
     var golge = host.attachShadow({ mode: 'open' });
-    var stil = el('style');
-    stil.textContent = CSS;
     var o = el('div', 'o');
     var p = el('div', 'p ' + (s.tema || 'otomatik'));
     p.setAttribute('role', 'dialog');
@@ -293,7 +310,7 @@
     a.appendChild(vazgec);
     [h, durumP, hataP, kodK, kodB, baska, indir, a].forEach(function (x) { p.appendChild(x); });
     o.appendChild(p);
-    golge.appendChild(stil);
+    stilEkle(golge);
     golge.appendChild(o);
     kok.document.body.appendChild(host);
     vazgec.focus();
@@ -340,6 +357,9 @@
         coz(k);
       }, function (e) {
         if (iptal) return red(hata('iptal'));
+        // Akış bitti: "AND'daki pencereye bak", eşleşme kodu ve başka cihaz
+        // satırı artık geçersiz; yalnızca hata (ve varsa indirme bağlantısı) kalır.
+        [durumP, kodK, kodB, baska, kopya].forEach(function (x) { x.classList.add('x'); });
         hataP.textContent = hataMetni(m, e);
         hataP.classList.remove('x');
         vazgec.textContent = m.iptal;
@@ -354,13 +374,11 @@
     var m = METINLER[dilSec(kok.document.documentElement.lang, s.dil)];
     var golge = hedef.shadowRoot || hedef.attachShadow({ mode: 'open' });
     golge.innerHTML = '';
-    var stil = el('style');
-    stil.textContent = CSS;
     var b = el('button', 'd ' + (s.boyut || '') + (s.tema === 'acik' ? ' acik' : ''));
     b.type = 'button';
     b.innerHTML = GLOBE;
     b.appendChild(kok.document.createTextNode(metinSec(m, s.metin)[0]));
-    golge.appendChild(stil);
+    stilEkle(golge);
     golge.appendChild(b);
     b.onclick = function () {
       b.disabled = true;
