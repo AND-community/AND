@@ -37,10 +37,3 @@ type githubLinkedMsg struct {
 	username string
 	err      error
 }
-
-// chatHistoryChangedMsg is delivered when chatlog.Store.SyncWithPeer
-// backfills chat messages from a peer (see chatlog.Store.HistoryChanged) —
-// the Update handler reloads the full history from Store.All() rather than
-// appending, since backfilled messages can be older than anything already
-// shown.
-type chatHistoryChangedMsg struct{}

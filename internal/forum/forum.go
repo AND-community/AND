@@ -496,8 +496,10 @@ func (f *Forum) CreatePost(ctx context.Context, category, title, body string) (*
 	if err != nil {
 		return nil, fmt.Errorf("forum: marshal post: %w", err)
 	}
-	if err := f.topic.Publish(ctx, data); err != nil {
-		return nil, fmt.Errorf("forum: publish post: %w", err)
+	if f.topic != nil {
+		if err := f.topic.Publish(ctx, data); err != nil {
+			return nil, fmt.Errorf("forum: publish post: %w", err)
+		}
 	}
 	return p, nil
 }
@@ -529,8 +531,10 @@ func (f *Forum) CreateReply(ctx context.Context, postID, body string) (*Reply, e
 	if err != nil {
 		return nil, fmt.Errorf("forum: marshal reply: %w", err)
 	}
-	if err := f.topic.Publish(ctx, data); err != nil {
-		return nil, fmt.Errorf("forum: publish reply: %w", err)
+	if f.topic != nil {
+		if err := f.topic.Publish(ctx, data); err != nil {
+			return nil, fmt.Errorf("forum: publish reply: %w", err)
+		}
 	}
 	return r, nil
 }
@@ -1149,7 +1153,9 @@ func (f *Forum) DeleteOwnPost(ctx context.Context, postID string) error {
 	if err != nil {
 		return err
 	}
-	_ = f.topic.Publish(ctx, data)
+	if f.topic != nil {
+		_ = f.topic.Publish(ctx, data)
+	}
 	f.applyDelete(postID, myKey, dJSON)
 	_ = f.db.Kalicilastir()
 	return nil

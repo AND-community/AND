@@ -61,6 +61,9 @@ func (a *bildirimAdapter) kaynakEtiketi(kaynak string) string {
 	if kaynak == bildirim.KaynakAND {
 		return "AND"
 	}
+	if kaynak == bildirim.KaynakForum {
+		return dil.T("Forum")
+	}
 	if e := a.etiketler[kaynak]; e != "" {
 		return dil.T(e)
 	}

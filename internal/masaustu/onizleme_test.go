@@ -23,7 +23,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +30,6 @@ import (
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/bildirim"
-	"github.com/lucian95511/and/internal/chatlog"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/pluginmgr"
@@ -116,23 +114,13 @@ func TestOnizleme(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	sohbet, err := chatlog.New(ben, nil, f.DB(), dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range []string{"Herkese merhaba!", "Masaüstü arayüzü nasıl görünüyor? https://and-community.github.io"} {
-		if _, err := sohbet.Send(context.Background(), m); err != nil {
-			t.Log(err)
-		}
-	}
 	prof, err := profile.New(ben, nil, f.DB(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	eklentiler := []pluginmgr.Plugin{
 		{Manifest: pluginapi.Manifest{Name: "site", Label: "Site", Version: "1.0.0", Author: "AND", Category: pluginapi.KategoriIcerik, Description: "Forum konularını kişisel bir web sitesi olarak yayımlar."}, Enabled: true},
-		{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat", Version: "1.0.0", Author: "AND", Category: pluginapi.KategoriIletisim, Description: "Uçtan uca şifreli özel mesajlar.", Permissions: []string{pluginapi.IzinDM}}, Enabled: true},
-		{Manifest: pluginapi.Manifest{Name: "forum", Label: "Forum", Version: "1.0.0", Author: "AND", Category: pluginapi.KategoriIletisim, Description: "Kategoriler, konular ve yanıtlar.", Permissions: []string{pluginapi.IzinForum}}, Enabled: true},
+		{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat", Version: "1.0.0", Author: "AND", Category: pluginapi.KategoriIletisim, Description: "Uçtan uca şifreli özel mesajlar.", Permissions: []string{pluginapi.IzinDM, pluginapi.IzinBildirim}}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "admin", Label: "Yönetici Paneli", Version: "4.2.0", Author: "AND", Category: pluginapi.KategoriYonetim, Description: "Konu yönetimi, yasaklar ve moderatörler.", Permissions: []string{pluginapi.IzinModerasyon}}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "DeltaX", Label: "DeltaX", Version: "0.9.0", Author: "AND", Category: pluginapi.KategoriGelistirme, Description: "Eşler arası sürüm denetimi."}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "hava", Label: "Hava durumu", Version: "0.1.0", Author: "Ayşe"}, Enabled: false, Harici: true},
@@ -140,10 +128,6 @@ func TestOnizleme(t *testing.T) {
 	// ONIZLEME_TERMINAL, "--deneme" kipi olan bir eklenti programıdır (ör.
 	// "and eklenti yeni" iskeletinden derlenen): AND'ın içinde, Araçlar
 	// bölümünde "Örnek" adıyla çalışır.
-	// ONIZLEME_FORUMSUZ: forum eklentisi kurulu değilmiş gibi (açılış Sohbet'e düşer).
-	if os.Getenv("ONIZLEME_FORUMSUZ") != "" {
-		eklentiler = slices.DeleteFunc(eklentiler, func(p pluginmgr.Plugin) bool { return p.Name() == "forum" })
-	}
 	if os.Getenv("ONIZLEME_VITRIN") != "" {
 		eklentiler = append(eklentiler, pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "vitrin", Label: "Vitrin", Version: "1.0.0", Author: "AND",
 			Category: pluginapi.KategoriArac, Description: "Eklenti arayüzünün bütün bileşenleri.", UI: arayuz.Surum}, Enabled: true})
@@ -305,7 +289,7 @@ func TestOnizleme(t *testing.T) {
 		u.giris.mu.Lock()
 		u.giris.asama = asamaBasliyor
 		u.giris.mu.Unlock()
-		u.cek.Store(yeniCekirdek(dir, Cekirdek{Kimlik: ben, Forum: f, Sohbet: sohbet, Profil: prof, Bildirim: merkez, Eklentiler: eklentiler,
+		u.cek.Store(yeniCekirdek(dir, Cekirdek{Kimlik: ben, Forum: f, Profil: prof, Bildirim: merkez, Eklentiler: eklentiler,
 			OkunmamisDM: func() int { return 2 }, Harici: &sahteHarici{}}))
 		go u.olaylariIlet(context.Background(), u.cek.Load())
 		if os.Getenv("ONIZLEME_CANLI_BILDIRIM") == "1" {

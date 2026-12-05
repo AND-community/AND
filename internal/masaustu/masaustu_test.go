@@ -310,21 +310,40 @@ func cekirdekli(t *testing.T, eklentiler ...pluginmgr.Plugin) (*deneme, *forum.F
 	return d, f
 }
 
-// TestForum_OzetVeEskiUclarYok: forum bir eklentidir; masaüstü yalnızca Ctrl+K
-// için konu özetini sunar, konu okuma/açma/yanıt uçları yoktur.
-func TestForum_OzetVeEskiUclarYok(t *testing.T) {
+// TestForum_YerlesikUclarVeSohbetYok: forum sisteme gömülüdür (konu açma,
+// okuma, yanıtlama, silme çalışır); genel sohbet uçları yoktur.
+func TestForum_YerlesikUclarVeSohbetYok(t *testing.T) {
 	d, _ := cekirdekli(t)
 	o := jsonCoz(t, d.al("/api/forum"))
-	if _, var_ := o["konuAcabilir"]; var_ || len(o["kategoriler"].([]any)) == 0 {
+	if len(o["kategoriler"].([]any)) == 0 {
 		t.Fatalf("özet = %v", o)
 	}
-	for _, w := range []*httptest.ResponseRecorder{
-		d.al("/api/forum/konu?id=olmayan"),
-		d.gonder("/api/forum/konu", map[string]string{"kategori": "Genel", "baslik": "b", "metin": "m"}),
-		d.gonder("/api/forum/yanit", map[string]string{"konu": "olmayan", "metin": "m"}),
+	// Konu aç -> oku -> yanıtla -> sil
+	w := d.gonder("/api/forum/konu", map[string]string{"kategori": "Genel", "baslik": "Deneme", "metin": "Merhaba [code]x[/code]"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("konu aç = %d %s", w.Code, w.Body.String())
+	}
+	id, _ := jsonCoz(t, w)["id"].(string)
+	if id == "" {
+		t.Fatalf("konu id boş")
+	}
+	w = d.al("/api/forum/konu?id=" + id)
+	if w.Code != http.StatusOK {
+		t.Fatalf("konu getir = %d %s", w.Code, w.Body.String())
+	}
+	if w := d.gonder("/api/forum/yanit", map[string]string{"konu": id, "metin": "İlk yanıt"}); w.Code != http.StatusOK {
+		t.Fatalf("yanıt yaz = %d %s", w.Code, w.Body.String())
+	}
+	if w := d.gonder("/api/forum/sil", map[string]string{"id": id}); w.Code != http.StatusOK {
+		t.Fatalf("konu sil = %d %s", w.Code, w.Body.String())
+	}
+	// Genel sohbet uçları artık yoktur.
+	for _, rw := range []*httptest.ResponseRecorder{
+		d.al("/api/sohbet"),
+		d.gonder("/api/sohbet", map[string]string{"metin": "merhaba"}),
 	} {
-		if w.Code != http.StatusNotFound && w.Code != http.StatusMethodNotAllowed {
-			t.Errorf("eski forum ucu yanıt verdi: %d", w.Code)
+		if rw.Code != http.StatusNotFound && rw.Code != http.StatusMethodNotAllowed {
+			t.Errorf("sohbet ucu yanıt verdi: %d", rw.Code)
 		}
 	}
 }

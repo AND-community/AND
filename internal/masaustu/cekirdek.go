@@ -12,7 +12,6 @@ import (
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/bildirim"
-	"github.com/lucian95511/and/internal/chatlog"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/network"
@@ -30,7 +29,6 @@ type Cekirdek struct {
 	Kimlik     *stdcrypto.Identity
 	Dugum      *network.Node
 	Forum      *forum.Forum
-	Sohbet     *chatlog.Store
 	Profil     *profile.Store
 	Bildirim   *bildirim.Merkez
 	Eklentiler []pluginmgr.Plugin
@@ -98,15 +96,10 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 	var (
 		konular     <-chan *forum.Post
 		yanitlar    <-chan *forum.Reply
-		iletiler    <-chan *chatlog.Message
-		gecmis      <-chan struct{}
 		bildirimler <-chan bildirim.Olay
 	)
 	if d.Forum != nil {
 		konular, yanitlar = d.Forum.NewPosts(), d.Forum.NewReplies()
-	}
-	if d.Sohbet != nil {
-		iletiler, gecmis = d.Sohbet.NewMessages(), d.Sohbet.HistoryChanged()
 	}
 	if d.Bildirim != nil {
 		var birak func()
@@ -134,10 +127,10 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 				continue
 			}
 			u.yayin.gonder("forum", map[string]string{"tur": "yanit", "konu": r.PostID})
-			if d.Bildirim != nil && d.Forum != nil && r.AuthorKey != d.anahtar && d.gecerliBildirimKaynagi("forum") {
+			if d.Bildirim != nil && d.Forum != nil && r.AuthorKey != d.anahtar {
 				if p := d.Forum.PostByID(r.PostID); p != nil && p.AuthorKey == d.anahtar {
 					_, _, _ = d.Bildirim.Ekle(bildirim.Girdi{
-						Kaynak:       "forum",
+						Kaynak:       bildirim.KaynakForum,
 						KaynakEtiket: dil.T("Forum"),
 						Baslik:       dil.F("%s konuna yanıt yazdı", r.AuthorName),
 						Metin:        p.Title,
@@ -157,18 +150,6 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 			}
 			o.Okunmamis = d.gecerliOkunmamisSayisi()
 			u.yayin.gonder("bildirim", o)
-		case m, ok := <-iletiler:
-			if !ok {
-				iletiler = nil
-				continue
-			}
-			u.yayin.gonder("sohbet", d.ileti(m))
-		case _, ok := <-gecmis:
-			if !ok {
-				gecmis = nil
-				continue
-			}
-			u.yayin.gonder("sohbet-gecmis", true)
 		case g, ok := <-d.Guncelleme:
 			if !ok {
 				d.Guncelleme = nil

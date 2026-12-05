@@ -152,7 +152,7 @@ func TestAyarlarAgSekmesi(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = node.Close() })
 
-	m := newAppModel(context.Background(), id, node, nil, "127.0.0.1:1", nil, nil, nil, t.TempDir(), nil, nil, nil)
+	m := newAppModel(context.Background(), id, node, nil, "127.0.0.1:1", nil, nil, nil, t.TempDir(), nil, nil)
 	mm, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m = mm.(appModel)
 	m.screen = screenSettings

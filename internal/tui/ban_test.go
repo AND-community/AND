@@ -165,53 +165,65 @@ func TestResolveBanAuthority_PlainMemberCannotBan(t *testing.T) {
 	}
 }
 
-// ─── Chat profil ekranı: "b" tuşu yalnızca yetkiliyse çalışır ───────────────
+// ─── Forum profil ekranı: "b" tuşu yalnızca yetkiliyse çalışır ──────────────
 
-func TestAppModel_ChatBanKey_NoopWhenCannotBan(t *testing.T) {
-	m := newTestModel(t)
-	m.screen = screenChatProfile
-	m.chatProfilKey = "someone"
-	m.chatProfilAd = "Someone"
-	m.chatProfilCanBan = false
+func TestForumModel_BanKey_NoopWhenCannotBan(t *testing.T) {
+	id, err := stdcrypto.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm := newForumModel(context.Background(), nil, id, nil, nil, t.TempDir(), nil, nil)
+	fm.ekran = fEkProfil
+	fm.profilKey = "someone"
+	fm.profilAd = "Someone"
+	fm.profilCanBan = false
 
-	got, _ := m.handleChatProfileKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
-	result := got.(appModel)
+	got, _ := fm.forumTusProfil(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
+	result := got.(forumModel)
 
 	if result.banConfirming {
 		t.Fatal("banlama yetkisi olmayan biri için 'b' tuşu onay ekranını açmamalıydı")
 	}
 }
 
-func TestAppModel_ChatBanKey_OpensConfirmWhenCanBan(t *testing.T) {
-	m := newTestModel(t)
-	m.screen = screenChatProfile
-	m.chatProfilKey = "someone"
-	m.chatProfilAd = "Someone"
-	m.chatProfilCanBan = true
+func TestForumModel_BanKey_OpensConfirmWhenCanBan(t *testing.T) {
+	id, err := stdcrypto.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm := newForumModel(context.Background(), nil, id, nil, nil, t.TempDir(), nil, nil)
+	fm.ekran = fEkProfil
+	fm.profilKey = "someone"
+	fm.profilAd = "Someone"
+	fm.profilCanBan = true
 
-	got, _ := m.handleChatProfileKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
-	result := got.(appModel)
+	got, _ := fm.forumTusProfil(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
+	result := got.(forumModel)
 
 	if !result.banConfirming {
 		t.Fatal("banlama yetkisi olan biri için 'b' tuşu onay ekranını açmalıydı")
 	}
 }
 
-func TestAppModel_ChatBanConfirm_EmptyReasonRejected(t *testing.T) {
-	m := newTestModel(t)
-	m.screen = screenChatProfile
-	m.chatProfilKey = "someone"
-	m.chatProfilCanBan = true
-	m.banConfirming = true
-	m.banReasonInput.SetValue("   ")
+func TestForumModel_BanConfirm_EmptyReasonRejected(t *testing.T) {
+	id, err := stdcrypto.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm := newForumModel(context.Background(), nil, id, nil, nil, t.TempDir(), nil, nil)
+	fm.ekran = fEkProfil
+	fm.profilKey = "someone"
+	fm.profilCanBan = true
+	fm.banConfirming = true
+	fm.banReasonInput.SetValue("   ")
 
-	got, _ := m.handleChatBanConfirmKey(keyMsg("enter"))
-	result := got.(appModel)
+	got, _ := fm.forumTusBanOnay(keyMsg("enter"))
+	result := got.(forumModel)
 
 	if !result.banConfirming {
 		t.Fatal("boş sebeple onay ekranı kapanmamalıydı")
 	}
-	if !result.banNoticeErr || result.banNotice == "" {
+	if result.errMsg == "" {
 		t.Fatal("boş sebep için bir hata bildirimi gösterilmeliydi")
 	}
 }

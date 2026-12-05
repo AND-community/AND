@@ -50,7 +50,7 @@ func dilTestModeli(t *testing.T, w, h int) appModel {
 			Permissions: []string{pluginapi.IzinModerasyon}},
 			ExePath: "and-plugin-admin.exe", Enabled: true},
 	}
-	m := newAppModel(context.Background(), id, nil, plugins, "127.0.0.1:1", nil, nil, nil, t.TempDir(), nil, nil, nil)
+	m := newAppModel(context.Background(), id, nil, plugins, "127.0.0.1:1", nil, nil, nil, t.TempDir(), nil, nil)
 	mm, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return mm.(appModel)
 }
@@ -87,8 +87,9 @@ func dilEkranlari(t *testing.T, w, h int) map[string]string {
 	m.syncKurallarVP()
 	ekranlar["kurallar"] = m.View()
 
-	m.screen = screenChat
-	ekranlar["sohbet"] = m.View()
+	fm := newForumModel(context.Background(), nil, m.identity, nil, nil, m.dataDir, nil, nil)
+	f, _ := fm.Update(boyut)
+	ekranlar["forum_kategoriler"] = f.View()
 
 	mm, _ := m.eklentiAc(m.eklentiIndeksi("ozel_chat"), nil)
 	ekranlar["izin"] = mm.(appModel).View()
@@ -176,8 +177,8 @@ func TestAyarlarDilSekmesi(t *testing.T) {
 	if dil.Etkin() != "en" || dil.Yukle(m.dataDir) != "en" {
 		t.Fatalf("enter İngilizceyi uygulamalı ve kaydetmeli: etkin %q, kayıtlı %q", dil.Etkin(), dil.Yukle(m.dataDir))
 	}
-	if m.settingsNotice != "Interface language: English" || m.chatInput.Placeholder != "message…" {
-		t.Errorf("bildirim %q, yer tutucu %q", m.settingsNotice, m.chatInput.Placeholder)
+	if m.settingsNotice != "Interface language: English" || m.bioInput.Placeholder != "tell others briefly about yourself…" {
+		t.Errorf("bildirim %q, yer tutucu %q", m.settingsNotice, m.bioInput.Placeholder)
 	}
 	if ekran := ansi.Strip(m.View()); !strings.Contains(ekran, "Settings") || !strings.Contains(ekran, "English") {
 		t.Error("Ayarlar ekranı yeni dilde çizilmeli")

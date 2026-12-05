@@ -226,6 +226,12 @@ func Uyumlu(p Plugin) error {
 	return nil
 }
 
+// yerlesikEklentiMi, artık AND çekirdeğine gömülü olduğu için diskte eski bir
+// sürümden kalan aynı adlı eklentinin tekrar yüklenmemesi gereken adları bildirir.
+func yerlesikEklentiMi(ad string) bool {
+	return ad == "forum"
+}
+
 // discoverEklentiler her alt dizinde plugin.json + and-plugin-<isim>[.exe] arar.
 func discoverEklentiler(eklentilerDir string) []Plugin {
 	entries, err := os.ReadDir(eklentilerDir)
@@ -250,6 +256,9 @@ func discoverEklentiler(eklentilerDir string) []Plugin {
 			continue
 		}
 		sanitizeManifest(&m)
+		if yerlesikEklentiMi(m.Name) {
+			continue
+		}
 
 		// Binary'yi bul: and-plugin-<isim> ya da and-plugin-<isim>.exe
 		base := "and-plugin-" + m.Name
@@ -285,7 +294,7 @@ func discoverAndDir(dir string) []Plugin {
 		}
 		exeFile := filepath.Join(dir, name)
 		m, err := getManifest(exeFile)
-		if err != nil {
+		if err != nil || yerlesikEklentiMi(m.Name) {
 			continue
 		}
 		plugins = append(plugins, Plugin{Manifest: m, ExePath: exeFile, Enabled: true})

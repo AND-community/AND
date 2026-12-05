@@ -97,8 +97,8 @@ func TestBildirimAPI(t *testing.T) {
 	if len(yanit.Bildirimler) != 1 || yanit.Okunmamis != 1 || yanit.Bildirimler[0].ID != b.ID {
 		t.Fatalf("beklenmeyen liste: %+v", yanit)
 	}
-	if len(yanit.Kaynaklar) != 2 {
-		t.Fatalf("yalnızca AND ve kurulu/etkin eklentiler kaynak olmalı, gelen: %+v", yanit.Kaynaklar)
+	if len(yanit.Kaynaklar) != 3 {
+		t.Fatalf("yalnızca AND, yerleşik Forum ve kurulu/etkin bildirim destekleyen eklentiler kaynak olmalı, gelen: %+v", yanit.Kaynaklar)
 	}
 
 	// Okundu işaretle
@@ -138,22 +138,23 @@ func TestBildirimAPI(t *testing.T) {
 func TestBildirimBaslangicVeDurumOzetiFiltresi(t *testing.T) {
 	d := yeniDeneme(t)
 	// Çekirdek kurulmadan önce eklenti kaynakları geçersiz, AND geçerli olmalı.
-	if !d.u.BildirimKaynagiGecerli(bildirim.KaynakAND) {
-		t.Fatal("AND kaynağı çekirdek hazır olmadan da geçerli olmalı")
+	if !d.u.BildirimKaynagiGecerli(bildirim.KaynakAND) || !d.u.BildirimKaynagiGecerli(bildirim.KaynakForum) {
+		t.Fatal("AND ve yerleşik Forum kaynakları çekirdek hazır olmadan da geçerli olmalı")
 	}
 	if d.u.BildirimKaynagiGecerli("ozel_chat") {
 		t.Fatal("çekirdek yokken eklenti kaynağı geçerli sayılmamalı")
 	}
 
 	merkez := bildirim.Yeni("")
-	_, _, _ = merkez.Ekle(bildirim.Girdi{Kaynak: "forum", Baslik: "Kurulu olmayan"})
+	_, _, _ = merkez.Ekle(bildirim.Girdi{Kaynak: "ozel_chat", Baslik: "Kurulu olmayan"})
+	_, _, _ = merkez.Ekle(bildirim.Girdi{Kaynak: bildirim.KaynakForum, Baslik: "Forum yanıtı"})
 	_, _, _ = merkez.Ekle(bildirim.Girdi{Kaynak: bildirim.KaynakAND, Baslik: "Sistem"})
 	cek := &cekirdek{Cekirdek: Cekirdek{Bildirim: merkez}}
 	d.u.cek.Store(cek)
-	if n := d.u.GecerliOkunmamisSayisi(); n != 1 {
-		t.Fatalf("GecerliOkunmamisSayisi = %d, beklenen 1", n)
+	if n := d.u.GecerliOkunmamisSayisi(); n != 2 {
+		t.Fatalf("GecerliOkunmamisSayisi = %d, beklenen 2", n)
 	}
-	if got := d.u.durumOzeti(cek)["okunmamisBildirim"]; got != 1 {
-		t.Fatalf("durumOzeti okunmamisBildirim = %v, beklenen 1", got)
+	if got := d.u.durumOzeti(cek)["okunmamisBildirim"]; got != 2 {
+		t.Fatalf("durumOzeti okunmamisBildirim = %v, beklenen 2", got)
 	}
 }

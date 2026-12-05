@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/lucian95511/and/dil"
-	"github.com/lucian95511/and/internal/chatlog"
+	"github.com/lucian95511/and/internal/bbcode"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/lisans"
@@ -52,8 +52,11 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("GET /api/kurallar", u.kurallar)
 	m.HandleFunc("POST /api/kurallar", u.kurallariKabulEt)
 	m.HandleFunc("GET /api/forum", u.cekirdekle(u.forumOzeti))
-	m.HandleFunc("GET /api/sohbet", u.cekirdekle(u.sohbetGecmisi))
-	m.HandleFunc("POST /api/sohbet", u.cekirdekle(u.sohbetGonder))
+	m.HandleFunc("GET /api/forum/konu", u.cekirdekle(u.konuGetir))
+	m.HandleFunc("POST /api/forum/konu", u.cekirdekle(u.konuAc))
+	m.HandleFunc("POST /api/forum/yanit", u.cekirdekle(u.yanitYaz))
+	m.HandleFunc("POST /api/forum/sil", u.cekirdekle(u.konuSil))
+	m.HandleFunc("GET /api/forum/profil", u.cekirdekle(u.yazarProfili))
 	m.HandleFunc("GET /api/profil", u.cekirdekle(u.profilGetir))
 	m.HandleFunc("POST /api/profil", u.cekirdekle(u.profilKaydet))
 	m.HandleFunc("POST /api/profil/kurtarma-kodu", u.cekirdekle(u.profilKurtarmaKodu))
@@ -219,17 +222,18 @@ func (u *Uygulama) kurallariKabulEt(w http.ResponseWriter, _ *http.Request) {
 // ─── Forum ──────────────────────────────────────────────────────────────────
 
 type konuOzeti struct {
-	ID          string    `json:"id"`
-	Kategori    string    `json:"kategori"`
-	KategoriAd  string    `json:"kategoriAd"`
-	Baslik      string    `json:"baslik"`
-	Yazar       string    `json:"yazar"`
-	YazarKisa   string    `json:"yazarKisa"`
-	Rol         string    `json:"rol,omitempty"`
-	Zaman       time.Time `json:"zaman"`
-	SonEtkinlik time.Time `json:"sonEtkinlik"`
-	Yanit       int       `json:"yanit"`
-	Kendi       bool      `json:"kendi,omitempty"`
+	ID           string    `json:"id"`
+	Kategori     string    `json:"kategori"`
+	KategoriAd   string    `json:"kategoriAd"`
+	Baslik       string    `json:"baslik"`
+	Yazar        string    `json:"yazar"`
+	YazarAnahtar string    `json:"yazarAnahtar,omitempty"`
+	YazarKisa    string    `json:"yazarKisa"`
+	Rol          string    `json:"rol,omitempty"`
+	Zaman        time.Time `json:"zaman"`
+	SonEtkinlik  time.Time `json:"sonEtkinlik"`
+	Yanit        int       `json:"yanit"`
+	Kendi        bool      `json:"kendi,omitempty"`
 }
 
 func kisaAnahtar(a string) string {
@@ -249,9 +253,21 @@ func (d *cekirdek) konuOzeti(p *forum.Post) konuOzeti {
 	}
 	return konuOzeti{
 		ID: p.ID, Kategori: p.Category, KategoriAd: dil.T(p.Category),
-		Baslik: p.Title, Yazar: p.AuthorName, YazarKisa: kisaAnahtar(p.AuthorKey), Rol: d.rol(p.AuthorKey),
-		Zaman: p.CreatedAt, SonEtkinlik: son, Yanit: len(yanitlar), Kendi: p.AuthorKey == d.anahtar,
+		Baslik: p.Title, Yazar: p.AuthorName, YazarAnahtar: p.AuthorKey, YazarKisa: kisaAnahtar(p.AuthorKey),
+		Rol: d.rol(p.AuthorKey), Zaman: p.CreatedAt, SonEtkinlik: son, Yanit: len(yanitlar),
+		Kendi: p.AuthorKey == d.anahtar,
 	}
+}
+
+type yanitBilgisi struct {
+	ID           string         `json:"id"`
+	Yazar        string         `json:"yazar"`
+	YazarAnahtar string         `json:"yazarAnahtar,omitempty"`
+	YazarKisa    string         `json:"yazarKisa"`
+	Rol          string         `json:"rol,omitempty"`
+	Zaman        time.Time      `json:"zaman"`
+	Govde        []bbcode.Parca `json:"govde"`
+	Kendi        bool           `json:"kendi,omitempty"`
 }
 
 // forumOzeti, kategorileri (konu sayılarıyla) ve seçilen kategorinin
@@ -285,59 +301,168 @@ func (u *Uygulama) forumOzeti(w http.ResponseWriter, r *http.Request, d *cekirde
 	})
 }
 
-// ─── Sohbet ─────────────────────────────────────────────────────────────────
-
-type iletiBilgisi struct {
-	ID        string    `json:"id,omitempty"`
-	Yazar     string    `json:"yazar"`
-	YazarKisa string    `json:"yazarKisa,omitempty"`
-	Rol       string    `json:"rol,omitempty"`
-	Metin     string    `json:"metin"`
-	Zaman     time.Time `json:"zaman"`
-	Kendi     bool      `json:"kendi,omitempty"`
-	Imzasiz   bool      `json:"imzasiz,omitempty"`
-}
-
-func (d *cekirdek) ileti(m *chatlog.Message) iletiBilgisi {
-	return iletiBilgisi{
-		ID: m.ID, Yazar: m.AuthorName, YazarKisa: kisaAnahtar(m.AuthorKey), Rol: d.rol(m.AuthorKey),
-		Metin: m.Text, Zaman: m.SentAt, Kendi: m.AuthorKey != "" && m.AuthorKey == d.anahtar, Imzasiz: !m.Signed(),
+func (u *Uygulama) konuGetir(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	if d.Forum == nil {
+		hataYaz(w, http.StatusServiceUnavailable, "")
+		return
 	}
-}
-
-func (u *Uygulama) sohbetGecmisi(w http.ResponseWriter, _ *http.Request, d *cekirdek) {
-	var liste []iletiBilgisi
-	if d.Sohbet != nil {
-		for _, m := range d.Sohbet.All() {
-			liste = append(liste, d.ileti(m))
+	id := r.URL.Query().Get("id")
+	p := d.Forum.PostByID(id)
+	if p == nil {
+		hataYaz(w, http.StatusNotFound, dil.T("Konu bulunamadı; silinmiş ya da süresi dolmuş olabilir."))
+		return
+	}
+	yanitlar := d.Forum.Replies(p.ID)
+	sort.SliceStable(yanitlar, func(i, j int) bool { return yanitlar[i].CreatedAt.Before(yanitlar[j].CreatedAt) })
+	liste := make([]yanitBilgisi, len(yanitlar))
+	for i, y := range yanitlar {
+		liste[i] = yanitBilgisi{
+			ID: y.ID, Yazar: y.AuthorName, YazarAnahtar: y.AuthorKey, YazarKisa: kisaAnahtar(y.AuthorKey),
+			Rol: d.rol(y.AuthorKey), Zaman: y.CreatedAt, Govde: bbcode.Parcala(y.Body),
+			Kendi: y.AuthorKey == d.anahtar,
 		}
 	}
-	jsonYaz(w, map[string]any{"iletiler": liste, "sinir": 500})
+	jsonYaz(w, map[string]any{
+		"konu":     d.konuOzeti(p),
+		"govde":    bbcode.Parcala(p.Body),
+		"yanitlar": liste,
+		"sinir":    forum.MaxBodyBytes,
+	})
 }
 
-func (u *Uygulama) sohbetGonder(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+// icerikDenetle, bir konu ya da yanıt metnini doğrular; sorun yoksa boş döner.
+func icerikDenetle(icerik string, bosHata string) string {
+	switch {
+	case icerik == "":
+		return bosHata
+	case !bbcode.Dengeli(icerik):
+		return dil.T("Kapanmamış [code] etiketi var, kontrol edin")
+	case len(icerik) > forum.MaxBodyBytes:
+		return dil.F("Yanıt çok uzun (%d/%d bayt)", len(icerik), forum.MaxBodyBytes)
+	}
+	return ""
+}
+
+const enUzunBaslik = 100
+
+func (u *Uygulama) konuAc(w http.ResponseWriter, r *http.Request, d *cekirdek) {
 	var istek struct {
+		Kategori string `json:"kategori"`
+		Baslik   string `json:"baslik"`
+		Metin    string `json:"metin"`
+	}
+	if jsonOku(r, &istek) != nil || d.Forum == nil {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	baslik, metin := temiz(istek.Baslik), temiz(istek.Metin)
+	switch {
+	case !protokol.GecerliKategori(istek.Kategori):
+		hataYaz(w, http.StatusBadRequest, dil.T("Bir kategori seç."))
+		return
+	case baslik == "":
+		hataYaz(w, http.StatusBadRequest, dil.T("Başlık boş olamaz"))
+		return
+	case len([]rune(baslik)) > enUzunBaslik:
+		hataYaz(w, http.StatusBadRequest, dil.F("Başlık en çok %d karakter olabilir.", enUzunBaslik))
+		return
+	}
+	if h := icerikDenetle(metin, dil.T("İçerik boş olamaz")); h != "" {
+		hataYaz(w, http.StatusBadRequest, h)
+		return
+	}
+	p, err := d.Forum.CreatePost(r.Context(), istek.Kategori, baslik, metin)
+	if err != nil {
+		hataYaz(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	u.yayin.gonder("forum", map[string]string{"tur": "konu", "konu": p.ID, "kategori": p.Category})
+	jsonYaz(w, map[string]string{"id": p.ID})
+}
+
+func (u *Uygulama) yanitYaz(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	var istek struct {
+		Konu  string `json:"konu"`
 		Metin string `json:"metin"`
 	}
-	if jsonOku(r, &istek) != nil || d.Sohbet == nil {
+	if jsonOku(r, &istek) != nil || d.Forum == nil {
 		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	if d.Forum.PostByID(istek.Konu) == nil {
+		hataYaz(w, http.StatusNotFound, dil.T("Konu bulunamadı; silinmiş ya da süresi dolmuş olabilir."))
 		return
 	}
 	metin := temiz(istek.Metin)
-	if metin == "" {
+	if h := icerikDenetle(metin, dil.T("Yanıt boş olamaz")); h != "" {
+		hataYaz(w, http.StatusBadRequest, h)
+		return
+	}
+	if _, err := d.Forum.CreateReply(r.Context(), istek.Konu, metin); err != nil {
+		hataYaz(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	u.yayin.gonder("forum", map[string]string{"tur": "yanit", "konu": istek.Konu})
+	jsonYaz(w, map[string]bool{"tamam": true})
+}
+
+func (u *Uygulama) konuSil(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	var istek struct {
+		ID string `json:"id"`
+	}
+	if jsonOku(r, &istek) != nil || d.Forum == nil || istek.ID == "" {
 		hataYaz(w, http.StatusBadRequest, "")
 		return
 	}
-	if len([]rune(metin)) > 500 {
-		hataYaz(w, http.StatusBadRequest, dil.F("İleti en çok %d karakter olabilir.", 500))
+	p := d.Forum.PostByID(istek.ID)
+	if p == nil {
+		hataYaz(w, http.StatusNotFound, dil.T("Konu bulunamadı; silinmiş ya da süresi dolmuş olabilir."))
 		return
 	}
-	m, err := d.Sohbet.Send(r.Context(), metin)
-	if err != nil {
-		hataYaz(w, http.StatusBadGateway, dil.T("Gönderilemedi: ")+err.Error())
+	if p.AuthorKey != d.anahtar {
+		hataYaz(w, http.StatusForbidden, "")
 		return
 	}
-	jsonYaz(w, d.ileti(m))
+	if err := d.Forum.DeleteOwnPost(r.Context(), istek.ID); err != nil {
+		hataYaz(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	u.yayin.gonder("forum", map[string]string{"tur": "silindi", "konu": istek.ID})
+	jsonYaz(w, map[string]bool{"tamam": true})
+}
+
+func (u *Uygulama) yazarProfili(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	anahtar := strings.TrimSpace(r.URL.Query().Get("anahtar"))
+	if anahtar == "" {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	ad := strings.TrimSpace(r.URL.Query().Get("ad"))
+	o := map[string]any{
+		"ad":      ad,
+		"anahtar": anahtar,
+		"kisa":    kisaAnahtar(anahtar),
+		"rol":     d.rol(anahtar),
+		"kendi":   anahtar == d.anahtar,
+	}
+	if d.Profil != nil {
+		if p := d.Profil.Get(anahtar); p != nil {
+			o["bio"], o["durum"], o["baglanti"], o["github"] = p.Bio, p.Status, p.Link, p.GitHubUser
+			etiketler := make([]string, 0, len(p.Tags))
+			for _, et := range p.Tags {
+				etiketler = append(etiketler, dil.T(et))
+			}
+			o["etiketler"] = etiketler
+		}
+	}
+	if d.Forum != nil {
+		konu, yanit, katilim := d.Forum.AuthorStats(anahtar)
+		o["konuSayisi"], o["yanitSayisi"] = konu, yanit
+		if !katilim.IsZero() {
+			o["katilim"] = katilim
+		}
+	}
+	jsonYaz(w, o)
 }
 
 // ─── Profil ─────────────────────────────────────────────────────────────────

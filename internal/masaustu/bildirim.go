@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/pluginapi"
@@ -30,10 +31,11 @@ func bildirimDesteklerMi(p pluginmgr.Plugin) bool {
 }
 
 // yukluBildirimKaynaklari, bildirim gösterebilecek geçerli kaynakları döndürür:
-// AND çekirdeği ile şu an kurulu, etkin ve bildirim destekleyen eklentiler.
+// AND çekirdeği, yerleşik Forum ile şu an kurulu, etkin ve bildirim destekleyen eklentiler.
 func (d *cekirdek) yukluBildirimKaynaklari() map[string]string {
 	etiket := map[string]string{
-		bildirim.KaynakAND: "AND",
+		bildirim.KaynakAND:   "AND",
+		bildirim.KaynakForum: dil.T("Forum"),
 	}
 	d.mu.Lock()
 	for _, p := range d.eklentiler {
@@ -45,10 +47,10 @@ func (d *cekirdek) yukluBildirimKaynaklari() map[string]string {
 	return etiket
 }
 
-// BildirimKaynagiGecerli, belirtilen bildirim kaynağının AND çekirdeği ya da
-// şu an kurulu ve etkin bir eklentiye ait olup olmadığını döndürür.
+// BildirimKaynagiGecerli, belirtilen bildirim kaynağının AND çekirdeği,
+// yerleşik Forum ya da şu an kurulu ve etkin bir eklentiye ait olup olmadığını döndürür.
 func (u *Uygulama) BildirimKaynagiGecerli(kaynak string) bool {
-	if kaynak == "" || kaynak == bildirim.KaynakAND {
+	if kaynak == "" || kaynak == bildirim.KaynakAND || kaynak == bildirim.KaynakForum {
 		return true
 	}
 	if u == nil {
@@ -75,7 +77,7 @@ func (u *Uygulama) GecerliOkunmamisSayisi() int {
 }
 
 func (d *cekirdek) gecerliBildirimKaynagi(kaynak string) bool {
-	if kaynak == "" || kaynak == bildirim.KaynakAND {
+	if kaynak == "" || kaynak == bildirim.KaynakAND || kaynak == bildirim.KaynakForum {
 		return true
 	}
 	d.mu.Lock()
@@ -160,6 +162,7 @@ func (u *Uygulama) bildirimOkundu(w http.ResponseWriter, r *http.Request, d *cek
 		ID     string `json:"id"`
 		Hepsi  bool   `json:"hepsi"`
 		Kaynak string `json:"kaynak"`
+		Grup   string `json:"grup"`
 	}
 	if jsonOku(r, &istek) != nil {
 		hataYaz(w, http.StatusBadRequest, "")
@@ -174,6 +177,8 @@ func (u *Uygulama) bildirimOkundu(w http.ResponseWriter, r *http.Request, d *cek
 		d.Bildirim.HepsiniOkunduIsaretle(temiz(istek.Kaynak))
 	case temiz(istek.ID) != "":
 		d.Bildirim.OkunduIsaretle(temiz(istek.ID), "")
+	case temiz(istek.Grup) != "":
+		d.Bildirim.GrupOkunduIsaretle(temiz(istek.Kaynak), temiz(istek.Grup))
 	default:
 		hataYaz(w, http.StatusBadRequest, "")
 		return

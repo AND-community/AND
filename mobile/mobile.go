@@ -39,7 +39,6 @@ import (
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/bildirim"
-	"github.com/lucian95511/and/internal/chatlog"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/dmmgr"
 	"github.com/lucian95511/and/internal/dosya"
@@ -336,12 +335,6 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	}
 	defer forumTopic.Close()
 
-	chatTopic, err := network.JoinTopic(ps, node.Host, network.ChatTopic)
-	if err != nil {
-		return err
-	}
-	defer chatTopic.Close()
-
 	modTopic, err := network.JoinTopic(ps, node.Host, moderation.ModerationTopic)
 	if err == nil {
 		mod.Start(d.ctx, modTopic)
@@ -363,14 +356,6 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	forumStore.SetModerator(mod)
 	arka.Git("forum", func() { forumStore.Run(d.ctx) })
 	forumStore.RegisterSync(node.Host)
-
-	chatStore, err := chatlog.New(id, chatTopic, forumStore.DB(), d.dir)
-	if err != nil {
-		return err
-	}
-	chatStore.SetModerator(mod)
-	arka.Git("sohbet", func() { chatStore.Run(d.ctx) })
-	chatStore.RegisterSync(node.Host)
 
 	profileTopic, err := network.JoinTopic(ps, node.Host, profile.ProfileTopic)
 	if err != nil {
@@ -400,10 +385,9 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	senkron := peersync.New(peersync.Config{
 		Sync: func(ctx context.Context, pid peer.ID) error {
 			ferr := forumStore.SyncWithPeer(ctx, node.Host, pid)
-			cerr := chatStore.SyncWithPeer(ctx, node.Host, pid)
 			serr := siteStore.SyncWithPeer(ctx, node.Host, pid)
-			if ferr != nil && cerr != nil && serr != nil {
-				return errors.Join(ferr, cerr, serr)
+			if ferr != nil && serr != nil {
+				return errors.Join(ferr, serr)
 			}
 			return nil
 		},
@@ -510,7 +494,6 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		Kimlik:           id,
 		Dugum:            node,
 		Forum:            forumStore,
-		Sohbet:           chatStore,
 		Profil:           profileStore,
 		Bildirim:         bildirimMerkezi,
 		Eklentiler:       eklentiler,

@@ -367,8 +367,16 @@
   // imza mührü. AND, ağdan gelen her konu ve yanıtın imzasını saklamadan önce
   // doğrular; mühür bunu söyler.
   function yazarSatiri(o, ek, muhursuz) {
+    const adEtiketi = o.yazarAnahtar
+      ? el("button", {
+        type: "button",
+        class: "yazar-dugme ad" + (o.kendi ? " kendi" : ""),
+        title: o.yazarKisa ? t("Genel anahtar") + ": " + o.yazarKisa : undefined,
+        on: { click: () => yazarProfiliniGoster(o.yazarAnahtar, o.yazar) },
+      }, o.yazar || t("adsız"))
+      : el("span", { class: "ad" + (o.kendi ? " kendi" : ""), title: o.yazarKisa ? t("Genel anahtar") + ": " + o.yazarKisa : undefined }, o.yazar || t("adsız"));
     return el("div", { class: "yazar-satiri" },
-      el("span", { class: "ad" + (o.kendi ? " kendi" : ""), title: o.yazarKisa ? t("Genel anahtar") + ": " + o.yazarKisa : undefined }, o.yazar || t("adsız")),
+      adEtiketi,
       o.rol ? el("span", { class: "rozet rol" }, o.rol) : null,
       zamanEtiketi(o.zaman, "zaman"),
       muhursuz ? null : el("span", { class: "imza", title: t("Her konu ve mesaj Ed25519 ile imzalanır") }, ikon("muhur")),
@@ -383,10 +391,18 @@
     diller: [],
     oturum: null,
     durum: {},
-    gorunum: "",
-    // forum.veri, Ctrl+K'deki konu araması için konu özetidir (bkz. Forum).
-    forum: { veri: null },
-    sohbet: { iletiler: [], sinir: 500, yeniVar: false },
+    gorunum: "forum",
+    forum: {
+      kategori: "", secili: null, veri: null, konu: null, arama: "",
+      taslaklar: (() => {
+        try { return JSON.parse(localStorage.getItem("and.yanitTaslaklari") || "{}") || {}; }
+        catch { return {}; }
+      })(),
+      konuTaslaklari: (() => {
+        try { return JSON.parse(localStorage.getItem("and.konuTaslaklari") || "{}") || {}; }
+        catch { return {}; }
+      })(),
+    },
     bildirimler: { liste: [], okunmamis: 0, ayarlar: {}, kaynaklar: [], filtre: "tumu", kaynak: "", yuklendi: false },
     ayarSekmesi: "profil",
     hakkindaSekmesi: "genel",
@@ -458,8 +474,7 @@
       if (D.asama === "uygulama") {
         oturumlariYukle();
         bildirimleriYukle();
-        forumYukle();
-        if (D.gorunum === "sohbet") sohbetYukle(false).catch(() => {});
+        forumYukle().then(() => { if (D.gorunum === "forum") { gezinmeCiz(); konuListesiCiz(); } }).catch(() => {});
       } else if (D.asama === "basliyor") {
         api("/api/baslangic").then((b) => {
           if (b.asama === "uygulama") uygulamayaGec();
@@ -481,9 +496,7 @@
         git("forum");
       }
     });
-    k.addEventListener("sohbet", (e) => iletiGeldi(JSON.parse(e.data)));
-    k.addEventListener("sohbet-gecmis", () => { if (D.gorunum === "sohbet") sohbetYukle(false).catch(() => {}); });
-    k.addEventListener("forum", () => forumYukleGecikmeli());
+    k.addEventListener("forum", (e) => forumOlayi(JSON.parse(e.data)));
     k.addEventListener("bildirim", (e) => bildirimOlayi(JSON.parse(e.data)));
     // Açılışta arka planda başlayan eklentiler (kenar çubuğunda yeşil nokta).
     k.addEventListener("terminaller", () => { if (D.asama === "uygulama") oturumlariYukle(); });
@@ -491,7 +504,7 @@
 
   let uygulamayaGeciyor = false;
   async function uygulamayaGec() {
-    if (D.asama === "uygulama" || uygulamayaGeciyor) return;
+    if ((D.asama === "uygulama" && D.oturum) || uygulamayaGeciyor) return;
     uygulamayaGeciyor = true;
     clearTimeout(basliyorZamanlayici);
     try {
@@ -508,7 +521,7 @@
       adrestenOku();
       await oturumlariYukle();
       bildirimleriYukle();
-      forumYukle();
+      if (D.gorunum !== "forum") forumYukle().catch(() => {});
       ciz();
       if (window.AndKopru && typeof window.AndKopru.hazir === "function") {
         window.AndKopru.hazir();
@@ -932,7 +945,7 @@
       el("span", { class: "mobil-sekme-ad" }, etiket));
     const menuAcik = uygulamaAlani && uygulamaAlani.classList.contains("mobil-menu-acik");
     bosalt(mobilAltAlani,
-      oge(D.gorunum === "sohbet", "sohbet", t("Sohbet"), D.sohbet.yeniVar && D.gorunum !== "sohbet" ? "•" : null, () => git("sohbet")),
+      oge(D.gorunum === "forum", "forum", t("Forum"), null, () => { D.forum.secili = null; git("forum"); }),
       oge(D.gorunum === "bildirimler", "zil", t("Bildirimler"), D.bildirimler.okunmamis > 99 ? "99+" : (D.bildirimler.okunmamis || null), () => git("bildirimler")),
       oge(D.gorunum === "ayarlar", "ayarlar", t("Ayarlar"), null, () => git("ayarlar")),
       el("button", {
@@ -1029,19 +1042,40 @@
         on: { click: () => eklentiMenusuAc(e.ad, m.id) },
       }, el("span", null, m.etiket), m.sayi ? el("span", { class: "sayi" }, String(m.sayi)) : null)))];
     };
-    // Forum bir eklentidir (bkz. Forum): Topluluk'ta Sohbet'in üstünde durur,
-    // kategorisinin bölümünde tekrarlanmaz. Öteki eklentiler kategorilerine
-    // göre ayrı bölümlerde (İletişim, İçerik, Yönetim…).
+    // Forum sisteme gömülüdür: Topluluk'ta konu bulunan kategorileriyle birlikte
+    // listelenir. Eklentiler kategorilerine göre ayrı bölümlerde (İletişim, İçerik, Yönetim…).
     const menu = (o && o.menu) || [];
-    const forum = menu.find((e) => e.ad === FORUM);
-    const digerleri = menu.filter((e) => e.ad !== FORUM);
+    const kategoriler = D.forum.veri ? D.forum.veri.kategoriler.filter((k) => k.sayi > 0) : [];
+    const kategoriAc = (ad) => { D.forum.kategori = ad; D.forum.secili = null; git("forum"); };
+    const forumEtkin = D.gorunum === "forum";
+    const forumKapali = !!D.kapaliMenuler.forum;
+    const forumNavi = () => {
+      const anaDugme = el("button", {
+        class: "nav" + (forumEtkin && !kategoriler.length ? " etkin" : ""),
+        "aria-current": forumEtkin && !D.forum.kategori ? "page" : undefined,
+        title: t("Forum"),
+        on: { click: () => { D.forum.kategori = ""; D.forum.secili = null; git("forum"); } },
+      }, ikon("forum"), el("span", null, t("Forum")));
+      if (!kategoriler.length) return anaDugme;
+      const satir = el("div", { class: "nav-satir" + (forumEtkin && !D.forum.kategori ? " etkin" : "") },
+        anaDugme,
+        el("button", {
+          class: "nav-ok" + (forumKapali ? " kapali" : ""), type: "button",
+          "aria-expanded": String(!forumKapali), "aria-label": t("Forum"),
+          on: { click: () => { D.kapaliMenuler.forum = !forumKapali; kapaliMenuleriKaydet(); gezinmeCiz(); } },
+        }, ikon("asagi")));
+      if (forumKapali) return satir;
+      return [satir, el("div", { class: "alt-gezinme" }, kategoriler.map((k) => el("button", {
+        class: "alt-nav" + (forumEtkin && D.forum.kategori === k.ad ? " etkin" : ""), title: k.etiket,
+        on: { click: () => kategoriAc(k.ad) },
+      }, el("span", null, k.etiket), el("span", { class: "sayi" }, String(k.sayi)))))];
+    };
     bosalt(gezinmeAlani,
       el("div", { class: "grup-basligi" }, t("Topluluk")),
-      forum ? eklentiNavi(forum, "forum") : null,
-      nav("sohbet", "sohbet", t("Sohbet"), D.sohbet.yeniVar && D.gorunum !== "sohbet" ? "•" : null),
+      forumNavi(),
       nav("bildirimler", "zil", t("Bildirimler"), D.bildirimler.okunmamis || null),
-      digerleri.length
-        ? bolumle(digerleri).map((g) => [el("div", { class: "grup-basligi" }, g.kategori), g.ogeler.map((e) => eklentiNavi(e, kategoriIkonu(e.kategoriKodu)))])
+      menu.length
+        ? bolumle(menu).map((g) => [el("div", { class: "grup-basligi" }, g.kategori), g.ogeler.map((e) => eklentiNavi(e, kategoriIkonu(e.kategoriKodu)))])
         : [el("div", { class: "grup-basligi" }, t("Eklentiler")), el("div", { class: "gezinme-bos" }, t("Etkin eklenti yok"))],
       el("div", { class: "gezinme-alt" },
         nav("ayarlar", "ayarlar", t("Ayarlar")),
@@ -1074,24 +1108,21 @@
 
   function git(gorunum) {
     mobilMenuAyarla(false);
-    // Varsayılan görünüm (boş ya da eski "forum"): forum eklentisi varsa onun
-    // ekranı, yoksa Sohbet.
-    if (!gorunum || gorunum === "forum") {
-      if (forumVar()) { D.eklentiAd = FORUM; gorunum = "eklenti"; } else gorunum = "sohbet";
-    }
+    if (!gorunum) gorunum = "forum";
     D.gorunum = gorunum;
-    if (gorunum === "sohbet") D.sohbet.yeniVar = false;
     adresiYaz();
     gezinmeCiz();
     gorunumCiz();
   }
 
-  // Açık ekran adreste tutulur (#sohbet, #ayarlar/ag): pencere yenilenince
-  // aynı ekran açılır.
-  const GORUNUMLER = ["forum", "sohbet", "bildirimler", "ayarlar", "hakkinda", "eklenti"];
+  // Açık ekran adreste tutulur (#forum, #forum/<id>, #ayarlar/ag): pencere
+  // yenilenince aynı ekran açılır.
+  const GORUNUMLER = ["forum", "bildirimler", "ayarlar", "hakkinda", "eklenti"];
   function adresiYaz() {
-    const alt = D.gorunum === "ayarlar" ? "/" + D.ayarSekmesi
-      : D.gorunum === "hakkinda" ? "/" + D.hakkindaSekmesi : D.gorunum === "eklenti" ? "/" + encodeURIComponent(D.eklentiAd) : "";
+    const alt = D.gorunum === "forum" ? (D.forum.secili ? "/" + encodeURIComponent(D.forum.secili) : "")
+      : D.gorunum === "ayarlar" ? "/" + D.ayarSekmesi
+      : D.gorunum === "hakkinda" ? "/" + D.hakkindaSekmesi
+      : D.gorunum === "eklenti" ? "/" + encodeURIComponent(D.eklentiAd) : "";
     history.replaceState(null, "", "#" + D.gorunum + alt);
   }
   function adrestenOku() {
@@ -1101,18 +1132,14 @@
     if (!GORUNUMLER.includes(g)) return;
     if (g === "eklenti" && !alt) return;
     D.gorunum = g;
+    if (g === "forum" && alt) D.forum.secili = alt;
     if (g === "eklenti") D.eklentiAd = alt;
     if (g === "ayarlar" && ayarSekmeleri().some((s) => s[0] === alt)) D.ayarSekmesi = alt;
     if (g === "hakkinda" && HAKKINDA_SEKMELERI.some((s) => s[0] === alt)) D.hakkindaSekmesi = alt;
-    // Eski forum adresleri (#forum, #forum/<konu>) forum eklentisine gider.
-    if (g === "forum") {
-      D.gorunum = "";
-      if (alt) arayuzDurumu(FORUM).bekleyenGit = "konu:" + alt;
-    }
   }
 
   function gorunumCiz() {
-    if (!D.gorunum || D.gorunum === "forum") { git(D.gorunum); return; }
+    if (!D.gorunum) { git("forum"); return; }
     if (D.gorunum !== "ayarlar") clearInterval(agZamanlayici);
     arayuzGorunumDegisti();
     // Ekran değişirken kısa bir geçiş (hareket azaltılmışsa yok).
@@ -1120,12 +1147,12 @@
     void gorunumAlani.offsetWidth;
     gorunumAlani.classList.add("gecis");
     switch (D.gorunum) {
-      case "sohbet": return sohbetCiz();
+      case "forum": return forumCiz();
       case "bildirimler": return bildirimlerCiz();
       case "ayarlar": return ayarlarCiz();
       case "hakkinda": return hakkindaCiz();
       case "eklenti": return eklentiCiz();
-      default: return sohbetCiz();
+      default: return forumCiz();
     }
   }
 
@@ -1208,131 +1235,367 @@
   // Ctrl+K'deki konu araması için konu özetini (GET /api/forum) okur ve
   // bağlantıları eklentiye "git" olarak iletir (kategori:<ad>, konu:<id>).
 
-  const FORUM = "forum";
-  const forumVar = () => ((D.oturum && D.oturum.menu) || []).some((e) => e.ad === FORUM);
+  // ── Forum ─────────────────────────────────────────────────────────────
+
+  function yanitTaslaklariniKaydet() {
+    try { localStorage.setItem("and.yanitTaslaklari", JSON.stringify(D.forum.taslaklar)); } catch {}
+  }
+  function konuTaslaklariniKaydet() {
+    try { localStorage.setItem("and.konuTaslaklari", JSON.stringify(D.forum.konuTaslaklari)); } catch {}
+  }
 
   async function forumYukle() {
-    try { D.forum.veri = await api("/api/forum"); } catch { /* Ctrl+K konusuz kalır */ }
-  }
-  let forumZamanlayici = null;
-  function forumYukleGecikmeli() {
-    clearTimeout(forumZamanlayici);
-    forumZamanlayici = setTimeout(forumYukle, 1000);
+    const q = D.forum.kategori ? "?kategori=" + encodeURIComponent(D.forum.kategori) : "";
+    D.forum.veri = await api("/api/forum" + q);
   }
 
-  // forumAc, forumu (hedef verilirse o kategori ya da konuda) açar.
-  function forumAc(hedef) {
-    if (!forumVar()) { git("sohbet"); return; }
-    if (hedef) eklentiMenusuAc(FORUM, hedef); else eklentiGoster(FORUM);
+  function iskeletSatirlari(n) {
+    return Array.from({ length: n }, () => el("div", { class: "iskelet-satir" },
+      el("span", { class: "iskelet k1" }), el("span", { class: "iskelet k2" }), el("span", { class: "iskelet k3" })));
   }
-  // ── Sohbet ────────────────────────────────────────────────────────────
 
-  async function sohbetYukle(zorlaAsagi = true) {
-    const onceki = D.sohbet.iletiler;
-    const altta = zorlaAsagi || !onceki.length || alttaMi();
-    const r = await api("/api/sohbet");
-    const gelen = r.iletiler || [];
-    const idSet = new Set(gelen.map((x) => x.id).filter(Boolean));
-    // İstek sürerken canlı SSE'den gelmiş yeni iletiler kaybolmasın.
-    for (const m of D.sohbet.iletiler) {
-      if (m.id && !idSet.has(m.id) && !onceki.includes(m)) gelen.push(m);
+  async function forumCiz() {
+    const iskelet = setTimeout(() => bosalt(gorunumAlani, el("div", { class: "forum" },
+      el("div", { class: "sutun" }, el("div", { class: "sutun-ust" }, el("span", { class: "iskelet baslik-iskelet" })), iskeletSatirlari(6)),
+      el("section", { class: "detay" }))), 150);
+    try {
+      await forumYukle();
+    } catch (e) {
+      clearTimeout(iskelet);
+      bosalt(gorunumAlani, bosDurum("uyari", t("Forum yüklenemedi."), e.message));
+      return;
+    } finally {
+      clearTimeout(iskelet);
     }
-    D.sohbet.iletiler = gelen;
-    D.sohbet.sinir = r.sinir || 500;
-    if (D.gorunum === "sohbet") iletileriCiz(altta);
+    if (D.gorunum !== "forum") return;
+    gezinmeCiz();
+    const v = D.forum.veri;
+
+    const katSecimi = el("select", { class: "baslik-secimi", "aria-label": t("Kategori"), on: { change: () => kategoriSec(katSecimi.value) } },
+      el("option", { value: "" }, t("Tüm konular")),
+      v.kategoriler.map((k) => el("option", { value: k.ad }, k.sayi ? k.etiket + " (" + k.sayi + ")" : k.etiket)));
+    katSecimi.value = D.forum.kategori;
+
+    const arama = el("input", { class: "girdi", type: "search", placeholder: t("Konularda ara"), value: D.forum.arama,
+      on: { input: () => { D.forum.arama = arama.value; konuListesiCiz(); } } });
+
+    const yeniKonu = el("button", { class: "dugme birincil kucuk", on: { click: yeniKonuPenceresi } }, ikon("arti"), tb("yeni konu"));
+
+    D.forum.listeAlani = el("div", { class: "kaydirma", role: "list" });
+    D.forum.detayAlani = el("section", { class: "detay" });
+    D.forum.kokAlani = el("div", { class: "forum" + (D.forum.secili ? " konu-acik" : "") },
+      el("div", { class: "sutun" },
+        el("div", { class: "sutun-ust" }, el("label", { class: "baslik-sarmal" }, katSecimi, ikon("asagi")), yeniKonu),
+        el("div", { class: "arama" }, ikon("ara"), arama),
+        D.forum.listeAlani),
+      D.forum.detayAlani);
+
+    bosalt(gorunumAlani, D.forum.kokAlani);
+    konuListesiCiz();
+    if (D.forum.secili) konuAc(D.forum.secili, true);
+    else bosalt(D.forum.detayAlani, bosDurum("forum", t("Bir konu seç"), t("Konuları ve yanıtları burada okursun; yanıtın eşler arasında imzalı olarak yayılır.")));
   }
 
-  function sohbetCiz() {
-    D.sohbet.liste = el("div", { class: "iletiler", role: "log", "aria-live": "polite" });
-    const girdi = el("input", { class: "girdi", placeholder: t("Herkese açık bir ileti yaz…"), maxlength: String(D.sohbet.sinir || 500) });
+  function kategoriSec(ad) {
+    D.forum.kategori = ad;
+    D.forum.secili = null;
+    adresiYaz();
+    forumCiz();
+  }
+
+  function forumListeyeDon() {
+    D.forum.secili = null;
+    D.forum.konu = null;
+    D.forum.cizilen = null;
+    if (D.forum.kokAlani) D.forum.kokAlani.classList.remove("konu-acik");
+    if (D.forum.listeAlani) {
+      for (const s of D.forum.listeAlani.querySelectorAll(".konu-satiri")) s.classList.remove("etkin");
+    }
+    if (D.forum.detayAlani) {
+      bosalt(D.forum.detayAlani, bosDurum("forum", t("Bir konu seç"), t("Konuları ve yanıtları burada okursun; yanıtın eşler arasında imzalı olarak yayılır.")));
+    }
+    adresiYaz();
+  }
+
+  function konuListesiCiz() {
+    const v = D.forum.veri;
+    if (!v || !D.forum.listeAlani) return;
+    const aranan = D.forum.arama.trim().toLocaleLowerCase(DIL);
+    const konular = aranan ? v.konular.filter((k) => (k.baslik + " " + k.yazar + " " + k.kategoriAd).toLocaleLowerCase(DIL).includes(aranan)) : v.konular;
+    if (!konular.length) {
+      bosalt(D.forum.listeAlani, aranan
+        ? bosDurum("ara", t("Eşleşen konu yok"))
+        : bosDurum("forum", t("Henüz konu yok"), t("Eşlerden gelen konular burada görünür. Forum konuları 5 gün sonra kendiliğinden silinir.")));
+      return;
+    }
+    bosalt(D.forum.listeAlani, konular.map((k) => el("button", {
+      class: "konu-satiri" + (D.forum.secili === k.id ? " etkin" : ""), role: "listitem", "data-id": k.id,
+      on: { click: () => konuAc(k.id) },
+    },
+      D.forum.kategori ? null : el("div", { class: "konu-kategori" }, k.kategoriAd),
+      el("div", { class: "baslik" }, k.baslik),
+      el("div", { class: "meta" },
+        el("span", { class: "yazar" + (k.kendi ? " kendi" : "") }, k.yazar || t("adsız")),
+        k.rol ? el("span", { class: "rozet rol" }, k.rol) : null,
+        zamanEtiketi(k.sonEtkinlik, "zaman"),
+        el("span", { class: "yanit-sayisi" + (k.yanit ? "" : " sifir"), title: t("Yanıtlar") }, ikon("sohbet"), String(k.yanit))))));
+  }
+
+  async function konuAc(id, sessiz) {
+    D.forum.secili = id;
+    if (D.forum.kokAlani) D.forum.kokAlani.classList.add("konu-acik");
+    adresiYaz();
+    if (D.forum.listeAlani) {
+      for (const s of D.forum.listeAlani.querySelectorAll(".konu-satiri")) s.classList.toggle("etkin", s.getAttribute("data-id") === id);
+    }
+    let k;
+    try {
+      k = await api("/api/forum/konu?id=" + encodeURIComponent(id));
+    } catch (e) {
+      if (!sessiz) bildir(e.message, "hata");
+      forumListeyeDon();
+      return;
+    }
+    if (D.forum.secili !== id || D.gorunum !== "forum") return;
+    D.forum.konu = k;
+    konuDetayCiz(k);
+    // Bu konunun okunmamış yanıt bildirimlerini okundu işaretle.
+    api("/api/bildirim/okundu", { kaynak: "forum", grup: "forum-yanit:" + id }).then((r) => {
+      if (r && typeof r.okunmamis === "number") { D.bildirimler.okunmamis = r.okunmamis; gezinmeCiz(); }
+    }).catch(() => {});
+  }
+
+  function konuDetayCiz(k) {
+    const kaydirma = D.forum.detayAlani.querySelector(".detay-govde");
+    const altta = kaydirma && kaydirma.scrollTop + kaydirma.clientHeight >= kaydirma.scrollHeight - 40;
+    const eskiKonum = kaydirma ? kaydirma.scrollTop : 0;
+    const ayniKonu = D.forum.cizilen === k.konu.id;
+
+    const yazma = el("textarea", { class: "metin-alani", placeholder: t("Yanıtını yaz…"), value: D.forum.taslaklar[k.konu.id] || "" });
     const sayac = el("span", { class: "sayac" });
-    const gonder = el("button", { class: "dugme birincil", "aria-label": tb("gönder") }, ikon("gonder"), tb("gönder"));
-    const sayacGuncelle = () => { sayac.textContent = [...girdi.value].length + " / " + (D.sohbet.sinir || 500); };
-    girdi.addEventListener("input", sayacGuncelle);
-    const gonderF = async () => {
-      const metin = girdi.value.trim();
-      if (!metin || gonder.disabled) return;
-      gonder.disabled = true;
-      try {
-        const m = await api("/api/sohbet", { metin });
-        girdi.value = "";
-        sayacGuncelle();
-        iletiGeldi(m, true);
-      } catch (e) {
-        bildir(e.message, "hata");
-      } finally {
-        gonder.disabled = false;
-        girdi.focus();
-      }
+    const gonder = el("button", { class: "dugme birincil", on: { click: () => yanitGonder(k.konu.id, yazma, gonder) } }, ikon("gonder"), tb("gönder"));
+    const sayacGuncelle = () => {
+      const bayt = new TextEncoder().encode(yazma.value).length;
+      sayac.textContent = bayt + " / " + k.sinir;
+      sayac.classList.toggle("asim", bayt > k.sinir);
+      if (yazma.value) D.forum.taslaklar[k.konu.id] = yazma.value;
+      else delete D.forum.taslaklar[k.konu.id];
+      yanitTaslaklariniKaydet();
     };
-    girdi.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); gonderF(); } });
-    gonder.addEventListener("click", gonderF);
-    D.sohbet.yeniDugmesi = el("button", { class: "dugme kucuk birincil yeni-iletiler gizli", on: { click: () => asagiKaydir() } }, ikon("asagi"), t("Yeni iletiler"));
-    bosalt(gorunumAlani,
-      ustCubuk("sohbet", t("Sohbet"), t("Herkese açık genel sohbet; iletiler 48 saat sonra silinir.")),
-      el("div", { class: "sohbet" }, D.sohbet.liste, D.sohbet.yeniDugmesi,
-        el("div", { class: "sohbet-yaz" }, el("div", { class: "sohbet-yaz-kutu" }, girdi, sayac, gonder))));
-    D.sohbet.liste.addEventListener("scroll", () => { if (alttaMi()) D.sohbet.yeniDugmesi.classList.add("gizli"); });
+    yazma.addEventListener("input", sayacGuncelle);
+    yazma.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); gonder.click(); }
+    });
     sayacGuncelle();
-    iletileriCiz(true);
-    sohbetYukle().catch((e) => bildir(e.message, "hata"));
-    if (!window.matchMedia("(max-width: 720px)").matches) girdi.focus();
+
+    const geriDugme = el("button", {
+      type: "button", class: "ikon-dugme forum-geri", title: tb("geri"), "aria-label": tb("geri"),
+      on: { click: forumListeyeDon },
+    }, ikon("geri"));
+    const silDugme = k.konu.kendi
+      ? el("button", {
+        type: "button", class: "dugme kucuk", title: t("Konuyu sil"),
+        on: { click: () => konuSilIstegi(k.konu.id) },
+      }, t("Sil"))
+      : null;
+
+    const aracKonu = el("span", { class: "arac-konu", "aria-hidden": "true" }, ikon("asagi", "arac-ayrac"), el("span", null, k.konu.baslik));
+    const arac = el("div", { class: "detay-arac" },
+      geriDugme,
+      el("button", { class: "kirinti", title: k.konu.kategoriAd, on: { click: () => kategoriSec(k.konu.kategori) } }, ikon("forum"), k.konu.kategoriAd),
+      aracKonu,
+      el("span", { class: "yanit-sayisi" + (k.yanitlar.length ? "" : " sifir"), title: t("Yanıtlar") }, ikon("sohbet"), String(k.yanitlar.length)),
+      silDugme,
+      el("button", { class: "dugme kucuk", on: { click: () => { yazma.focus(); yazma.scrollIntoView({ block: "nearest" }); } } }, ikon("yanitla"), tb("yanıtla")));
+
+    const baslik = el("h1", null, k.konu.baslik);
+    const govde = el("div", { class: "detay-govde" },
+      el("div", { class: "okuma" },
+        el("header", { class: "detay-ust" },
+          baslik,
+          el("div", { class: "konu-yazar" }, avatar(k.konu.yazar, k.konu.yazarKisa, "kucuk"), yazarSatiri(k.konu))),
+        el("article", { class: "ana-metin" }, govdeCiz(k.govde)),
+        el("h2", { class: "yanitlar-basligi" }, k.yanitlar.length ? tf("Yanıtlar (%d)", k.yanitlar.length) : t("Henüz yanıt yok")),
+        k.yanitlar.length ? el("ol", { class: "izlek" }, k.yanitlar.map((y) => el("li", { class: "yanit" + (y.kendi ? " kendi" : "") },
+          avatar(y.yazar, y.yazarKisa, "kucuk"),
+          el("div", { class: "icerik" }, yazarSatiri(y), govdeCiz(y.govde))))) : null));
+
+    bosalt(D.forum.detayAlani,
+      arac,
+      govde,
+      el("div", { class: "yazma" }, yazma,
+        el("div", { class: "yazma-alt" }, yazmaIpuclari(), sayac, gonder)));
+    if (D.forum.gozlemci) D.forum.gozlemci.disconnect();
+    D.forum.gozlemci = new IntersectionObserver(([g]) => aracKonu.classList.toggle("gorunur", !g.isIntersecting), { root: govde });
+    D.forum.gozlemci.observe(baslik);
+    if (ayniKonu) govde.scrollTop = altta ? govde.scrollHeight : eskiKonum;
+    D.forum.cizilen = k.konu.id;
   }
 
-  const alttaMi = () => {
-    const l = D.sohbet.liste;
-    return !l || l.scrollTop + l.clientHeight >= l.scrollHeight - 60;
-  };
-  const asagiKaydir = () => {
-    if (D.sohbet.liste) D.sohbet.liste.scrollTop = D.sohbet.liste.scrollHeight;
-    if (D.sohbet.yeniDugmesi) D.sohbet.yeniDugmesi.classList.add("gizli");
-  };
-
-  function iletiOgesi(m, onceki) {
-    const ayniGun = onceki && new Date(onceki.zaman).toDateString() === new Date(m.zaman).toDateString();
-    const devam = onceki && ayniGun && onceki.yazar === m.yazar && onceki.yazarKisa === m.yazarKisa &&
-      new Date(m.zaman) - new Date(onceki.zaman) < 5 * 60 * 1000;
-    const parcalar = [];
-    if (!ayniGun) parcalar.push(el("div", { class: "gun-ayraci" }, gun(m.zaman)));
-    parcalar.push(el("div", { class: "ileti" + (m.kendi ? " kendi" : "") + (devam ? " devam" : "") },
-      avatar(m.yazar, m.yazarKisa),
-      el("div", { class: "govde" },
-        devam ? null : el("div", { class: "ust" },
-          el("span", { class: "ad" }, m.yazar || t("adsız")),
-          m.rol ? el("span", { class: "rozet rol" }, m.rol) : null,
-          el("time", { class: "saat", datetime: m.zaman, title: tamZaman(m.zaman) }, saat(m.zaman)),
-          m.imzasiz ? el("span", { class: "imzasiz", title: t("Bu ileti imzasız: kimden geldiği doğrulanamaz.") }, t("imzasız")) : null),
-        el("div", { class: "metin", title: devam ? saat(m.zaman) : undefined }, metinDugumleri(m.metin)))));
-    return parcalar;
+  function yazmaIpuclari() {
+    return el("div", { class: "ipuclari" },
+      el("span", { class: "ipucu" }, el("kbd", null, "Ctrl"), el("kbd", null, "Enter"), t("gönderir")),
+      el("span", { class: "ipucu" }, el("code", null, "[code]…[/code]"), t("kod bloğu")));
   }
 
-  function iletileriCiz(asagiyaIn) {
-    const l = D.sohbet.liste;
-    if (!l) return;
-    const iletiler = D.sohbet.iletiler;
-    if (!iletiler.length) {
-      bosalt(l, bosDurum("sohbet", t("Henüz ileti yok"), t("İlk iletiyi sen yaz; bağlı eşlere hemen ulaşır.")));
-      return;
+  async function yanitGonder(konu, yazma, dugme) {
+    const metin = yazma.value.trim();
+    if (!metin) { bildir(t("Yanıt boş olamaz"), "hata"); return; }
+    dugme.disabled = true;
+    try {
+      await api("/api/forum/yanit", { konu, metin });
+      delete D.forum.taslaklar[konu];
+      yanitTaslaklariniKaydet();
+      await konuAc(konu, true);
+      const g = D.forum.detayAlani && D.forum.detayAlani.querySelector(".detay-govde");
+      if (g) g.scrollTop = g.scrollHeight;
+      bildir(t("Yanıtın gönderildi."), "iyi");
+    } catch (e) {
+      bildir(e.message, "hata");
+    } finally {
+      dugme.disabled = false;
     }
-    bosalt(l, iletiler.map((m, i) => iletiOgesi(m, iletiler[i - 1])));
-    if (asagiyaIn) asagiKaydir();
   }
 
-  function iletiGeldi(m, kendi) {
-    const iletiler = D.sohbet.iletiler;
-    if (m.id && iletiler.some((x) => x.id === m.id)) return;
-    iletiler.push(m);
-    if (D.gorunum !== "sohbet") {
-      if (!m.kendi) { D.sohbet.yeniVar = true; gezinmeCiz(); }
-      return;
+  async function konuSilIstegi(id) {
+    if (!await onayla(t("Konuyu sil"), el("p", null, t("Bu konu silinsin mi?")), t("Sil"))) return;
+    try {
+      await api("/api/forum/sil", { id });
+      delete D.forum.taslaklar[id];
+      yanitTaslaklariniKaydet();
+      bildir(t("Konu silindi."), "iyi");
+      forumListeyeDon();
+      await forumCiz();
+    } catch (e) {
+      bildir(e.message, "hata");
     }
-    const l = D.sohbet.liste;
-    if (!l) return;
-    const altta = alttaMi();
-    if (iletiler.length === 1) { iletileriCiz(true); return; }
-    ekle(l, iletiOgesi(m, iletiler[iletiler.length - 2]));
-    if (altta || kendi || m.kendi) asagiKaydir();
-    else D.sohbet.yeniDugmesi.classList.remove("gizli");
+  }
+
+  async function yazarProfiliniGoster(anahtar, ad) {
+    try {
+      const p = await api("/api/forum/profil?anahtar=" + encodeURIComponent(anahtar) + (ad ? "&ad=" + encodeURIComponent(ad) : ""));
+      const alanlar = [];
+      if (p.durum) alanlar.push(el("p", { class: "on-durum" }, p.durum));
+      if (p.bio) alanlar.push(el("p", { class: "on-bio" }, p.bio));
+      if (p.baglanti) {
+        const adres = /^https?:\/\//i.test(p.baglanti) ? p.baglanti : "https://" + p.baglanti;
+        alanlar.push(el("p", { class: "on-baglanti" }, el("a", {
+          href: "#", on: { click: (e) => { e.preventDefault(); disariAc(adres); } },
+        }, p.baglanti)));
+      }
+      if (p.etiketler && p.etiketler.length) {
+        alanlar.push(el("div", { class: "on-etiketler" }, p.etiketler.map((et) => el("span", { class: "rozet kategori" }, et))));
+      }
+      if (!alanlar.length) alanlar.push(el("p", { class: "paragraf soluk" }, t("Henüz profil bilgisi yok.")));
+      const kapat = pencereAc({
+        baslik: p.ad || t("adsız"),
+        govde: el("div", { class: "on-kart" },
+          el("div", { class: "on-ust" }, avatar(p.ad, p.anahtar, "buyuk"),
+            el("div", null,
+              el("div", { class: "on-ad" }, p.ad || t("adsız")),
+              el("div", { class: "on-rozetler" },
+                p.rol ? el("span", { class: "rozet rol" }, p.rol) : null,
+                p.github ? el("span", { class: "rozet kategori" }, "GitHub: " + p.github) : null))),
+          alanlar,
+          el("div", { class: "istatistikler" },
+            el("div", { class: "istatistik" }, el("b", null, String(p.konuSayisi || 0)), el("span", null, t("Konu"))),
+            el("div", { class: "istatistik" }, el("b", null, String(p.yanitSayisi || 0)), el("span", null, t("Yanıt"))),
+            el("div", { class: "istatistik" }, el("b", null, p.katilim ? new Date(p.katilim).toLocaleDateString(DIL) : "—"), el("span", null, t("İlk görülme")))),
+          el("div", { class: "kimlik-satiri" },
+            el("div", { class: "kimlik-ust" }, el("span", { class: "alan-etiket" }, t("Genel anahtar")),
+              el("button", { class: "ikon-dugme", title: t("Kopyala"), "aria-label": t("Kopyala"), on: { click: () => kopyala(p.anahtar) } }, ikon("kopyala"))),
+            el("code", null, p.anahtar))),
+        dugmeler: [el("button", { class: "dugme birincil", on: { click: () => kapat() } }, t("Kapat"))],
+      });
+    } catch (e) {
+      bildir(e.message, "hata");
+    }
+  }
+
+  let forumYenileme = null;
+  function forumOlayi(o) {
+    clearTimeout(forumYenileme);
+    forumYenileme = setTimeout(async () => {
+      try {
+        await forumYukle();
+        gezinmeCiz();
+        if (D.gorunum !== "forum") return;
+        konuListesiCiz();
+        if (o && o.tur === "silindi" && o.konu && o.konu === D.forum.secili) {
+          forumListeyeDon();
+          return;
+        }
+        if (o && o.konu && o.konu === D.forum.secili) {
+          const k = await api("/api/forum/konu?id=" + encodeURIComponent(o.konu));
+          if (D.forum.secili === o.konu && D.gorunum === "forum") konuDetayCiz(k);
+        }
+      } catch { /* bir sonraki olayda yeniden denenir */ }
+    }, 350);
+  }
+
+  function forumAc(hedef) {
+    if (hedef && hedef.startsWith("konu:")) {
+      D.forum.secili = hedef.slice(5);
+    } else if (hedef && hedef.startsWith("kategori:")) {
+      D.forum.kategori = hedef.slice(9);
+      D.forum.secili = null;
+    }
+    git("forum");
+  }
+
+  function yeniKonuPenceresi() {
+    const v = D.forum.veri;
+    if (!v) return;
+    const kategori = el("select", { class: "secim" },
+      el("option", { value: "" }, t("Kategori seç…")),
+      v.kategoriler.map((k) => el("option", { value: k.ad }, k.etiket)));
+    kategori.value = D.forum.kategori;
+    const taslakAnahtar = () => kategori.value || "_genel";
+    const ilkTaslak = D.forum.konuTaslaklari[taslakAnahtar()] || { baslik: "", metin: "" };
+    const baslik = el("input", { class: "girdi", maxlength: "100", placeholder: t("Konunun başlığı"), value: ilkTaslak.baslik || "" });
+    const baslikSayaci = el("span", { class: "alan-durum" }, [...baslik.value].length + " / 100");
+    const metin = el("textarea", { class: "metin-alani", rows: "9", placeholder: t("Ne paylaşmak istiyorsun?"), value: ilkTaslak.metin || "" });
+    const taslakKaydet = () => {
+      const k = taslakAnahtar();
+      if (baslik.value || metin.value) D.forum.konuTaslaklari[k] = { baslik: baslik.value, metin: metin.value };
+      else delete D.forum.konuTaslaklari[k];
+      konuTaslaklariniKaydet();
+    };
+    kategori.addEventListener("change", () => {
+      const ts = D.forum.konuTaslaklari[taslakAnahtar()] || { baslik: "", metin: "" };
+      if (!baslik.value && !metin.value) {
+        baslik.value = ts.baslik || "";
+        metin.value = ts.metin || "";
+        baslikSayaci.textContent = [...baslik.value].length + " / 100";
+      }
+    });
+    baslik.addEventListener("input", () => { baslikSayaci.textContent = [...baslik.value].length + " / 100"; taslakKaydet(); });
+    metin.addEventListener("input", taslakKaydet);
+    const hata = hataAlani();
+    const ac = el("button", { class: "dugme birincil" }, ikon("gonder"), t("Konuyu aç"));
+    const kapat = pencereAc({
+      baslik: tb("yeni konu"), genis: true,
+      govde: [hata, alan(t("Kategori"), kategori), alan(t("Başlık"), baslik, baslikSayaci),
+        alan(t("İçerik"), metin, null, yazmaIpuclari())],
+      dugmeler: [el("button", { class: "dugme", on: { click: () => kapat() } }, tb("vazgeç")), ac],
+    });
+    metin.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ac.click(); } });
+    ac.addEventListener("click", async () => {
+      ac.disabled = true;
+      try {
+        const r = await api("/api/forum/konu", { kategori: kategori.value, baslik: baslik.value, metin: metin.value });
+        delete D.forum.konuTaslaklari[taslakAnahtar()];
+        konuTaslaklariniKaydet();
+        kapat();
+        bildir(t("Konun açıldı."), "iyi");
+        D.forum.secili = r.id;
+        forumCiz();
+      } catch (e) {
+        hata.goster(e.message);
+      } finally {
+        ac.disabled = false;
+      }
+    });
   }
 
   // ── Bildirimler ───────────────────────────────────────────────────────
@@ -1380,9 +1643,12 @@
     }
     const kaynak = b.kaynak || "and";
     const hedef = b.hedef || "";
+    if (kaynak === "forum") {
+      forumAc(hedef);
+      return;
+    }
     if (kaynak === "and") {
-      if (hedef === "sohbet") git("sohbet");
-      else if (hedef.startsWith("ayarlar")) {
+      if (hedef.startsWith("ayarlar")) {
         const [, alt] = hedef.split("/");
         if (alt && ayarSekmeleri().some((s) => s[0] === alt)) D.ayarSekmesi = alt;
         git("ayarlar");
@@ -1799,10 +2065,10 @@
               el("div", { class: "on-rozetler" }, p.rol ? el("span", { class: "rozet rol" }, p.rol) : null,
                 p.github ? el("span", { class: "rozet kategori" }, "GitHub: " + p.github) : null))),
           onDurum, onBio, onBaglanti, onEtiketler,
-          forumVar() ? el("div", { class: "istatistikler" },
+          el("div", { class: "istatistikler" },
             el("div", { class: "istatistik" }, el("b", null, String(p.konuSayisi || 0)), el("span", null, t("Konu"))),
             el("div", { class: "istatistik" }, el("b", null, String(p.yanitSayisi || 0)), el("span", null, t("Yanıt"))),
-            el("div", { class: "istatistik" }, el("b", null, p.katilim ? new Date(p.katilim).toLocaleDateString(DIL) : "—"), el("span", null, t("İlk görülme")))) : null),
+            el("div", { class: "istatistik" }, el("b", null, p.katilim ? new Date(p.katilim).toLocaleDateString(DIL) : "—"), el("span", null, t("İlk görülme"))))),
         el("div", { class: "yan-baslik" }, t("Kimlik")),
         el("div", { class: "kutu kimlik-kutusu" }, kimlikSatiri(t("Peer ID"), p.peerID), kimlikSatiri(t("Genel anahtar"), p.anahtar), kurtarmaSatiri))));
     degisti();
@@ -3306,17 +3572,20 @@
   function erisimKomutlari() {
     const k = [];
     const ekle = (grup, ikonAd, ad, is, alt) => k.push({ grup, ikonAd, ad, is, alt });
-    ekle(t("Gezinme"), "sohbet", t("Sohbet"), () => git("sohbet"));
+    ekle(t("Gezinme"), "forum", t("Forum"), () => { D.forum.kategori = ""; D.forum.secili = null; git("forum"); });
     ekle(t("Gezinme"), "zil", t("Bildirimler"), () => git("bildirimler"));
     for (const [ad, ikonAd, etiket] of ayarSekmeleri()) {
       ekle(t("Gezinme"), ikonAd, t("Ayarlar") + " › " + t(etiket), () => { D.ayarSekmesi = ad; git("ayarlar"); });
     }
     ekle(t("Gezinme"), "bilgi", t("AND hakkında"), () => git("hakkinda"));
-    // Forumun kategorileri eklentinin menüsünden gelir (aşağıda); konular
-    // çekirdeğin özetinden.
     const v = D.forum.veri;
-    if (v && forumVar()) {
-      for (const konu of v.konular) ekle(t("Konular"), "sohbet", konu.baslik, () => forumAc("konu:" + konu.id), konu.yazar);
+    if (v) {
+      for (const kat of v.kategoriler.filter((x) => x.sayi > 0)) {
+        ekle(t("Kategoriler"), "forum", kat.etiket, () => { D.forum.kategori = kat.ad; D.forum.secili = null; git("forum"); }, String(kat.sayi));
+      }
+      for (const konu of v.konular) {
+        ekle(t("Konular"), "sohbet", konu.baslik, () => forumAc("konu:" + konu.id), konu.yazar);
+      }
     }
     for (const e of (D.oturum && D.oturum.menu) || []) {
       ekle(e.kategori, kategoriIkonu(e.kategoriKodu), e.etiket, () => eklentiGoster(e.ad));
@@ -3418,7 +3687,7 @@
     if (arayuzTusu(e)) return;
     if (katman && katman.children.length) return;
     if (!e.altKey || e.ctrlKey || e.metaKey) return;
-    const kisayol = { 1: "forum", 2: "sohbet", 3: "ayarlar", 4: "hakkinda" }[e.key];
+    const kisayol = { 1: "forum", 2: "bildirimler", 3: "ayarlar", 4: "hakkinda" }[e.key];
     if (kisayol) { e.preventDefault(); git(kisayol); }
   });
 
@@ -3433,6 +3702,10 @@
     if (uygulamaAlani && uygulamaAlani.classList.contains("mobil-menu-acik")) {
       mobilMenuAyarla(false);
       mobilAltCiz();
+      return true;
+    }
+    if (D.gorunum === "forum" && D.forum.secili && window.matchMedia("(max-width: 720px)").matches) {
+      forumListeyeDon();
       return true;
     }
     if (D.gorunum === "eklenti") {

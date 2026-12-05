@@ -1,10 +1,10 @@
 # AND Mobile (Android & iOS)
 
-The `mobile` package exposes AND's pure-Go core (`go-libp2p`, `modernc.org/sqlite`, forum, public chat, private messages, notification center, in-process built-in plugins, and the local responsive web UI server) through a **`gomobile bind`**-compatible API for Android and iOS.
+The `mobile` package exposes AND's pure-Go core (`go-libp2p`, `modernc.org/sqlite`, built-in Forum, notification center, and the local responsive web UI server) through a **`gomobile bind`**-compatible API for Android and iOS.
 
 ## Architecture
 
-- **Single process, no subprocesses:** Mobile OSes prohibit spawning external plugin binaries. Built-in plugins (**Forum** and **Private Chat**) run in-process via `arayuz.CalistirBoru` over in-memory `io.Pipe()` channels while still using scoped `pluginapi` tokens.
+- **Single process, built-in Forum:** Mobile OSes prohibit spawning external plugin binaries. Forum is built directly into the core UI and backend (no plugin required); additional plugins appear only when installed.
 - **Mobile-first UI:** `internal/masaustu/web` adapts automatically below `720px` with a bottom navigation bar, slide-over plugin drawer, safe-area insets, and hardware back-button support (`window.andGeri()`).
 - **Native mobile notifications:** `bildirim.Merkez` bridges directly into `mobile.BildirimDinleyici` → Android `NotificationManager` (via `AndService`) or iOS `UNUserNotificationCenter`.
 - **Security:** Local UI server binds strictly to `127.0.0.1` with a one-time bootstrap code and `HttpOnly; SameSite=Strict` cookie; Android cleartext HTTP is restricted exclusively to `127.0.0.1`.

@@ -18,7 +18,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/lucian95511/and/dil"
-	"github.com/lucian95511/and/internal/chatlog"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/githubverify"
@@ -37,21 +36,12 @@ type appScreen int
 
 const (
 	screenMenu appScreen = iota
-	screenChat
-	screenChatProfile
+	screenForum
 	screenSettings
 	screenIzin     // eklenti izin onayı (bkz. izin.go)
 	screenHakkinda // sürüm, yasal bildirim ve lisanslar (bkz. hakkinda.go)
 	screenKurallar // açılışta kurallar ve gizlilik onayı (bkz. hakkinda.go)
 )
-
-type chatMsg struct {
-	line       string
-	own        bool
-	authorKey  string
-	authorName string
-}
-type chatClosedMsg struct{}
 
 // UpdateReadyMsg, yeni sürümün indirildiğini bildirir; Eklentiler, aynı
 // sürümle güncellenen eklenti sayısıdır.
@@ -64,18 +54,6 @@ type peerTickMsg time.Time
 
 func peerTick() tea.Cmd {
 	return tea.Tick(5*time.Second, func(t time.Time) tea.Msg { return peerTickMsg(t) })
-}
-
-type chatBildirimTemizleMsg struct{}
-
-// chatBildirimTemizle, forum.go'daki forumBildirimTemizle ile aynı desen:
-// sohbet profili ban/unban bildirimini (banNotice) bir süre sonra
-// otomatik temizler — bunsuz issueChatBan/issueChatUnban'ın bildirimi
-// forum tarafının aksine hiç kendiliğinden kaybolmuyordu.
-func chatBildirimTemizle() tea.Cmd {
-	return tea.Tick(3*time.Second, func(time.Time) tea.Msg {
-		return chatBildirimTemizleMsg{}
-	})
 }
 
 // profileField identifies which field of the local identity's profile (if
@@ -120,9 +98,9 @@ type appModel struct {
 	profileStore *profile.Store
 	siteStore    *site.Store
 	dataDir      string
+	forumModel   tea.Model
 
-	chatStore *chatlog.Store
-	screen    appScreen
+	screen appScreen
 
 	// mod/modTopic: moderasyon (peer ban) sistemine erişim, nil olabilir
 	// (moderasyon topic'i açılamamışsa) — ban aksiyonu bu durumda gizlenir.
@@ -133,59 +111,6 @@ type appModel struct {
 	menuGroups  []string // menuItems ile paralel — her öğenin ağaç görünümünde ait olduğu dal ("Topluluk"/"Eklentiler"/"Sistem")
 	menuIndex   int
 	pluginByIdx []*pluginmgr.Plugin
-
-	chatInput    textinput.Model
-	chatViewport viewport.Model
-	chatLines    []string
-	chatOwn      []bool
-	// chatAuthorKeys/chatAuthorNames, chatLines/chatOwn ile paralel diziler
-	// — her satırın hangi AuthorKey/AuthorName'e ait olduğunu tutar (imzasız/
-	// eklenti kaynaklı satırlarda AuthorKey boş kalır, bkz. formatChatLine'ın
-	// çağrıldığı yerler). chatCursor ile seçilen mesajın profilini açmak
-	// (ctrl+p, bkz. handleChatKey) için gerekli — chatlog.Message'ın kendisi
-	// yalnızca satır render edilirken elde bulunur, sonrasında atılırdı.
-	chatAuthorKeys  []string
-	chatAuthorNames []string
-	// chatCursor, chatLines içinde "seçili" mesajın indeksidir — ↑/↓ ile
-	// taşınır (bkz. handleChatKey), syncChatViewport'ta vurgulanır ve ctrl+p
-	// ile o mesajın yazarının profilini açar. -1 (ya da mesaj yokken) "seçim
-	// yok" anlamına gelir.
-	chatCursor int
-	// chatFollow, viewport'un yeni gelen mesajlarda otomatik en alta
-	// kaydırılıp kaydırılmayacağını belirler — kullanıcı yukarı kaydırdığında
-	// false olur (geçmişi okurken yeni mesajlar seni yerinden oynatmasın
-	// diye), en alta geri dönüldüğünde ya da kendi mesajını gönderdiğinde
-	// tekrar true olur.
-	chatFollow bool
-	// chatNotice shows a send-failure message (e.g. "Gönderilemedi: ...")
-	// below the input box — cleared on the next successful send.
-	chatNotice string
-	// chatLineStart[i], i'nci mesajın chatViewport içindeki ilk satırıdır;
-	// son eleman toplam satır sayısıdır. Uzun mesajlar birden fazla satıra
-	// sarıldığından (bkz. syncChatViewport) imleci görünür tutmak için mesaj
-	// indeksi değil bu satır aralığı kullanılır (bkz. ensureChatCursorVisible).
-	chatLineStart []int
-
-	// chatProfilKey/chatProfilAd, screenChatProfile aktifken hangi yazarın
-	// profilinin gösterildiğini tutar — forum.go'daki profilKey/profilAd'ın
-	// chat tarafındaki eşdeğeri.
-	chatProfilKey string
-	chatProfilAd  string
-	// chatProfilCanBan/banIsFounder/banCert: ctrl+p ile bir kez hesaplanır
-	// (bkz. resolveBanAuthority).
-	chatProfilCanBan   bool
-	banIsFounder       bool
-	banCert            *moderation.ModeratorCert
-	chatProfilIsBanned bool
-	// banConfirming/banDurationIdx/banReasonInput: profil ekranında "b"
-	// ile açılan süre+sebep onay alt-durumu; unbanConfirming "u" ile
-	// açılan daha basit e/h onayı.
-	banConfirming   bool
-	banDurationIdx  int
-	banReasonInput  textinput.Model
-	unbanConfirming bool
-	banNotice       string
-	banNoticeErr    bool
 
 	settingsIdx  int
 	settingsTab  int // 0=Bilgi 1=Eklentiler 2=Temalar 3=Dil 4=Ağ
@@ -250,13 +175,13 @@ type themeChangedMsg struct{ theme ThemeConfig }
 func Run(ctx context.Context, id *stdcrypto.Identity, node *network.Node,
 	plugins []pluginmgr.Plugin, apiAddr string,
 	forumStore *forum.Forum, profileStore *profile.Store, siteStore *site.Store, dataDir string,
-	chatStore *chatlog.Store, mod *moderation.Moderator, modTopic *network.Topic,
+	mod *moderation.Moderator, modTopic *network.Topic,
 	updateCh <-chan UpdateReadyMsg, themeCh <-chan pluginapi.ThemeReq) error {
 
 	loadAndApplyTheme(dataDir)
 	ui.FrameTag = updater.Version
 
-	m := newAppModel(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dataDir, chatStore, mod, modTopic).kurallarOnayiIste()
+	m := newAppModel(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dataDir, mod, modTopic).kurallarOnayiIste()
 	p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithAltScreen())
 
 	if updateCh != nil {
@@ -307,7 +232,9 @@ func Run(ctx context.Context, id *stdcrypto.Identity, node *network.Node,
 		}()
 	}
 
-	if _, err := p.Run(); err != nil {
+	son, err := p.Run()
+	cikistaTaslaklariKaydet(son)
+	if err != nil {
 		return fmt.Errorf("tui: run app program: %w", err)
 	}
 	return nil
@@ -315,12 +242,8 @@ func Run(ctx context.Context, id *stdcrypto.Identity, node *network.Node,
 
 func newAppModel(ctx context.Context, id *stdcrypto.Identity, node *network.Node,
 	plugins []pluginmgr.Plugin, apiAddr string,
-	forumStore *forum.Forum, profileStore *profile.Store, siteStore *site.Store, dataDir string, chatStore *chatlog.Store,
+	forumStore *forum.Forum, profileStore *profile.Store, siteStore *site.Store, dataDir string,
 	mod *moderation.Moderator, modTopic *network.Topic) appModel {
-
-	chatIn := textinput.New()
-	chatIn.Placeholder = dil.T("mesaj…")
-	chatIn.CharLimit = 500
 
 	bioIn := textinput.New()
 	bioIn.Placeholder = dil.T("kendinden kısaca bahset…")
@@ -334,36 +257,19 @@ func newAppModel(ctx context.Context, id *stdcrypto.Identity, node *network.Node
 	linkIn.Placeholder = dil.T("github.com/kullanici-adi")
 	linkIn.CharLimit = profile.MaxLinkBytes
 
-	banIn := textinput.New()
-	banIn.Placeholder = dil.T("sebep…")
-	banIn.CharLimit = 256
-
-	for _, in := range []*textinput.Model{&chatIn, &bioIn, &statusIn, &linkIn, &banIn} {
+	for _, in := range []*textinput.Model{&bioIn, &statusIn, &linkIn} {
 		styleInput(in)
 	}
 
-	// Ana menü, ağaç görünümünde dallara ayrılır: Topluluk (Forum/Sohbet),
+	// Ana menü, ağaç görünümünde dallara ayrılır: Topluluk (Forum),
 	// eklentilerin kategorilerine göre birer dal (İletişim, İçerik, Yönetim…;
 	// bkz. pluginapi.EklentiKategorileri) ve Sistem (Ayarlar/Çıkış).
-	// menuGroups, menuItems ile paraleldir ve yalnızca viewMenu'nün dal
-	// başlıklarını nerede çizeceğini belirler — Enter/Space tuş işleyicileri
-	// (handleMenuKey) hâlâ etiket string'ine ya da pluginByIdx'e bakar,
-	// gruplamadan bağımsızdır.
-	// Forum artık bir eklentidir (Eklentiler/forum): kuruluysa Topluluk
-	// dalında Sohbet'in üstünde durur, kategori dallarında tekrarlanmaz.
-	var items []string
-	var byIdx []*pluginmgr.Plugin
-	var groups []string
-	for i := range plugins {
-		if plugins[i].Name() == forumEklentisi && plugins[i].Label() != "" {
-			items, byIdx, groups = append(items, plugins[i].Label()), append(byIdx, &plugins[i]), append(groups, dil.K("Topluluk"))
-			break
-		}
-	}
-	items, byIdx, groups = append(items, dil.K("Sohbet")), append(byIdx, nil), append(groups, dil.K("Topluluk"))
+	items := []string{dil.K("Forum")}
+	byIdx := []*pluginmgr.Plugin{nil}
+	groups := []string{dil.K("Topluluk")}
 	var menudekiler []int
 	for i := range plugins {
-		if plugins[i].Label() == "" || plugins[i].Manifest.Category == pluginapi.KategoriTema || plugins[i].Name() == forumEklentisi {
+		if plugins[i].Label() == "" || plugins[i].Manifest.Category == pluginapi.KategoriTema {
 			continue
 		}
 		menudekiler = append(menudekiler, i)
@@ -385,54 +291,26 @@ func newAppModel(ctx context.Context, id *stdcrypto.Identity, node *network.Node
 	byIdx = append(byIdx, nil, nil, nil)
 	groups = append(groups, dil.K("Sistem"), dil.K("Sistem"), dil.K("Sistem"))
 
-	// Sohbet geçmişi artık chatStore'un SQLite'a kalıcılaştırdığı,
-	// peer'lar arası senkronize edilen mesajlardan yükleniyor — bkz.
-	// internal/chatlog. "own" işareti, mesajın AuthorKey'inin bizim
-	// anahtarımızla eşleşip eşleşmediğine bakılarak hesaplanıyor.
-	var chatLines []string
-	var chatOwn []bool
-	var chatAuthorKeys []string
-	var chatAuthorNames []string
-	if chatStore != nil {
-		myKey := hex.EncodeToString(id.PublicKey())
-		for _, msg := range chatStore.All() {
-			chatLines = append(chatLines, formatChatLine(msg))
-			chatOwn = append(chatOwn, msg.AuthorKey == myKey)
-			chatAuthorKeys = append(chatAuthorKeys, msg.AuthorKey)
-			chatAuthorNames = append(chatAuthorNames, msg.AuthorName)
-		}
-	}
-
 	return appModel{
-		ctx:             ctx,
-		identity:        id,
-		node:            node,
-		plugins:         plugins,
-		apiAddr:         apiAddr,
-		forumStore:      forumStore,
-		profileStore:    profileStore,
-		siteStore:       siteStore,
-		dataDir:         dataDir,
-		chatStore:       chatStore,
-		mod:             mod,
-		modTopic:        modTopic,
-		chatFollow:      true,
-		screen:          screenMenu,
-		menuItems:       items,
-		menuGroups:      groups,
-		pluginByIdx:     byIdx,
-		chatInput:       chatIn,
-		chatViewport:    viewport.New(0, 0),
-		chatLines:       chatLines,
-		chatOwn:         chatOwn,
-		chatAuthorKeys:  chatAuthorKeys,
-		chatAuthorNames: chatAuthorNames,
-		chatCursor:      len(chatLines) - 1,
-		bioInput:        bioIn,
-		statusInput:     statusIn,
-		linkInput:       linkIn,
-		banReasonInput:  banIn,
-		tagSelected:     make(map[string]bool),
+		ctx:          ctx,
+		identity:     id,
+		node:         node,
+		plugins:      plugins,
+		apiAddr:      apiAddr,
+		forumStore:   forumStore,
+		profileStore: profileStore,
+		siteStore:    siteStore,
+		dataDir:      dataDir,
+		mod:          mod,
+		modTopic:     modTopic,
+		screen:       screenMenu,
+		menuItems:    items,
+		menuGroups:   groups,
+		pluginByIdx:  byIdx,
+		bioInput:     bioIn,
+		statusInput:  statusIn,
+		linkInput:    linkIn,
+		tagSelected:  make(map[string]bool),
 	}
 }
 
@@ -440,18 +318,6 @@ func (m appModel) Init() tea.Cmd {
 	return tea.Batch(
 		textinput.Blink,
 		peerTick(),
-		func() tea.Msg {
-			if m.chatStore != nil {
-				return listenForChat(m.chatStore.NewMessages())()
-			}
-			return nil
-		},
-		func() tea.Msg {
-			if m.chatStore != nil {
-				return listenForChatHistoryChange(m.chatStore.HistoryChanged())()
-			}
-			return nil
-		},
 	)
 }
 
@@ -462,26 +328,6 @@ func (m appModel) peerCount() int {
 	return len(m.node.Host.Network().Peers())
 }
 
-// formatChatLine renders m the way it's displayed in the chat viewport —
-// shared by the initial history load (newAppModel), live incoming messages
-// (listenForChat), and the local echo of our own sent messages (sendChat).
-func formatChatLine(m *chatlog.Message) string {
-	return fmt.Sprintf("[%s] %s: %s", m.SentAt.Local().Format("15:04"), m.AuthorName, m.Text)
-}
-
-func listenForChat(ch <-chan *chatlog.Message) tea.Cmd {
-	return func() tea.Msg {
-		msg, ok := <-ch
-		if !ok {
-			return chatClosedMsg{}
-		}
-		// own her zaman false: chatStore.NewMessages(), Publish'i yapan
-		// düğümün kendi mesajını filtreler (network.Topic.Messages) — bu
-		// kanaldan yalnızca BAŞKALARININ mesajları gelir.
-		return chatMsg{line: formatChatLine(msg), own: false, authorKey: msg.AuthorKey, authorName: msg.AuthorName}
-	}
-}
-
 func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case peerTickMsg:
@@ -489,11 +335,6 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.syncSettingsVP()
 		}
 		return m, peerTick()
-
-	case chatBildirimTemizleMsg:
-		m.banNotice = ""
-		m.banNoticeErr = false
-		return m, nil
 
 	case UpdateReadyMsg:
 		m.updateNotice = dil.F("%s indirildi — çıkışta otomatik yenilenir", msg.Version)
@@ -520,36 +361,8 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		vw := icGenislik(msg.Width)
-		// Çerçeve (4) + başlık ve açıklama (4) + ayraç, giriş ve iki satıra
-		// kadar kısayol (4) — sohbet ekranının sabit kısımları.
-		vh := msg.Height - 12
-		if vh < 4 {
-			vh = 4
-		}
-		m.chatViewport.Width = vw
-		m.chatViewport.Height = vh
-		m.chatInput.Width = vw
-		m.banReasonInput.Width = vw
-		// chatViewport, sohbet içeriği ile görüntülenen profil metni
-		// arasında paylaşılıyor (bkz. handleChatKey'deki ctrl+p) — hangi
-		// ekran aktifse yalnızca onun içeriği yeniden oluşturulmalı, aksi
-		// halde profil ekranındayken içerik sessizce sohbetle değişebilir.
-		if m.screen == screenChatProfile {
-			m.chatViewport.SetContent(profilMetni(m.chatViewport.Width, m.profileStore, m.forumStore, m.chatStore, m.siteStore, m.mod, m.chatProfilKey))
-		} else {
-			m.syncChatViewport()
-			if m.chatFollow {
-				m.chatViewport.GotoBottom()
-			} else {
-				// Yeniden boyutlandırma, kaydırılmış içeriği tamamen görünür
-				// hale getirmiş olabilir (ör. pencere büyütüldü) — bu durumda
-				// takibi otomatik olarak sürdür.
-				m.chatFollow = m.chatViewport.AtBottom()
-			}
-		}
 		// Çerçeve (4) + başlık (2) + sekmeler (2) + "daha fazla" (1) + ayraç
-		// ve iki satıra kadar kısayol (3) — eskiden 8 düşülüyordu ve ekran
-		// alttan taşıyordu.
+		// ve iki satıra kadar kısayol (3).
 		svh := msg.Height - 12
 		if svh < 4 {
 			svh = 4
@@ -566,10 +379,16 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case screenKurallar:
 			m.syncKurallarVP()
 		}
+		if m.screen == screenForum && m.forumModel != nil {
+			var cmd tea.Cmd
+			m.forumModel, cmd = m.forumModel.Update(msg)
+			return m, cmd
+		}
 		return m, nil
 
 	case backMsg:
 		m.screen = screenMenu
+		m.forumModel = nil
 		return m, nil
 
 	case openExternalPluginMsg:
@@ -665,74 +484,18 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncSettingsVP()
 		return m, nil
 
-	case chatMsg:
-		wasFollowing := m.chatFollow
-		m.chatLines = append(m.chatLines, msg.line)
-		m.chatOwn = append(m.chatOwn, msg.own)
-		m.chatAuthorKeys = append(m.chatAuthorKeys, msg.authorKey)
-		m.chatAuthorNames = append(m.chatAuthorNames, msg.authorName)
-		if wasFollowing {
-			// Kullanıcı zaten en yeni mesajı takip ediyordu — seçili imleç
-			// de yeni gelenle birlikte "en yeni"de kalsın.
-			m.chatCursor = len(m.chatLines) - 1
-		}
-		// chatViewport, sohbet içeriği ile görüntülenen profil metni arasında
-		// paylaşılıyor (bkz. WindowSizeMsg'deki aynı kontrol) — profil
-		// ekranındayken burada yeniden çizilmemeli, aksi halde gelen bir
-		// mesaj görüntülenen profili sessizce sohbetle değiştirir.
-		if m.screen != screenChatProfile {
-			m.syncChatViewport()
-			if wasFollowing {
-				m.chatViewport.GotoBottom()
-			}
-		}
-		if m.chatStore != nil {
-			return m, listenForChat(m.chatStore.NewMessages())
-		}
-		return m, nil
-
-	case chatHistoryChangedMsg:
-		// chatStore, canlı yayından değil bir peer senkronizasyonundan
-		// mesajlar aldı — bunlar zaten gösterilenlerden ESKİ olabileceği
-		// için (canlı akışın aksine) tek tek eklemek yerine tüm geçmişi
-		// All()'dan (kronolojik sırayla) baştan yüklüyoruz.
-		if m.chatStore != nil {
-			wasFollowing := m.chatFollow
-			myKey := hex.EncodeToString(m.identity.PublicKey())
-			m.chatLines = nil
-			m.chatOwn = nil
-			m.chatAuthorKeys = nil
-			m.chatAuthorNames = nil
-			for _, cm := range m.chatStore.All() {
-				m.chatLines = append(m.chatLines, formatChatLine(cm))
-				m.chatOwn = append(m.chatOwn, cm.AuthorKey == myKey)
-				m.chatAuthorKeys = append(m.chatAuthorKeys, cm.AuthorKey)
-				m.chatAuthorNames = append(m.chatAuthorNames, cm.AuthorName)
-			}
-			// Geriye eski mesajlar eklenmiş olabileceğinden eski chatCursor
-			// artık farklı bir mesajı işaret edebilir — takipteyse en
-			// yeniye, değilse en azından geçerli bir indekse sabitle.
-			switch {
-			case wasFollowing:
-				m.chatCursor = len(m.chatLines) - 1
-			case m.chatCursor >= len(m.chatLines):
-				m.chatCursor = len(m.chatLines) - 1
-			}
-			if m.screen != screenChatProfile {
-				m.syncChatViewport()
-				if wasFollowing {
-					m.chatViewport.GotoBottom()
-				}
-			}
-			return m, listenForChatHistoryChange(m.chatStore.HistoryChanged())
-		}
-		return m, nil
-
-	case chatClosedMsg:
-		return m, nil
-
 	case tea.KeyMsg:
+		if m.screen == screenForum && m.forumModel != nil {
+			var cmd tea.Cmd
+			m.forumModel, cmd = m.forumModel.Update(msg)
+			return m, cmd
+		}
 		return m.handleKey(msg)
+	}
+	if m.screen == screenForum && m.forumModel != nil {
+		var cmd tea.Cmd
+		m.forumModel, cmd = m.forumModel.Update(msg)
+		return m, cmd
 	}
 	return m, nil
 }
@@ -747,10 +510,6 @@ func (m appModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleIzinKey(msg)
 	case screenMenu:
 		return m.handleMenuKey(msg)
-	case screenChat:
-		return m.handleChatKey(msg)
-	case screenChatProfile:
-		return m.handleChatProfileKey(msg)
 	case screenSettings:
 		return m.handleSettingsKey(msg)
 	case screenHakkinda:
@@ -786,13 +545,13 @@ func (m appModel) handleMenuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case label == "Çıkış":
 			m.quitting = true
 			return m, tea.Quit
-		case label == "Sohbet":
-			m.screen = screenChat
-			m.chatInput.Focus()
-			m.chatFollow = true
-			m.chatCursor = len(m.chatLines) - 1
-			m.syncChatViewport()
-			m.chatViewport.GotoBottom()
+		case label == "Forum":
+			fm := newForumModel(m.ctx, m.forumStore, m.identity, m.profileStore, m.siteStore, m.dataDir, m.mod, m.modTopic)
+			initCmd := fm.Init()
+			sized, sizeCmd := fm.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+			m.forumModel = sized
+			m.screen = screenForum
+			return m, tea.Batch(initCmd, sizeCmd)
 		case label == "Ayarlar":
 			m.screen = screenSettings
 			m.settingsIdx = 0
@@ -808,367 +567,13 @@ func (m appModel) handleMenuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m appModel) handleChatKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "ctrl+c":
-		m.quitting = true
-		return m, tea.Quit
-	case "esc":
-		m.chatInput.Blur()
-		m.screen = screenMenu
-		return m, nil
-	case "enter":
-		return m.sendChat()
-	case "ctrl+p":
-		// Seçili mesajın (chatCursor) yazarının profilini aç — bkz.
-		// appModel.chatProfilKey'in doc yorumu. Düz "p" değil ctrl+p:
-		// chatInput her zaman odaktayken düz bir harf tuşu, kullanıcı
-		// mesajına "p" yazmaya çalışırken bunu yakalardı.
-		if m.chatCursor < 0 || m.chatCursor >= len(m.chatAuthorKeys) {
-			return m, nil
-		}
-		key := m.chatAuthorKeys[m.chatCursor]
-		if key == "" {
-			// İmzasız/eklenti kaynaklı bir mesaj — arkasında bir kriptografik
-			// kimlik yok, profillenecek biri yok.
-			return m, nil
-		}
-		m.chatProfilKey = key
-		m.chatProfilAd = m.chatAuthorNames[m.chatCursor]
-		m.screen = screenChatProfile
-		m.banConfirming = false
-		m.unbanConfirming = false
-		myKey := hex.EncodeToString(m.identity.PublicKey())
-		m.chatProfilCanBan, m.banIsFounder, m.banCert = resolveBanAuthority(m.mod, m.dataDir, myKey, key)
-		m.chatProfilIsBanned = false
-		if m.mod != nil {
-			_, m.chatProfilIsBanned = m.mod.AuthorBanInfo(key)
-		}
-		m.chatViewport.SetContent(profilMetni(m.chatViewport.Width, m.profileStore, m.forumStore, m.chatStore, m.siteStore, m.mod, key))
-		m.chatViewport.GotoTop()
-		return m, nil
-	case "up":
-		if m.chatCursor > 0 {
-			m.chatCursor--
-		}
-		m.chatFollow = false
-		m.syncChatViewport()
-		m.ensureChatCursorVisible()
-		return m, nil
-	case "down":
-		if m.chatCursor < len(m.chatLines)-1 {
-			m.chatCursor++
-		}
-		m.chatFollow = m.chatCursor >= len(m.chatLines)-1
-		m.syncChatViewport()
-		m.ensureChatCursorVisible()
-		return m, nil
-	case "pgup":
-		step := m.chatViewport.Height
-		if step < 1 {
-			step = 1
-		}
-		m.chatCursor -= step
-		if m.chatCursor < 0 {
-			m.chatCursor = 0
-		}
-		m.chatFollow = false
-		m.syncChatViewport()
-		m.ensureChatCursorVisible()
-		return m, nil
-	case "pgdown":
-		step := m.chatViewport.Height
-		if step < 1 {
-			step = 1
-		}
-		m.chatCursor += step
-		if m.chatCursor > len(m.chatLines)-1 {
-			m.chatCursor = len(m.chatLines) - 1
-		}
-		m.chatFollow = m.chatCursor >= len(m.chatLines)-1
-		m.syncChatViewport()
-		m.ensureChatCursorVisible()
-		return m, nil
-	}
-	var cmd tea.Cmd
-	m.chatInput, cmd = m.chatInput.Update(msg)
-	return m, cmd
-}
-
-// handleChatProfileKey, screenChatProfile aktifken tuş girdisini işler.
-// esc/q, paylaşılan chatViewport'u gerçek sohbet içeriğine geri döndürür
-// (syncChatViewport) — aksi halde profil metni ekranda kalırdı.
-func (m appModel) handleChatProfileKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.banConfirming {
-		return m.handleChatBanConfirmKey(msg)
-	}
-	if m.unbanConfirming {
-		return m.handleChatUnbanConfirmKey(msg)
-	}
-	switch msg.String() {
-	case "ctrl+c":
-		m.quitting = true
-		return m, tea.Quit
-	case "esc", "q":
-		m.screen = screenChat
-		m.syncChatViewport()
-		m.ensureChatCursorVisible()
-		return m, nil
-	case "b":
-		if m.chatProfilCanBan {
-			m.banConfirming = true
-			m.banDurationIdx = 0
-			m.banReasonInput.SetValue("")
-			m.banNotice = ""
-			return m, m.banReasonInput.Focus()
-		}
-	case "u":
-		if m.chatProfilCanBan && m.chatProfilIsBanned {
-			m.unbanConfirming = true
-			m.banNotice = ""
-		}
-	case "up", "k":
-		m.chatViewport.LineUp(1)
-	case "down", "j":
-		m.chatViewport.LineDown(1)
-	case "pgup":
-		m.chatViewport.HalfViewUp()
-	case "pgdown":
-		m.chatViewport.HalfViewDown()
-	case "g":
-		m.chatViewport.GotoTop()
-	case "G":
-		m.chatViewport.GotoBottom()
-	}
-	return m, nil
-}
-
-// handleChatBanConfirmKey, screenChatProfile içinde "b" ile açılan
-// süre+sebep onay alt-durumunu (banConfirming) işler.
-func (m appModel) handleChatBanConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "ctrl+c":
-		m.quitting = true
-		return m, tea.Quit
-	case "esc":
-		m.banConfirming = false
-		m.banReasonInput.Blur()
-		return m, nil
-	case "left", "up":
-		if m.banDurationIdx > 0 {
-			m.banDurationIdx--
-		}
-		return m, nil
-	case "right", "down":
-		if m.banDurationIdx < len(banDurationPresets)-1 {
-			m.banDurationIdx++
-		}
-		return m, nil
-	case "enter":
-		return m.issueChatBan()
-	}
-	var cmd tea.Cmd
-	m.banReasonInput, cmd = m.banReasonInput.Update(msg)
-	return m, cmd
-}
-
-// issueChatBan sends the ban confirmed via handleChatBanConfirmKey.
-func (m appModel) issueChatBan() (tea.Model, tea.Cmd) {
-	errNotice, label := issueBanCommon(m.ctx, m.mod, m.modTopic, m.identity.PrivateKey(), m.chatProfilKey, m.banIsFounder, m.banCert, m.banReasonInput.Value(), m.banDurationIdx)
-	if errNotice != "" {
-		m.banNotice = errNotice
-		m.banNoticeErr = true
-		return m, chatBildirimTemizle()
-	}
-	m.banConfirming = false
-	m.banReasonInput.Blur()
-	m.chatProfilIsBanned = true
-	m.banNotice = dil.F("%s banlandı (%s)", pluginui.Safe(m.chatProfilAd), label)
-	m.banNoticeErr = false
-	return m, chatBildirimTemizle()
-}
-
-// handleChatUnbanConfirmKey, screenChatProfile içinde "u" ile açılan basit
-// e/h onayını işler.
-func (m appModel) handleChatUnbanConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "ctrl+c":
-		m.quitting = true
-		return m, tea.Quit
-	case "esc", "h", "n":
-		m.unbanConfirming = false
-		return m, nil
-	case "e", "y", "enter":
-		return m.issueChatUnban()
-	}
-	return m, nil
-}
-
-// issueChatUnban sends the unban confirmed via handleChatUnbanConfirmKey.
-func (m appModel) issueChatUnban() (tea.Model, tea.Cmd) {
-	m.unbanConfirming = false
-	if errNotice := issueUnbanCommon(m.ctx, m.mod, m.modTopic, m.identity.PrivateKey(), m.chatProfilKey, m.banIsFounder, m.banCert); errNotice != "" {
-		m.banNotice = errNotice
-		m.banNoticeErr = true
-		return m, chatBildirimTemizle()
-	}
-	m.chatProfilIsBanned = false
-	m.banNotice = dil.F("%s adlı kullanıcının banı kaldırıldı", pluginui.Safe(m.chatProfilAd))
-	m.banNoticeErr = false
-	return m, chatBildirimTemizle()
-}
-
-// ensureChatCursorVisible, chatViewport'un görünür penceresini chatCursor'daki
-// mesajın TÜM satırlarını kapsayacak şekilde kaydırır. Uzun mesajlar
-// birden fazla satıra sarıldığından mesaj indeksi değil, syncChatViewport'un
-// hesapladığı chatLineStart satır aralığı kullanılır.
-func (m *appModel) ensureChatCursorVisible() {
-	if m.chatCursor < 0 || m.chatCursor+1 >= len(m.chatLineStart) {
-		return
-	}
-	start := m.chatLineStart[m.chatCursor]
-	end := m.chatLineStart[m.chatCursor+1] - 1
-	top := m.chatViewport.YOffset
-	bottom := top + m.chatViewport.Height - 1
-	switch {
-	case start < top:
-		m.chatViewport.SetYOffset(start)
-	case end > bottom:
-		m.chatViewport.SetYOffset(end - m.chatViewport.Height + 1)
-	}
-}
-
 // restyleInputs, metin kutularını etkin temaya göre yeniden biçimlendirir —
 // tema çalışma anında değiştiğinde (bkz. themeChangedMsg, Temalar sekmesi)
 // kutuların istem/yer tutucu renkleri eski temada kalmasın diye.
 func (m *appModel) restyleInputs() {
-	for _, in := range []*textinput.Model{&m.chatInput, &m.bioInput, &m.statusInput, &m.linkInput, &m.banReasonInput} {
+	for _, in := range []*textinput.Model{&m.bioInput, &m.statusInput, &m.linkInput} {
 		styleInput(in)
 	}
-}
-
-// sendChat signs, persists, and publishes text synchronously (not via a
-// tea.Cmd) — deliberately: Bubbletea runs tea.Cmds as independent
-// goroutines with no ordering guarantee between them, and Send stamps
-// SentAt at call time, so two quick "enter" presses racing as separate
-// commands could persist/display out of the order the user actually typed
-// them. Running inline on Update's single goroutine makes send order
-// exactly match keypress order; the work involved (one local SQLite write,
-// one GossipSub Publish that only queues locally rather than waiting on
-// remote peers) is fast enough not to visibly block input.
-func (m appModel) sendChat() (tea.Model, tea.Cmd) {
-	text := strings.TrimSpace(m.chatInput.Value())
-	if text == "" || m.chatStore == nil {
-		m.chatInput.SetValue("")
-		return m, nil
-	}
-
-	sent, err := m.chatStore.Send(m.ctx, text)
-	if err != nil {
-		m.chatNotice = dil.T("Gönderilemedi: ") + err.Error()
-	} else {
-		m.chatNotice = ""
-	}
-	// Send persists locally before attempting the network publish (see
-	// chatlog.Store.Send), so sent is non-nil even when err reports a
-	// publish failure — show the local echo regardless, matching what's
-	// actually now in the store, instead of silently discarding a message
-	// the user believes they sent. Kutu yalnızca mesaj kaydedildiyse
-	// boşalır; kaydedilemeyen metin düzeltilip yeniden gönderilebilsin diye
-	// kutuda kalır.
-	if sent != nil {
-		m.chatInput.SetValue("")
-		m.chatLines = append(m.chatLines, formatChatLine(sent))
-		m.chatOwn = append(m.chatOwn, true)
-		m.chatAuthorKeys = append(m.chatAuthorKeys, sent.AuthorKey)
-		m.chatAuthorNames = append(m.chatAuthorNames, sent.AuthorName)
-		m.chatCursor = len(m.chatLines) - 1
-		m.syncChatViewport()
-		m.chatViewport.GotoBottom()
-		m.chatFollow = true
-	}
-	return m, nil
-}
-
-func listenForChatHistoryChange(ch <-chan struct{}) tea.Cmd {
-	return func() tea.Msg {
-		if _, ok := <-ch; !ok {
-			return nil
-		}
-		return chatHistoryChangedMsg{}
-	}
-}
-
-// chatSatirParcala, formatChatLine'ın "[15:04] ad: metin" biçimini zaman ve
-// metin olarak geri ayırır — ad, paralel chatAuthorNames dizisinden bilinir.
-// Biçime uymayan bir satır (ok=false) olduğu gibi gösterilir.
-func chatSatirParcala(line, ad string) (zaman, metin string, ok bool) {
-	if ad == "" || len(line) < 8 || line[0] != '[' || line[6] != ']' || line[7] != ' ' {
-		return "", "", false
-	}
-	rest := line[8:]
-	if !strings.HasPrefix(rest, ad+": ") {
-		return "", "", false
-	}
-	return line[1:6], rest[len(ad)+2:], true
-}
-
-// syncChatViewport, sohbeti üç hizalı sütun olarak çizer: soluk saat, kişiye
-// özgü renkte ad (kendi adın vurgu renginde) ve metin. Uzun mesajlar metin
-// sütununa hizalı olarak alt satırlara sarılır; seçili mesajın tüm satırları
-// seçim zemininde gösterilir.
-func (m *appModel) syncChatViewport() {
-	w := m.chatViewport.Width
-	if w <= 0 {
-		w = 60
-	}
-	nameW := 4
-	for _, ad := range m.chatAuthorNames {
-		if nw := lipgloss.Width(pluginui.Safe(ad)); nw > nameW {
-			nameW = nw
-		}
-	}
-	if nameW > 14 {
-		nameW = 14
-	}
-	girinti := 2 + 5 + 2 + nameW + 2 // Row öneki + saat + boşluk + ad + boşluk
-
-	var out []string
-	m.chatLineStart = m.chatLineStart[:0]
-	for i, line := range m.chatLines {
-		m.chatLineStart = append(m.chatLineStart, len(out))
-		sel := i == m.chatCursor
-		ad := ""
-		if i < len(m.chatAuthorNames) {
-			ad = m.chatAuthorNames[i]
-		}
-		zaman, metin, ok := chatSatirParcala(line, ad)
-		if !ok || w-girinti < 12 {
-			for _, l := range strings.Split(ui.Wrap(pluginui.Safe(line), w-2), "\n") {
-				out = append(out, ui.Row(w, sel, ui.T(l)))
-			}
-			continue
-		}
-		renk := ui.AuthorColor(ad)
-		if i < len(m.chatAuthorKeys) && m.chatAuthorKeys[i] != "" {
-			renk = ui.AuthorColor(m.chatAuthorKeys[i])
-		}
-		if i < len(m.chatOwn) && m.chatOwn[i] {
-			renk = colorAccent
-		}
-		adHucre := ui.Truncate(pluginui.Safe(ad), nameW)
-		adHucre += strings.Repeat(" ", nameW-lipgloss.Width(adHucre))
-		satirlar := strings.Split(ui.Wrap(pluginui.Safe(metin), w-girinti), "\n")
-		out = append(out, ui.Row(w, sel,
-			ui.M(zaman+"  "),
-			ui.Seg{Text: adHucre + "  ", Color: renk, Bold: true},
-			ui.T(satirlar[0])))
-		for _, s := range satirlar[1:] {
-			out = append(out, ui.Row(w, sel, ui.T(strings.Repeat(" ", girinti-2)+s)))
-		}
-	}
-	m.chatLineStart = append(m.chatLineStart, len(out))
-	m.chatViewport.SetContent(strings.Join(out, "\n"))
 }
 
 func (m appModel) View() string {
@@ -1176,10 +581,11 @@ func (m appModel) View() string {
 		return ""
 	}
 	switch m.screen {
-	case screenChat:
-		return m.viewChat()
-	case screenChatProfile:
-		return m.viewChatProfile()
+	case screenForum:
+		if m.forumModel != nil {
+			return m.forumModel.View()
+		}
+		return m.viewMenu()
 	case screenSettings:
 		return m.viewSettings()
 	case screenIzin:
@@ -1193,89 +599,8 @@ func (m appModel) View() string {
 	}
 }
 
-// kimlikDurumu, sohbet başlık çubuğunun sağındaki kısa durum metnidir: eş
-// bağlantısı ve kendi adın.
-func (m appModel) kimlikDurumu() string {
-	name := m.identity.Name()
-	if name == "" {
-		name = dil.T("anonim")
-	}
-	ad := ui.S.Name.Render(pluginui.Safe(name))
-	if m.node == nil {
-		return ad
-	}
-	return esDurumu(m.peerCount()) + ui.S.Subtle.Render("  ·  ") + ad
-}
-
-func (m appModel) viewChat() string {
-	iw := icGenislik(m.width)
-
-	var b strings.Builder
-	b.WriteString(ui.Header(iw, []string{dil.T("Sohbet"), dil.T("Genel kanal")}, m.kimlikDurumu()) + "\n")
-	// Genel kanal herkese açık bir GossipSub konusudur: mesajlar imzalıdır
-	// ama uçtan uca ŞİFRELİ DEĞİLDİR — burada öyle iddia edilmemeli.
-	b.WriteString(ui.S.Muted.Render(dil.T("Herkese açık kanal · mesajlar imzalı, eşler arasında senkronize")) + "\n\n")
-
-	if len(m.chatLines) == 0 {
-		pad := m.chatViewport.Height/2 - 1
-		if pad < 0 {
-			pad = 0
-		}
-		b.WriteString(strings.Repeat("\n", pad))
-		b.WriteString(lipgloss.PlaceHorizontal(iw, lipgloss.Center, ui.S.Muted.Render(dil.T("Henüz mesaj yok — ilk mesajı sen yaz."))))
-		b.WriteString(strings.Repeat("\n", max(m.chatViewport.Height-pad-1, 0)))
-	} else {
-		b.WriteString(m.chatViewport.View())
-		if !m.chatViewport.AtBottom() {
-			b.WriteString("\n" + ui.S.Muted.Render(dil.T("  ↓ daha yeni mesajlar")))
-		}
-	}
-
-	var f strings.Builder
-	f.WriteString(ui.Divider(iw) + "\n")
-	f.WriteString(m.chatInput.View() + "\n")
-	if m.chatNotice != "" {
-		f.WriteString(ui.Notice(ui.KindError, m.chatNotice) + "\n")
-	}
-	f.WriteString(ui.KeyHints(iw, ui.H("↑↓", dil.T("mesaj seç")), ui.H("ctrl+p", dil.T("yazarın profili")), ui.H("enter", dil.T("gönder")), ui.H("esc", dil.T("ana menü"))))
-	return ui.Page(m.width, m.height, b.String(), f.String())
-}
-
-// viewChatProfile, chatCursor'daki mesajın yazarı için ctrl+p ile açılan
-// profil ekranını çizer — forum.go'daki forumGorunumProfil'in chat
-// tarafındaki eşdeğeri, aynı profilMetni içeriğini gösterir.
-func (m appModel) viewChatProfile() string {
-	iw := icGenislik(m.width)
-
-	var b strings.Builder
-	b.WriteString(ui.Header(iw, []string{dil.T("Sohbet"), dil.T("Profil"), pluginui.Safe(m.chatProfilAd)}, m.kimlikDurumu()) + "\n\n")
-	b.WriteString(m.chatViewport.View())
-	if !m.chatViewport.AtBottom() {
-		b.WriteString("\n" + ui.S.Muted.Render(dil.T("  ↓ daha fazla")))
-	}
-
-	if m.banConfirming {
-		b.WriteString(banOnayGorunumu(m.chatProfilAd, m.banDurationIdx, m.banReasonInput))
-	}
-	if m.unbanConfirming {
-		b.WriteString(unbanOnayGorunumu(m.chatProfilAd))
-	}
-
-	var f strings.Builder
-	f.WriteString(ui.Divider(iw) + "\n")
-	if m.banNotice != "" {
-		kind := ui.KindSuccess
-		if m.banNoticeErr {
-			kind = ui.KindError
-		}
-		f.WriteString(ui.Notice(kind, m.banNotice) + "\n")
-	}
-	f.WriteString(ui.KeyHints(iw, profilKisayollari(m.banConfirming, m.unbanConfirming, m.chatProfilCanBan, m.chatProfilIsBanned, dil.T("sohbete dön"))...))
-	return ui.Page(m.width, m.height, b.String(), f.String())
-}
-
-// profilKisayollari, profil ekranının (forum ve sohbet ortak) kısayol
-// satırıdır — onay alt-durumlarında yalnızca o durumun tuşları gösterilir.
+// profilKisayollari, profil ekranının kısayol satırıdır — onay
+// alt-durumlarında yalnızca o durumun tuşları gösterilir.
 func profilKisayollari(banOnay, unbanOnay, banlayabilir, banli bool, geri string) []ui.Hint {
 	switch {
 	case banOnay:
@@ -1527,7 +852,7 @@ func (m *appModel) syncSettingsVP() {
 	// Etiket sütunu Türkçede 18; daha uzun çevirilerde genişler.
 	labelW := etiketGenisligi(18, "Sürüm", "Platform", "Veri dizini", "Ad", "Genel anahtar", "Rol", "Aktivite",
 		"Kurtarma kodu", "Bio", "Durum", "Bağlantı", "Etiketler", "Peer ID", "Bağlantı durumu",
-		"Sohbet geçmişi", "Yasaklar", "Ağ", "Forum", "Toplam konu", "Toplam yanıt", "VS Code bağlantısı")
+		"Yasaklar", "Ağ", "Forum", "Toplam konu", "Toplam yanıt", "VS Code bağlantısı")
 	girinti := strings.Repeat(" ", labelW)
 	row := func(k, v string) string { return ui.KV(labelW, k, v) + "\n" }
 	// ipucu, bir alanın altındaki "x ile düzenle" türü küçük açıklamadır.
@@ -1710,7 +1035,6 @@ func (m *appModel) syncSettingsVP() {
 			dbSize = ui.S.Muted.Render(dil.T("yok"))
 		}
 		b.WriteString(row("forum.db", dbSize))
-		b.WriteString(row(dil.T("Sohbet geçmişi"), dil.F("%d mesaj", len(m.chatLines))+ui.S.Muted.Render(dil.T("  ·  forum.db içinde, senkronize"))))
 		if m.settingsBansCountStr != "" {
 			b.WriteString(row(dil.T("Yasaklar"), m.settingsBansCountStr))
 		}
@@ -2084,6 +1408,3 @@ func (m appModel) viewSettings() string {
 	f.WriteString(ui.KeyHints(iw, hints...))
 	return ui.Page(m.width, m.height, b.String(), f.String())
 }
-
-// forumEklentisi, forumu çizen eklentinin adıdır (bkz. Eklentiler/forum).
-const forumEklentisi = "forum"

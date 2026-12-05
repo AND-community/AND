@@ -36,6 +36,8 @@ const (
 
 	// KaynakAND, AND çekirdeğinin kendi ürettiği bildirimlerin kaynağıdır.
 	KaynakAND = "and"
+	// KaynakForum, sisteme gömülü Forum'un ürettiği bildirimlerin kaynağıdır.
+	KaynakForum = "forum"
 
 	// EnCokBildirim, bellekte ve diskte saklanan en fazla bildirim sayısıdır.
 	EnCokBildirim = 200

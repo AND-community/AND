@@ -1,4 +1,4 @@
-package main
+package tui
 
 // taslak.go — forumda yazılıp henüz gönderilmemiş yanıtların taslakları.
 //
@@ -132,11 +132,15 @@ func (t *yanitTaslaklari) kaydet() {
 }
 
 // cikistaTaslaklariKaydet, programın son modelindeki taslakları diske
-// işler: AND eklentiyi kapatırken (girdi kapanır, süreç sonlanır) yazarken
-// kayıt aralığına düşen son harfler kaybolmasın.
+// işler. AND bir tuşla değil bağlam iptaliyle (pencere kapatıldı, SIGTERM)
+// kapandığında da yazarken kayıt aralığına düşen son harfler kaybolmasın.
 func cikistaTaslaklariKaydet(son tea.Model) {
-	if m, ok := son.(model); ok {
-		m.taslaklar.kaydet()
+	app, ok := son.(appModel)
+	if !ok {
+		return
+	}
+	if fm, ok := app.forumModel.(forumModel); ok {
+		fm.taslaklar.kaydet()
 	}
 }
 

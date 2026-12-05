@@ -16,7 +16,7 @@ jobs:
       # Sürüme giren eklentiler, "klasör:ad" çiftleri. Ad, eklentinin
       # plugin.json'daki name alanıdır; AND eklentiyi ve güncelleyici sürüm
       # dosyasını bu adla bulur.
-      EKLENTILER: "admin:admin forum:forum ozel_chat:ozel_chat DeltaX:DeltaX site:site"
+      EKLENTILER: "admin:admin ozel_chat:ozel_chat DeltaX:DeltaX site:site"
     strategy:
       matrix:
         include:

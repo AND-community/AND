@@ -1,10 +1,10 @@
 # AND Mobil (Android & iOS)
 
-`mobile` paketi, AND'ın saf Go çekirdeğini (`go-libp2p`, `modernc.org/sqlite`, forum, genel sohbet, özel mesajlar, bildirim merkezi, gömülü eklentiler ve yerel mobil arayüz sunucusu) **`gomobile bind`** ile doğrudan Android ve iOS uygulamalarına gömer.
+`mobile` paketi, AND'ın saf Go çekirdeğini (`go-libp2p`, `modernc.org/sqlite`, yerleşik Forum, bildirim merkezi ve yerel mobil arayüz sunucusu) **`gomobile bind`** ile doğrudan Android ve iOS uygulamalarına gömer.
 
 ## Mimari
 
-- **Tek süreç, alt süreç yok:** Mobil işletim sistemleri eklenti çalıştırılabilir dosyalarını (`and-plugin-*`) başlatmaya izin vermez. Bu yüzden yerleşik eklentiler (**Forum** ve **Özel Chat**) `arayuz.CalistirBoru` + bellek içi `io.Pipe` üzerinden aynı sürecin içinde çalışır.
+- **Tek süreç, yerleşik Forum:** Mobil işletim sistemleri dış eklenti çalıştırılabilir dosyalarını (`and-plugin-*`) başlatmaya izin vermez. Forum doğrudan çekirdeğe gömülü olarak gelir; ek eklentiler yalnızca kurulduğunda görünür.
 - **Mobil duyarlı arayüz:** `internal/masaustu/web` arayüzü `720px` altında alt sekme çubuğu, açılır çekmece menü, güvenli alan (`safe-area-inset`) desteği ve Android geri tuşu köprüsüyle (`window.andGeri()`) çalışır.
 - **Gerçek telefon bildirimleri:** Go tarafındaki `bildirim.Merkez`, `mobile.BildirimDinleyici` geri çağrısıyla Android `NotificationManager` / iOS `UNUserNotificationCenter`'a bağlanır.
 - **Güvenlik:** Arayüz sunucusu yalnızca `127.0.0.1` üzerinde, tek kullanımlık açılış kodu ve `HttpOnly; SameSite=Strict` oturum çereziyle dinler; Android'de düz HTTP yalnızca `127.0.0.1` için açıktır (`network_security_config.xml`).

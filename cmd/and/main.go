@@ -507,7 +507,7 @@ func run() error {
 	plugins := pluginmgr.DiscoverWithState(dir)
 	bildirimMerkezi := bildirim.Yeni(dir)
 	bildirimKaynakIzinli := func(kaynak string) bool {
-		if kaynak == "" || kaynak == bildirim.KaynakAND {
+		if kaynak == "" || kaynak == bildirim.KaynakAND || kaynak == bildirim.KaynakForum {
 			return true
 		}
 		if masaustu != nil {
@@ -600,7 +600,7 @@ func run() error {
 
 	if masaustu != nil {
 		err = masaustu.Calistir(ctx, masaustuCekirdegi{
-			Kimlik: id, Dugum: node, Forum: forumStore, Sohbet: chatStore, Profil: profileStore,
+			Kimlik: id, Dugum: node, Forum: forumStore, Profil: profileStore,
 			Bildirim:   bildirimMerkezi,
 			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari,
 			Senkron: senkron.Status, OkunmamisDM: dmBroker.OkunmamisSayisi,
@@ -608,7 +608,7 @@ func run() error {
 			Harici: tui.HariciBaglanti,
 		})
 	} else {
-		err = tui.Run(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dir, chatStore, mod, modTopic, updateCh, themeCh)
+		err = tui.Run(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dir, mod, modTopic, updateCh, themeCh)
 	}
 	if m := olumcul.Load(); m != nil {
 		// Arayüz, bir arka plan işi panik yaptığı için kapatıldı.

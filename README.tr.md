@@ -75,7 +75,6 @@ Eklentiler/
   ozel_chat/        — özel mesajlaşma + dosya aktarımı eklentisi
   site/             — kişisel site oluşturma/düzenleme eklentisi
   ornek/            — API'nin çoğunu kullanan örnek eklenti
-  forum/            — forum: kategoriler, konular, yanıtlar, yeni konu ve taslaklar
   DeltaX/           — ayrı depo; derlemek için buraya klonlanır (bkz. Kaynaktan derleme)
 
 pluginapi/          — HERKESE AÇIK eklenti SDK'sı: eklenti HTTP API istemcisi ve sunucusu, tipler, manifest, izinler
@@ -103,16 +102,16 @@ internal/
   filemgr/          — parçalı dosya gönderme/alma; onay (consent) mekanizması
   githubverify/     — GitHub OAuth Device Flow ile hesap doğrulama
   bbcode/           — forum gövdesi için basit BBCode → terminal render
-  tui/              — Bubbletea TUI (menü, sohbet, profil, moderasyon, ayarlar; forum bir eklentidir)
+  tui/              — Bubbletea TUI (menü, yerleşik forum, profil, moderasyon, ayarlar)
   updater/          — GitHub Releases kontrolü ve uygulama güncelleme
 ```
 
 ### Veri akışı — forum konusu
 
 ```
-Kullanıcı → n tuşu (forum eklentisinde)
-                ↓  forum eklentisinin yeni konu formu
-            forum eklentisi → POST /api/v1/forum/post → AND → Forum.CreatePost()
+Kullanıcı → Yeni konu (masaüstü/mobil arayüz veya terminalde n tuşu)
+                ↓  yerleşik Forum
+            AND → Forum.CreatePost()
                 ↓  Ed25519 imzala
             GossipSub yayını (libp2p)
                 ↓
@@ -257,15 +256,12 @@ go build -o Eklentiler/admin/and-plugin-admin          ./Eklentiler/admin
 go build -o Eklentiler/ozel_chat/and-plugin-ozel_chat  ./Eklentiler/ozel_chat
 go build -o Eklentiler/site/and-plugin-site            ./Eklentiler/site
 
-go build -o Eklentiler/forum/and-plugin-forum          ./Eklentiler/forum
-
 # DeltaX ayrı bir depodur; önce Eklentiler/ altına klonla
 git clone https://github.com/AND-community/DeltaX.git   Eklentiler/DeltaX
 go build -o Eklentiler/DeltaX/and-plugin-DeltaX    ./Eklentiler/DeltaX
 ```
 
-Windows'ta her binary adına `.exe` uzantısı ekle. Forum eklentisi kurulu değilse forum ekranı
-olmaz (AND forumu öteki eşler için eşitlemeyi sürdürür).
+Windows'ta her binary adına `.exe` uzantısı ekle. Forum doğrudan AND'a gömülüdür (masaüstü, mobil ve terminal); ayrı eklenti gerekmez.
 
 ### ldflags — versiyon ve repo bilgisi
 
@@ -333,7 +329,6 @@ Eklentiler `and`'ın yanındaki `Eklentiler/` klasöründe, her biri kendi klas�
   andmod[.exe]
   Eklentiler/
     admin/      plugin.json  and-plugin-admin[.exe]
-    forum/      plugin.json  and-plugin-forum[.exe]
     ozel_chat/  plugin.json  and-plugin-ozel_chat[.exe]
     …
 ```
@@ -401,16 +396,16 @@ açılışlarda da kullanılır (bkz. [Arayüz dili](#arayüz-dili)). `ctrl+r` k
 AND varsayılan olarak terminal yerine kendi penceresinde, fareyle kullanılan bir arayüzle açılır.
 `and.exe`'ye çift tıklayınca açılan boş konsol penceresi hemen gizlenir; hiç görünmemesi için
 Windows kurulum paketindeki `and-masaustu.exe` kullanılabilir. Çekirdek aynıdır: kimlik, ağ, forum,
-sohbet, profil, temalar, dil ve eklentiler iki arayüzde de aynı veri dizinini kullanır; birinde
+profil, temalar, dil ve eklentiler iki arayüzde de aynı veri dizinini kullanır; birinde
 yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda yalnızca bir AND açık olabilir.
 
 - **Ekranlar:** giriş, kayıt (kurtarma kodu ve doğrulamasıyla), kurtarma koduyla geri yükleme,
-  kurallar onayı, genel sohbet, Ayarlar (profil, görünüm, dil, eklentiler, ağ), AND hakkında ve
-  eklentiler. Forum (kategoriler, arama, konu ve yanıtlar, `[code]` blokları, yeni konu) Forum
-  eklentisinin ekranıdır; o eklenti yoksa masaüstü Sohbet'le açılır. Ctrl+K hızlı erişim paleti
-  her ekrana, eklentiye ve konuya atlar.
+  kurallar onayı, sisteme gömülü **Forum** (kategoriler, arama, konu ve yanıtlar, `[code]` blokları,
+  yeni konu, taslaklar, kendi konusunu silme, yazar profilleri), Bildirimler, Ayarlar (profil, görünüm,
+  dil, eklentiler, ağ ve Windows'ta sistem tepsisinde arka planda çalışma), AND hakkında ve eklentiler.
+  Ctrl+K hızlı erişim paleti her ekrana, kategoriye, eklentiye ve konuya atlar.
 - **Eklentiler** AND'ın penceresinin içinde çalışır; kenar çubuğunda kategorilerine göre
-  gruplanır. Manifestinde `"ui"` bildiren bir eklenti (Forum, Özel Chat, Site, Yönetici Paneli ve
+  gruplanır. Manifestinde `"ui"` bildiren bir eklenti (Özel Chat, Site, Yönetici Paneli ve
   DeltaX öyle) ekranlarını AND'a gönderir; AND onları denetleyip kendi bileşenleriyle çizer, böylece
   her sistemde uygulamanın geri kalanı gibi görünürler. Öteki eklentiler terminal programlarıdır:
   Windows'ta pencerenin içindeki bir terminalde, Linux'ta bir terminal öykünücüsü penceresinde
@@ -419,8 +414,9 @@ yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda y
   başlar; çalışan eklentinin yanında yeşil bir nokta durur. İzin onayı terminal arayüzündekiyle
   aynıdır (bkz. [EKLENTILER.md](EKLENTILER.md)).
 - **Pencere:** Windows'ta AND'ın kendi penceresi, Windows 10/11 ile gelen WebView2 bileşeniyle
-  açılır (C derleyicisi gerekmez). WebView2 yoksa ve Linux/macOS'ta arayüz varsayılan tarayıcıda
-  açılır; sekme kapatılınca AND da kapanır.
+  açılır (C derleyicisi gerekmez). Pencere `X` ile kapatıldığında varsayılan olarak Windows sistem
+  tepsisine gizlenip arka planda çalışmayı sürdürür (**Ayarlar › Sistem**'den kapatılabilir).
+  WebView2 yoksa ve Linux/macOS'ta arayüz varsayılan tarayıcıda açılır; sekme kapatılınca AND da kapanır.
 - **Güvenlik:** Arayüzü yalnızca `127.0.0.1`'de, rastgele bir portta dinleyen yerel bir sunucu
   sunar. Pencere tek kullanımlık bir açılış koduyla oturum çerezi alır; çerezsiz, başka bir
   Host'tan ya da başka bir siteden gelen istekler reddedilir. Sayfalar sıkı bir içerik güvenliği
@@ -431,7 +427,7 @@ yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda y
 
 AND terminalin tamamını kullanır. Ana menünün üstünde amblem, kimliğin ve kısa sayılar yer alır.
 Altında solda menü ağacı, sağda seçili öğenin ayrıntısı bulunur: Forum için son konular ve
-kategori dağılımı, Sohbet için son mesajlar ve en çok yazanlar, eklentiler için açıklama, sürüm
+kategori dağılımı, eklentiler için açıklama, sürüm
 ve durum. Çok geniş terminallerde ayrıntının yanına ikinci bir sütun gelir. Dar ya da kısa
 terminallerde ayrıntı paneli ve büyük amblem kendiliğinden gizlenir.
 
@@ -440,25 +436,24 @@ terminallerde ayrıntı paneli ve büyük amblem kendiliğinden gizlenir.
 │                                                                                                    │
 │   █████╗ ███╗   ██╗██████╗                                                                         │
 │  ██╔══██╗████╗  ██║██╔══██╗      umut                                             Forum  142 konu  │
-│  ███████║██╔██╗ ██║██║  ██║      12D3KooW9r…dWngf13xEF                        Sohbet  1.204 mesaj  │
-│  ██╔══██║██║╚██╗██║██║  ██║      ● 4 eş bağlı                              Eklentiler  4 / 5 açık  │
+│  ███████║██╔██╗ ██║██║  ██║      12D3KooW9r…dWngf13xEF                      Eklentiler  3 / 4 açık │
+│  ██╔══██║██║╚██╗██║██║  ██║      ● 4 eş bağlı                                                      │
 │  ██║  ██║██║ ╚████║██████╔╝                                                                        │
 │  ╚═╝  ╚═╝╚═╝  ╚═══╝╚═════╝                                                                         │
 │                                                                                                    │
 │  ────────────────────────────────────────────────────────────────────────────────────────────────  │
 │                                                                                                    │
 │  ▾ Topluluk                    │  Forum                                              34 kategori   │
-│  ▌ ├── Forum                   │  Kategorilere ayrılmış konular. Bir konu yayınlandığı anda        │
-│    └── Sohbet                  │  eşlere yayılır ve 5 gün sonra kendiliğinden silinir.             │
+│  ▌ └── Forum                   │  Kategorilere ayrılmış konular. Bir konu yayınlandığı anda        │
+│                                │  eşlere yayılır ve 5 gün sonra kendiliğinden silinir.             │
+│  ▾ İletişim                    │                                                                   │
+│    └── Özel Chat               │  Son konular                                                      │
 │                                │                                                                   │
-│  ▾ İletişim                    │  Son konular                                                      │
-│    └── Özel Chat               │                                                                   │
-│                                │  ▸ libp2p ile NAT arkasından bağlantı nasıl kurulur?              │
-│  ▾ İçerik                      │    Go  ·  zeynep  ·  2 sa önce  ·  3 yanıt                        │
-│    └── Site                    │                                                                   │
-│                                │  ▸ Ed25519 imzalarında sık yapılan hatalar                        │
-│  ▾ Yönetim                     │    Siber Güvenlik  ·  mehmet  ·  5 sa önce                        │
-│    └── Yönetici Paneli         │                                                                   │
+│  ▾ İçerik                      │  ▸ libp2p ile NAT arkasından bağlantı nasıl kurulur?              │
+│    └── Site                    │    Go  ·  zeynep  ·  2 sa önce  ·  3 yanıt                        │
+│                                │                                                                   │
+│  ▾ Yönetim                     │  ▸ Ed25519 imzalarında sık yapılan hatalar                        │
+│    └── Yönetici Paneli         │    Siber Güvenlik  ·  mehmet  ·  5 sa önce                        │
 │                                │                                                                   │
 │  ▾ Geliştirme                  │                                                                   │
 │    └── DeltaX                  │                                                                   │
@@ -477,7 +472,7 @@ terminallerde ayrıntı paneli ve büyük amblem kendiliğinden gizlenir.
 > (İletişim, İçerik, Yönetim, Geliştirme, Araçlar; bilinen bir kategorisi olmayan eklenti "Diğer"e
 > düşer, tema eklentileri menüde görünmez).
 > Seçili eklentide `space` eklentiyi kapatır/açar; kapalı eklentinin yanında "kapalı" yazar.
-> `Label: ""` olan eklentiler menüde görünmez. Forum da bir eklentidir: Topluluk dalında Sohbet'in üstünde durur.
+> `Label: ""` olan eklentiler menüde görünmez. Forum doğrudan AND'a gömülüdür ve Topluluk dalında yer alır.
 > "Yönetici Paneli" girişi yalnızca kurucuya ya da geçerli (iptal edilmemiş) bir moderatör
 > sertifikası taşıyanlara görünür — başka hiçbir kullanıcı bu girişi hiç görmez.
 
@@ -742,7 +737,7 @@ AND eklentileri **bağımsız yürütülebilir programlardır**. Her eklenti ayr
 4. Eklenti, `AND_API_ADDR` üzerinden AND'a HTTP istekleri göndererek kimlik, forum, DM ve dosya işlemlerini gerçekleştirir.
 5. Terminal arayüzünde eklenti TUI'sı kapandığında AND terminali geri alır.
 
-> Forum, Özel Chat, Site, Yönetici Paneli ve DeltaX masaüstü uygulamasında AND'ın kendi arayüzüyle
+> Özel Chat, Site, Yönetici Paneli ve DeltaX masaüstü uygulamasında AND'ın kendi arayüzüyle
 > açılır (arayüz kipi, bkz. EKLENTILER.md).
 
 ### Bağımsız harici araçlar (ör. VS Code eklentisi)
@@ -781,7 +776,6 @@ otomatik/hatalı bir kullanımda devreye girip `429 Too Many Requests` döner.
 | Binary | Menü Etiketi | Açıklama |
 |--------|-------------|----------|
 | `and-plugin-admin` | Yönetici Paneli | Konular/Banlar/Geçmiş sekmeleri (kurucu/moderatör) + Moderatörler sekmesi (yalnızca kurucu) — bkz. [Eklentiler/admin/README.md](Eklentiler/admin/README.md) |
-| `and-plugin-forum` | Forum | Kategoriler, konular (canlı), okuma ve taslaklı yanıt, kategori başına taslaklı yeni konu, kendi konusunu silme, yazar profili — bkz. [Eklentiler/forum/README.md](Eklentiler/forum/README.md) |
 | `and-plugin-ozel_chat` | Özel Chat | Doğrudan P2P mesajlaşma: konuşma listesi ve okunmamış sayıları, oturum geçmişi, dosya gönderme ve gelen dosya onayı (bkz. [Eklentiler/ozel_chat/README.md](Eklentiler/ozel_chat/README.md)) |
 | `and-plugin-DeltaX` | DeltaX | Özel gruplar + kendi sürüm kontrol sistemi; P2P uçtan uca şifreli senkronizasyon (ayrı depo: [AND-community/DeltaX](https://github.com/AND-community/DeltaX)) |
 | `and-plugin-site` | Site | Kendi çok sayfalı kişisel siteni oluştur/düzenle/sil — rol kısıtlaması yok (bkz. [Eklentiler/site/README.md](Eklentiler/site/README.md)) |

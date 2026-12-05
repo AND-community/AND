@@ -312,7 +312,7 @@ func discoverHarici(dataDir string, yerlesik []Plugin) []Plugin {
 				break
 			}
 		}
-		if cakisiyor || !GecerliAd(ad) || filepath.Base(k.Program) != k.Program {
+		if cakisiyor || yerlesikEklentiMi(ad) || !GecerliAd(ad) || filepath.Base(k.Program) != k.Program {
 			continue
 		}
 		klasor := filepath.Join(dizin, ad)
