@@ -29,10 +29,15 @@ ziyaretçi, sitenin adresini ve sayfadaki kodu AND'a yazarak girer.
 Platformunu seç. Her kütüphane tek, bağımlılıksız bir dosyadır, MIT lisanslıdır ve girişleri aynı yolla
 doğrular (dördü de [`testdata/vektorler.json`](testdata/vektorler.json)'daki test vektörlerinden geçer).
 
+[Kurulum sayfası](https://and-community.vercel.app/tr/gelistiriciler/and-ile-giris/) bu adımları adresin
+ve seçeneklerin yerleştirilmiş olarak yazar, çalışan bir kurulumu da tarayıcından denetler.
+
 ### WordPress
 
-1. Eklentiyi oluştur: `node giris/wordpress/paketle.js` (`giris/wordpress/dist/and-giris.zip`'i yazar).
-2. WordPress'te: Eklentiler › Yeni eklenti ekle › Eklenti yükle › `and-giris.zip` › Şimdi kur › Etkinleştir.
+1. [and-giris-1.0.0.zip](https://and-community.vercel.app/assets/indir/and-giris-1.0.0.zip)'i indir
+   (ya da kendin oluştur: `node giris/wordpress/paketle.js`, `giris/wordpress/dist/and-giris.zip`'e bayt
+   bayt aynı dosyayı yazar).
+2. WordPress'te: Eklentiler › Yeni eklenti ekle › Eklenti yükle › zip › Şimdi kur › Etkinleştir.
 
 Hepsi bu: düğme giriş ve kayıt sayfalarındadır. Yeni hesaplar WordPress'in "Herkes kayıt olabilir"
 ayarına uyar; var olan kullanıcılar AND'ı profil sayfalarından bağlar. Ayarlar › AND ile giriş'te birkaç

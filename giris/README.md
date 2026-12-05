@@ -33,10 +33,15 @@ local only, *önek* = prefix, *depo* = store, *geliştirici* = developer, *sonra
 Pick your platform. Each library is one dependency-free file, MIT-licensed, and verifies sign-ins the
 same way (all four pass the test vectors in [`testdata/vektorler.json`](testdata/vektorler.json)).
 
+The [setup page](https://and-community.vercel.app/gelistiriciler/and-ile-giris/) writes these steps with
+your address and options filled in, and checks a running setup from your browser.
+
 ### WordPress
 
-1. Build the plugin: `node giris/wordpress/paketle.js` (writes `giris/wordpress/dist/and-giris.zip`).
-2. In WordPress: Plugins › Add New Plugin › Upload Plugin › `and-giris.zip` › Install Now › Activate.
+1. Download [and-giris-1.0.0.zip](https://and-community.vercel.app/assets/indir/and-giris-1.0.0.zip)
+   (or build it: `node giris/wordpress/paketle.js` writes `giris/wordpress/dist/and-giris.zip`, byte for
+   byte the same file).
+2. In WordPress: Plugins › Add New Plugin › Upload Plugin › the zip › Install Now › Activate.
 
 That's all: the button is on the login and registration pages. New accounts follow WordPress's
 "Anyone can register" setting; existing users link AND on their profile page. Settings › Sign in with
