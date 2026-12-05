@@ -37,6 +37,7 @@ import (
 	"github.com/lucian95511/and/internal/storage"
 	"github.com/lucian95511/and/internal/tui"
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
 
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -192,6 +193,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// Tarayıcı bir sitenin and:// giriş bağlantısını açtıysa ve AND zaten
+	// açıksa bağlantı ona devredilir; bu süreç arayüz açmadan biter.
+	girisBag := girisBaglantisi(os.Args[1:])
+	if girisBag != "" && webgiris.Devret(dir, girisBag) {
+		return nil
+	}
 	// Aynı veri dizininde ikinci bir AND açılmaz: iki süreç aynı dosyalara
 	// yazınca biri diğerinin kaydettiklerini (DM geçmişi, giden kutusu,
 	// yasak listeleri…) sessizce ezerdi.
@@ -209,6 +216,15 @@ func run() error {
 	// Arayüz dili: AND_DIL, yoksa Ayarlar'da (ya da giriş ekranında) seçilen,
 	// yoksa Türkçe.
 	dil.Baslat(dir)
+
+	// AND ile Giriş (web sitelerine AND kimliğiyle giriş): köprü kimlik
+	// açılmadan dinler; and:// bağlantısı kimlik açılınca işlenir.
+	webGirisCtx, webGirisIptal := context.WithCancel(context.Background())
+	defer webGirisIptal()
+	webGiris := webGirisKur(webGirisCtx, dir, girisBag)
+	if webGiris != nil {
+		webGirisSema(webGiris.Ayarlar().Acik)
+	}
 
 	var (
 		id       *stdcrypto.Identity
@@ -231,6 +247,10 @@ func run() error {
 		}
 	} else if id, err = tui.Login(identityFile, dir); err != nil {
 		return err
+	}
+	if webGiris != nil {
+		webGiris.KimlikAyarla(id)
+		tui.WebGiris, tui.WebGirisSema = webGiris, webGirisSema
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -536,6 +556,7 @@ func run() error {
 			// bırakılır: eski sürecin geç gelen bir DM'yi diske yazması yeni
 			// sürecin kayıtlarını ezebilirdi.
 			_ = node.Close()
+			webGirisIptal() // köprü portları yeni sürüme kalsın
 			_ = kilit.Birak()
 			fmt.Fprintln(os.Stderr, dil.T("Yeni sürüm yeniden başlatılıyor..."))
 			_ = updater.SelfRestart()
@@ -557,7 +578,7 @@ func run() error {
 			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari,
 			Senkron: senkron.Status, OkunmamisDM: dmBroker.OkunmamisSayisi,
 			Uyari: tui.BaslangicUyarisi, Kurucu: isFounder, Guncelleme: updateCh, Tema: themeCh,
-			Harici: tui.HariciBaglanti,
+			Harici: tui.HariciBaglanti, WebGiris: webGiris, WebGirisSema: webGirisSema,
 		})
 	} else {
 		err = tui.Run(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dir, chatStore, mod, modTopic, updateCh, themeCh)

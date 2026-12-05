@@ -380,3 +380,19 @@ func TestAyarlar_WebGirisYok(t *testing.T) {
 		t.Fatalf("servis yokken bilgi gösterilmeli:\n%s", duz)
 	}
 }
+
+// TestAyarlar_WebGirisSemaKancasi: AND ile Giriş açılıp kapanınca and://
+// kaydı da güncellenir (geliştirici kipi kayda dokunmaz).
+func TestAyarlar_WebGirisSemaKancasi(t *testing.T) {
+	var cagrilar []bool
+	eski := WebGirisSema
+	WebGirisSema = func(acik bool) { cagrilar = append(cagrilar, acik) }
+	t.Cleanup(func() { WebGirisSema = eski })
+	m := dilTestModeli(t, 100, 40)
+	webGirisle(t, m, false)
+	m = webGirisSekmesiAc(t, m)
+	m = tusla(t, m, " ", " ", "down", " ")
+	if len(cagrilar) != 2 || cagrilar[0] || !cagrilar[1] {
+		t.Fatalf("and:// kancası kapat/aç için çağrılmalıydı: %v", cagrilar)
+	}
+}

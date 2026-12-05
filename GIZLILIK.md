@@ -1,6 +1,6 @@
 # Gizlilik Bildirimi
 
-**Sürüm 3** · 13 Kasım 2026
+**Sürüm 4** · 5 Aralık 2026
 
 Bu bildirim, AND'ın hangi verileri işlediğini, nerede sakladığını ve kimlerin görebileceğini
 anlatır. AND bir yazılımdır: ağı işleten, kullanıcı verilerini toplayan ya da saklayan merkezi
@@ -22,6 +22,9 @@ ilk açılışta [Kullanım Koşulları](KULLANIM_KOSULLARI.md) ile birlikte ona
   düğümü senin o an hangi AND düğümlerine bağlı olduğunu öğrenebilir.
 - Özel mesajlar iki uç arasında şifrelenir; kimin kiminle ne zaman konuştuğu ise ağdan tamamen
   gizlenemez.
+- Bir web sitesine AND ile giriş yaparsan, yalnızca senin onayınla o siteye özel bir kimlik ve
+  seçtiğin bilgiler (görünen adın, istersen AND kimliğin) gider; giriş yaptığın siteler bu cihazda
+  listelenir.
 - AND kullanım istatistiği (telemetri) toplamaz.
 
 ---
@@ -49,6 +52,9 @@ her eşin cihazına kopyalanır.
 | Ayarlar (tema, dil, eklenti izinleri, kurallar onayı) | `theme.json`, `dil.json`, `plugins_state.json`, `kurallar_onayi.json` | Yalnızca sen | Sen silene kadar |
 | Bilinen eşler | `bilinen_esler.json`: daha önce bağlandığın AND düğümlerinin Peer ID'leri, adresleri ve son görülme zamanları (en çok 256); açılışta onlara önce bağlanmak için | Yalnızca sen | 30 gün görülmeyen silinir |
 | Ağ ayarı | `ag.json`: dinlenen sabit port | Yalnızca sen | Sen silene kadar |
+| AND ile Giriş ayarı | `web_giris.json`: açık mı, geliştirici kipi | Yalnızca sen | Sen silene kadar |
+| Bağlı siteler | `giris_siteler.json`: AND ile giriş yaptığın sitelerin adresi ve adı, ilk ve son giriş zamanı, sitenin istedikleri ve senin paylaştıkların (görünen ad, AND kimliği), "hatırla" seçimi | Yalnızca sen | Ayarlar › Web siteleriyle giriş'te "Unut"a basana ya da sen silene kadar |
+| Devir anahtarı | `giris_devir.anahtar`: yerel köprünün portu ve rastgele bir anahtar; tarayıcının açtığı `and://` bağlantısını açık AND'a iletmek için | Yalnızca sen | Her açılışta yenilenir |
 | Dışarıdan kurduğun eklentiler | `eklentiler/<ad>/` (eklentinin dosyaları) ve `eklentiler/kurulumlar.json` (her eklentinin adı, sürümü, kurduğun klasör ya da adres, kurulma zamanı ve dosyalarının SHA-256 özetleri) | Yalnızca sen | `and eklenti kaldir` ile kaldırana kadar |
 | Veritabanı yedekleri | `yedek/` (yalnızca bu cihaz); `forum.db`'nin kopyaları, şifresiz | Yalnızca sen | Günlük yedekler en çok 3 gün, sürüm yükseltmesinden önce alınanlar en çok 7 gün; silinen ya da süresi dolan içerik bu sürede yedekte kalabilir |
 | Gönderilmemiş forum yanıtları | `yanit_taslaklari.json`; şifresiz | Yalnızca sen | Yanıt gönderilene ya da 30 gün geçene kadar |
@@ -75,6 +81,15 @@ cihazının güvenliği sana bağlıdır.
   adresini ve bağlantının varlığını görür; içerik şifreli kaldığı için okuyamaz.
 - **GitHub:** Güncelleme denetimi için GitHub'ın sürüm API'sine bağlanılır; GitHub IP adresini ve
   AND sürümünü görür. GitHub hesabını doğrularsan GitHub'ın OAuth akışı kullanılır.
+- **Web siteleri (AND ile Giriş):** Bir sitenin "AND ile kaydol" düğmesine basıp onaylarsan site,
+  yalnızca kendisine özel, AND kimliğinden ve sitenin alan adından türetilen bir kimlik alır;
+  siteler seni bununla birbirleriyle eşleştiremez. Site isterse ve sen seçersen görünen adın ve AND
+  kimliğin (Peer ID'n ve onu kanıtlayan, o siteye bağlı bir imza) da gider; AND kimliğini
+  paylaştığın siteler seni ağdaki kimliğinle eşleştirebilir. Onaylamazsan siteye hiçbir kişisel
+  bilgi gitmez. Tarayıcı AND'a bu bilgisayardaki yerel köprüden (`127.0.0.1`) ulaşır; bu yolda AND
+  dışarıya bağlanmaz. `and://` bağlantısıyla ya da kodla girişte AND siteye HTTPS ile kendisi
+  bağlanır: site IP adresini ve AND sürümünü görür. Siteye giden bilgileri site kendi gizlilik
+  politikasıyla işler; AND'ın geliştiricileri bu bilgileri görmez.
 - **Telemetri yoktur:** AND kullanım istatistiği, hata raporu ya da benzeri bir veriyi hiçbir
   yere göndermez.
 
@@ -116,6 +131,8 @@ açıklarını herkese açık bir issue yerine oradaki adrese bildir.
 Bu bildirimde kullanıcıyı etkileyen bir değişiklik olursa sürüm numarası artırılır; AND yeni
 sürümü bir sonraki açılışta yeniden onaya sunar.
 
+- **Sürüm 4** (5 Aralık 2026): AND ile Giriş eklendi: web sitelerine onayınla giden bilgiler, AND'ın
+  bu yolla sitelere bağlanması ve bu cihazda tutulan Bağlı siteler listesi (bkz. 2. ve 3. bölüm).
 - **Sürüm 3** (13 Kasım 2026): eş değişimi (bağlı olduğun AND düğümlerinin öteki AND düğümlerine
   söylenmesi), eşlerin gördüğü AND sürümü, bu cihazda tutulan bilinen eşler listesi ve sabit dinleme
   portu eklendi (bkz. 2. ve 3. bölüm).

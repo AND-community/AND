@@ -59,6 +59,7 @@ Kullanıcı kimliği bir BIP-39 anımsatıcısından (12 sözcük) türetilen Ed
 | Terminal arayüzü | [Bubbletea](https://github.com/charmbracelet/bubbletea) tabanlı, tam ekran TUI (`and --terminal`); AND, eklentiler ve AND Arama Motoru aynı tasarım sistemini paylaşır (`ui`) |
 | Temalar | 10 yerleşik tema (Klasik, Turkuaz, Gece Moru, Kehribar, Orman, Gül, Okyanus, Gün Batımı, Lavanta, Mono), masaüstü arayüzünde özel vurgu rengi + tema eklentileri; seçilen tema eklentilere ve VS Code paneline de yansır |
 | Arayüz dilleri | Türkçe (varsayılan), English, Deutsch, Español, Français, Русский; Ayarlar → Dil ya da giriş ekranında `ctrl+l` ile anında değişir — bkz. [Arayüz dili](#arayüz-dili) |
+| AND ile giriş | Web siteleri "AND ile kaydol" düğmesi ekleyebilir: e-posta ya da parola olmadan, her siteye ayrı bir kimlikle ve yalnızca senin onayınla giriş — bkz. [AND ile giriş](#and-ile-giriş) |
 
 ---
 
@@ -387,6 +388,7 @@ arayüzü açmadan yanıt verir ve seçili arayüz diline uyar:
 | `-h`, `--help` | Bayrakların listesi |
 | `--terminal`, `--tui` | Arayüzü açar, ama kendi penceresi yerine tam ekran terminalde |
 | `--masaustu`, `--desktop` | Masaüstü arayüzünü açar (varsayılan; SSH'ta bile) |
+| `--giris <bağlantı>` | Bir web sitesinin `and://` giriş bağlantısını açar (tarayıcı kullanır; AND zaten açıksa bağlantıyı ona iletip çıkar) |
 | `eklenti …` / `plugin …` | Eklenti komutları: `liste`, `kur`, `kaldir`, `dogrula`, `yeni` (bkz. [Eklenti kurmak](#eklenti-kurmak)); `and eklenti yardim` hepsini listeler |
 
 Hata bildirirken `and --version` çıktısını ekle.
@@ -404,7 +406,7 @@ sohbet, profil, temalar, dil ve eklentiler iki arayüzde de aynı veri dizinini 
 yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda yalnızca bir AND açık olabilir.
 
 - **Ekranlar:** giriş, kayıt (kurtarma kodu ve doğrulamasıyla), kurtarma koduyla geri yükleme,
-  kurallar onayı, genel sohbet, Ayarlar (profil, görünüm, dil, eklentiler, ağ), AND hakkında ve
+  kurallar onayı, genel sohbet, Ayarlar (profil, görünüm, dil, eklentiler, web siteleriyle giriş, ağ), AND hakkında ve
   eklentiler. Forum (kategoriler, arama, konu ve yanıtlar, `[code]` blokları, yeni konu) Forum
   eklentisinin ekranıdır; o eklenti yoksa masaüstü Sohbet'le açılır. Ctrl+K hızlı erişim paleti
   her ekrana, eklentiye ve konuya atlar.
@@ -425,6 +427,35 @@ yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda y
   Host'tan ya da başka bir siteden gelen istekler reddedilir. Sayfalar sıkı bir içerik güvenliği
   politikasıyla sunulur ve ağdan gelen içerik hiçbir zaman HTML olarak işlenmez.
 - Masaüstünde konsol olmadığından günlükler veri dizinindeki `and.log`'a yazılır.
+
+### AND ile giriş
+
+"AND ile kaydol" düğmesi olan web sitelerine e-posta ya da parola vermeden, AND kimliğinle
+girebilirsin. Site sahipleri düğmeyi nasıl ekleyeceklerini [giris/](giris/) klasöründe bulur;
+protokol [giris/PROTOKOL.md](giris/PROTOKOL.md)'dedir.
+
+- **Onay:** Düğmeye basınca AND, hangi sitenin ne istediğini sorar: masaüstünde pencere öne gelir
+  ve bir onay penceresi açılır, terminal arayüzünde bir onay ekranı (`space` işaretler, `e` onaylar,
+  `esc` vazgeçer). Sayfadaki 8 karakterlik kod AND'da gösterilenle aynı olmalıdır. Sen onaylamadan
+  siteye hiçbir şey gitmez; reddedersen site yalnızca reddedildiğini öğrenir.
+- **Ne paylaşılır:** Her site yalnızca kendisine özel bir kimlik alır (anahtarı AND kimliğinden ve
+  sitenin alan adından türetilir); siteler seni birbirleriyle eşleştiremez. Site isterse görünen
+  adını, ayrıca istersen AND kimliğini (Peer ID ve onu kanıtlayan, o siteye bağlı bir imza)
+  paylaşabilirsin. Site birini zorunlu tutuyorsa onay penceresi bunu söyler.
+- **İki yol:** Tarayıcı AND'a bu bilgisayardaki yerel köprüden (`127.0.0.1`, 47391–47393 portları)
+  ulaşır; isteğin hangi siteden geldiğini tarayıcı doğrular ve "bu siteyi hatırla" seçilebilir
+  (bir dahaki sefere sormadan giriş). Tarayıcı izin vermezse ya da köprüye ulaşamazsa düğme bir
+  `and://` bağlantısı açar; o zaman AND siteye HTTPS ile kendisi bağlanır ve sayfadaki kodu
+  karşılaştırmanı ister. Bu yolda hatırlama yoktur, her seferinde sorulur.
+- **Kodla giriş:** Başka bir cihazdaki (ör. telefondaki) sayfada AND ile giriş yapıyorsan sayfanın
+  gösterdiği adresi ve kodu Ayarlar › Web siteleriyle giriş › Kodla giriş'e yaz.
+- **Bağlı siteler:** AND ile giriş yaptığın siteler aynı sekmede listelenir. "Unut" bu bilgisayardaki
+  kaydı ve hatırlamayı siler; sitedeki hesabın silinmez. Sekmedeki anahtar AND ile Giriş'i tamamen
+  kapatır: köprü dinlemez, `and://` bağlantıları reddedilir. **Geliştirici kipi** `http://localhost`
+  sitelerine de izin verir; yalnızca kendi bilgisayarında site geliştirirken aç.
+- `and://` şeması her açılışta bu AND'a kaydedilir: Windows'ta `HKCU\Software\Classes\and`
+  (yönetici izni gerekmez), Linux'ta `~/.local/share/applications/and-giris.desktop`. macOS'ta şema
+  kaydı yoktur; yerel köprü ve kodla giriş çalışır.
 
 ### Ana menü
 
@@ -482,7 +513,7 @@ terminallerde ayrıntı paneli ve büyük amblem kendiliğinden gizlenir.
 
 ### Ayarlar ekranı
 
-Beş sekmesi vardır; `←`/`→` (ya da `tab`) ile geçilir, `esc` ana menüye döner.
+Altı sekmesi vardır; `←`/`→` (ya da `tab`) ile geçilir, `esc` ana menüye döner.
 
 | Sekme | İçerik |
 |---|---|
@@ -491,6 +522,7 @@ Beş sekmesi vardır; `←`/`→` (ya da `tab`) ile geçilir, `esc` ana menüye 
 | Temalar | Yerleşik temalar (renk örnekleriyle) ve tema eklentileri; `enter` seçili temayı anında uygular |
 | Dil | Arayüz dili; `enter` seçili dili anında uygular ve kaydeder |
 | Ağ | Öteki düğümlerin sana ulaşıp ulaşamadığı (doğrudan, röle üzerinden ya da hiç), NAT türü, sabit port, bağlı AND düğümleri (adres, taşıyıcı, gecikme, sürüm), bilinen eşler ve keşfin son çalışmaları; 5 saniyede bir yenilenir (bkz. [Ağ](#ağ-öteki-düğümleri-bulmak-ve-onlara-ulaşmak)) |
+| Web siteleriyle giriş | AND ile Giriş'i ve geliştirici kipini aç/kapat (`space`), Kodla giriş (`enter`) ve Bağlı siteler (`u` ile unut) — bkz. [AND ile giriş](#and-ile-giriş) |
 
 ### Görünüm ve temalar
 
@@ -872,6 +904,9 @@ olduğu [GIZLILIK.md](GIZLILIK.md)'de anlatılır.
 | `yanit_taslaklari.json` | Gönderilmemiş forum yanıtları (konu başına; gönderilince ya da 30 günde silinir) |
 | `kimlik_ozeti.json` | Bu cihazda son açılan kimliğin açık anahtarı ve görünen adı — kurtarma kodu yanlış yazılırsa uyarmak için |
 | `and.kilit` | Veri dizinini kullanan AND'ın işletim sistemi kilidi (ikinci bir AND'ın açılmasını engeller) |
+| `web_giris.json` | AND ile Giriş'in açık olup olmadığı ve geliştirici kipi (Ayarlar › Web siteleriyle giriş) |
+| `giris_siteler.json` | AND ile giriş yaptığın siteler: adres, ad, ilk ve son giriş, sitenin istedikleri ve senin paylaştıkların, hatırlama (Bağlı siteler; "Unut" siler) |
+| `giris_devir.anahtar` | Yerel köprünün portu ve her açılışta yenilenen rastgele bir anahtar; tarayıcının açtığı `and://` bağlantısını açık AND'a iletmek için (yalnızca sahibi okuyabilir) |
 | `*.bozuk-<tarih>`, `*.okunamadi-<tarih>`, `identity.dat.eski-<tarih>` | Okunamadığı ya da yerine yenisi yazıldığı için kenara alınan dosyalar; AND bunları silmez |
 | `and.log` | Arayüz açıkken kütüphanelerin (libp2p, mDNS) yazdığı uyarı ve hatalar; tam ekran arayüzü bozmasınlar diye terminal yerine buraya gider; beklenmedik hataların yığın izleri de buradadır. 5 MB'ı aşınca (çalışırken de) `and.log.1`'e döner |
 

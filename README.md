@@ -59,6 +59,7 @@ A user's identity is an Ed25519 key pair derived from 128 bits of entropy (the e
 | Terminal interface | Full-screen TUI built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) (`and --terminal`); AND, its plugins and the AND Search Engine share one design system (`ui`) |
 | Themes | 10 built-in themes (Classic, Turquoise, Night Purple, Amber, Forest, Rose, Ocean, Sunset, Lavender, Mono), a custom accent colour in the desktop interface, plus theme plugins; the chosen theme also applies to plugins and the VS Code panel |
 | Interface languages | Turkish (default), English, German, Spanish, French, Russian; switch instantly in Settings → Language or with `ctrl+l` on the login screen — see [Interface language](#interface-language) |
+| Sign in with AND | Websites can add a "Sign up with AND" button: sign-in without email or password, with a separate identity for every site and only with your approval — see [Sign in with AND](#sign-in-with-and) |
 
 ---
 
@@ -392,6 +393,7 @@ without opening the interface and follow the selected interface language:
 | `-h`, `--help` | The list of flags |
 | `--terminal`, `--tui` | Opens the interface full-screen in the terminal instead of its own window |
 | `--desktop`, `--masaustu` | Opens the desktop interface (the default; even over SSH) |
+| `--giris <link>` | Opens a website's `and://` sign-in link (used by the browser; if AND is already running the link is handed to it and this process exits) |
 | `eklenti …` / `plugin …` | Plugin commands: `list`, `install`, `remove`, `check`, `new` (see [Installing plugins](#installing-plugins)); `and plugin help` lists them |
 
 Include the output of `and --version` when you report a bug.
@@ -410,7 +412,7 @@ a change in one shows up in the other. Only one AND can run on a data directory 
 
 - **Screens:** login, registration (with the recovery code and its check), restoring from a
   recovery code, the rules consent, the public chat, Settings (profile, appearance, language,
-  plugins, network), About AND, and the plugins. The forum (categories, search, topics and
+  plugins, sign in to websites, network), About AND, and the plugins. The forum (categories, search, topics and
   replies, `[code]` blocks, new topics) is the Forum plugin's screen; without that plugin the
   desktop opens on Chat. A Ctrl+K quick-access palette jumps to any screen, plugin or topic.
 - **Plugins** run inside AND's window, grouped in the sidebar by their category. A plugin whose
@@ -429,6 +431,40 @@ a change in one shows up in the other. Only one AND can run on a data directory 
   the cookie, from another Host or from another site are refused. Pages are served with a strict
   Content Security Policy and content from the network is never treated as HTML.
 - With no console on the desktop, logs go to `and.log` in the data directory.
+
+### Sign in with AND
+
+You can sign in to websites that have a "Sign up with AND" button with your AND identity, without
+giving them an email address or a password. Site owners find how to add the button in the
+[giris/](giris/) folder; the protocol is in [giris/PROTOKOL.md](giris/PROTOKOL.md).
+
+- **Approval:** when you press the button, AND asks you which site wants what: on the desktop the
+  window comes to the front and an approval dialog opens; in the terminal interface an approval
+  screen opens (`space` toggles, `e` approves, `esc` cancels). The 8-character code on the page must
+  match the one AND shows. Nothing is sent to the site until you approve; if you refuse, the site
+  only learns that you refused.
+- **What is shared:** every site only gets an identity made for that site (its key is derived from
+  your AND identity and the site's domain), so sites cannot match you with each other. If the site
+  asks, you can share your display name and, if you choose, your AND identity (your Peer ID with a
+  signature proving it, bound to that site). If the site requires one of them, the dialog says so.
+- **Two ways in:** the browser reaches AND through a local bridge on this computer (`127.0.0.1`,
+  ports 47391–47393); the browser vouches for which site the request comes from, and you can choose
+  "remember this site" (sign in without asking next time). If the browser does not allow it or
+  cannot reach the bridge, the button opens an `and://` link; AND then connects to the site itself
+  over HTTPS and asks you to compare the code on the page. There is no remembering on this path; it
+  always asks.
+- **Sign in with a code:** if you are signing in on a page on another device (e.g. your phone),
+  type the address and code the page shows into Settings › Sign in to websites › Sign in with a
+  code.
+- **Connected sites:** the sites you signed in to with AND are listed on the same tab. "Forget"
+  deletes the record and the remembering on this computer; your account on the site is not
+  deleted. The switch on the tab turns Sign in with AND off completely: the bridge does not listen
+  and `and://` links are refused. **Developer mode** also allows `http://localhost` sites; turn it
+  on only while developing a site on your own computer.
+- The `and://` scheme is registered to this AND on every start: on Windows under
+  `HKCU\Software\Classes\and` (no administrator rights needed), on Linux as
+  `~/.local/share/applications/and-giris.desktop`. macOS has no scheme registration; the local
+  bridge and sign-in with a code work.
 
 ### Main menu
 
@@ -486,7 +522,7 @@ emblem hide themselves.
 
 ### Settings screen
 
-It has five tabs; switch with `←`/`→` (or `tab`), and `esc` returns to the main menu.
+It has six tabs; switch with `←`/`→` (or `tab`), and `esc` returns to the main menu.
 
 | Tab | Contents |
 |---|---|
@@ -495,6 +531,7 @@ It has five tabs; switch with `←`/`→` (or `tab`), and `esc` returns to the m
 | Themes | Built-in themes (with colour swatches) and theme plugins; `enter` applies the selected theme immediately |
 | Language | Interface language; `enter` applies and saves the selected language immediately |
 | Network | Whether other nodes can reach you (directly, through a relay, or not at all), NAT type, the fixed port, connected AND nodes (address, transport, latency, version), known peers and the last discovery runs; refreshed every 5 seconds (see [Network](#network-finding-and-reaching-other-nodes)) |
+| Sign in to websites | Turn Sign in with AND and developer mode on/off (`space`), Sign in with a code (`enter`) and Connected sites (`u` forgets one) — see [Sign in with AND](#sign-in-with-and) |
 
 ### Appearance and themes
 
@@ -873,6 +910,9 @@ All data is stored under `%APPDATA%\and\` (Windows), `~/.config/and/` (Linux) or
 | `yanit_taslaklari.json` | Unsent forum replies (per topic; deleted when sent or after 30 days) |
 | `kimlik_ozeti.json` | Public key and display name of the last identity opened on this device — used to warn you when a recovery code is mistyped |
 | `and.kilit` | The operating-system lock held by the AND that uses the data directory (keeps a second AND from opening) |
+| `web_giris.json` | Whether Sign in with AND is on, and developer mode (Settings › Sign in to websites) |
+| `giris_siteler.json` | The sites you signed in to with AND: address, name, first and last sign-in, what the site asked for and what you shared, remembering (Connected sites; "Forget" deletes it) |
+| `giris_devir.anahtar` | The local bridge's port and a random key renewed on every start; used to hand an `and://` link opened by the browser to the running AND (readable only by its owner) |
 | `*.bozuk-<date>`, `*.okunamadi-<date>`, `identity.dat.eski-<date>` | Files moved aside because they couldn't be read or were replaced; AND never deletes them |
 | `and.log` | Warnings and errors written by libraries (libp2p, mDNS) while the interface is open; they go here instead of the terminal so that they don't break the full-screen interface; stack traces of unexpected errors are here too. Rotates to `and.log.1` above 5 MB (also while running) |
 

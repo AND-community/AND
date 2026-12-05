@@ -46,7 +46,7 @@ var hakkindaSekmeleri = [hakkindaSekmeSayisi]string{
 // Kullanıcıyı etkileyen bir değişiklikte artırılır; herkes yeni sürümü bir
 // sonraki açılışta yeniden onaylar. GIZLILIK.md ve KULLANIM_KOSULLARI.md'deki
 // sürüm numarasıyla aynı tutulur.
-const kurallarSurumu = 3
+const kurallarSurumu = 4
 
 const kurallarOnayiDosyasi = "kurallar_onayi.json"
 
@@ -88,6 +88,7 @@ var gizlilikMaddeleri = []string{
 	dil.K("Bu cihazda veritabanının yedekleri (en çok 3 gün; sürüm yükseltmesinden öncekiler en çok 7 gün) ve gönderilmemiş forum yanıtların tutulur; silinen ya da süresi dolan içerik bu sürede yedekte kalabilir."),
 	dil.K("AND kullanım istatistiği (telemetri) toplamaz. Eş bulmak için herkese açık IPFS başlangıç düğümlerine, güncelleme denetimi için GitHub'a bağlanır."),
 	dil.K("GitHub hesabını doğrularsan GitHub kullanıcı adın profilinde herkese görünür."),
+	dil.K("Bir web sitesine AND ile giriş yaparsan yalnızca senin onayınla o siteye özel bir kimlik ve seçtiğin bilgiler (görünen adın, istersen AND kimliğin) gider; giriş yaptığın siteler bu cihazda listelenir."),
 }
 
 // kuralMaddeleri, topluluk kurallarının özetidir (tamamı KULLANIM_KOSULLARI.md'de).

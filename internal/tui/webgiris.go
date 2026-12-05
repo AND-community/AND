@@ -27,6 +27,10 @@ import (
 // açılmaz ve Ayarlar'daki sekme bu AND'da olmadığını söyler.
 var WebGiris *webgiris.Servis
 
+// WebGirisSema, AND ile Giriş açılıp kapanınca and:// kaydını yapar ya da
+// siler; main kurar (nil olabilir).
+var WebGirisSema func(acik bool)
+
 // settingsWebGiris, Ayarlar'daki "Web siteleriyle giriş" sekmesinin sırasıdır.
 const settingsWebGiris = 5
 
@@ -360,6 +364,9 @@ func (m *appModel) wgAyarDegistir(gelistirici bool) {
 	if err := WebGiris.AyarlarKaydet(a); err != nil {
 		m.wgNot, m.wgNotHata = dil.T("Kaydedilemedi: ")+err.Error(), true
 		return
+	}
+	if !gelistirici && WebGirisSema != nil {
+		WebGirisSema(a.Acik)
 	}
 	m.wgNot, m.wgNotHata = dil.T("Kaydedildi."), false
 }

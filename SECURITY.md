@@ -185,6 +185,35 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
 - Windows'ta pencere, sistemin WebView2 bileşenini saf Go bir yükleyiciyle kullanır (gömülü bir
   DLL yoktur); geliştirici araçları ve web mesajlaşması kapalıdır.
 
+### AND ile Giriş (web sitelerine giriş)
+
+Web sitelerinin "AND ile kaydol" düğmesi (bkz. `internal/webgiris`, `giris/PROTOKOL.md`):
+
+- **Yerel köprü:** Yalnızca `127.0.0.1`'de, 47391–47393 portlarından ilk boş olanda dinler;
+  Ayarlar'dan kapatılınca hiç dinlemez. İstekteki köken `Origin` başlığıyla birebir aynı olmalıdır
+  ve CORS izni yalnızca o kökene verilir; istek alanı kökenin kamu sonekine göre geçerli bir alan
+  adı olmalıdır. Gövde 16 KB ile, köken başına dakikada 10 istekle ve aynı anda en çok 3 bekleyen
+  onayla sınırlıdır. Kullanıcı onaylamadan hiçbir yanıtta kimlik ya da ad bulunmaz; ret yalnızca
+  "reddedildi" döner. Onay penceresi en çok 3 dakika açık kalır.
+- **Siteye özel kimlik:** Giriş belgesi (JWS, EdDSA), AND kimliğinin tohumundan ve sitenin alan
+  adından HMAC-SHA256 ile türetilen bir anahtarla imzalanır; siteler kullanıcıyı birbirleriyle
+  eşleştiremez. AND kimliği yalnızca kullanıcı seçerse, o siteye bağlı bir imzayla (`and_kanit`)
+  paylaşılır. Belge 120 saniye geçerlidir; sitenin tek kullanımlık isteğinin kimliğini, nonce'unu ve
+  kökenini taşır. Site kütüphaneleri belgeyi doğrular, isteği bir kez kullanır ve kodu kod başına 5
+  denemeyle sınırlar.
+- **`and://` ve kodla giriş:** Tarayıcı, şemayı açan sayfayı AND'a söylemez; bu yüzden AND siteyle
+  yalnızca bağlantıdaki kökenin keşif belgesi üzerinden HTTPS ile konuşur ve kullanıcıdan sayfadaki
+  8 karakterlik kodu karşılaştırmasını ister (kimlik avına karşı); bu yolda "hatırla" yoktur. İstekler
+  yalnızca `https` (geliştirici kipinde `http://localhost`), yönlendirmesiz, 64 KB ve 10 saniyeyle
+  sınırlıdır; özel, yerel ve link-local ağ adresleri bağlanma anında reddedilir (DNS yeniden
+  bağlama).
+- **Tek örnek devri:** Tarayıcının açtığı ikinci AND süreci bağlantıyı köprüdeki
+  `POST /giris/v1/devir` ucuna, veri dizinindeki `giris_devir.anahtar` dosyasındaki (yalnızca sahibi
+  okuyabilir, her açılışta yeni) anahtarla iletir; bu uca `Origin` başlıklı istekler reddedilir.
+- **Onay ekranı:** Terminal arayüzünde onay ekranı açıldıktan sonraki ilk 0,7 saniyedeki tuşlar yok
+  sayılır; başka bir şey yazarken açılan ekranı yazılan bir harf onaylayamaz ya da reddedemez.
+  `enter` hiçbir zaman onaylamaz.
+
 ### Eklenti IPC güvenlik sınırları
 
 - AND, eklenti API sunucusunu yalnızca `127.0.0.1` (localhost) üzerinde rastgele bir portta başlatır.
@@ -246,6 +275,7 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
 
 - **İçerik kalıcılığı:** Ağda yayılan içerik geri alınamaz; silme mesajları yalnızca TTL dolmadan önce çalışır ve tüm peer'ların uygulamasına bağlıdır.
 - **Bootstrap güveni:** DHT bootstrap node'ları kimlik doğrulaması yapılmadan kullanılır; Sybil saldırısına karşı ek koruma yoktur.
+- **AND ile Giriş köprüsü paylaşımı:** Loopback aynı bilgisayardaki bütün işletim sistemi kullanıcılarınca paylaşılır; iki kullanıcı aynı anda AND çalıştırırsa birinin tarayıcısı ötekinin AND'ına ulaşabilir (o kullanıcı onay penceresini görür ve reddedebilir). Aynı bilgisayardaki kötü amaçlı yazılım kapsam dışıdır.
 - **DHT sansürü (GO-2024-3218):** go-libp2p-kad-dht'de düzeltmesi olmayan bilinen bir açık, saldırganın DHT'deki sağlayıcı kayıtlarını bastırarak eş keşfini zorlaştırmasına izin verir. İçeriğin kendisi etkilenmez (her ileti imzalıdır); en kötü durumda bazı eşler birbirini DHT üzerinden bulamaz. mDNS ile yerel ağdaki eşler ve zaten bağlı olanlar etkilenmez. govulncheck'in bildirdiği tek açıktır; düzeltme yayınlanınca güncellenecek.
 - **DM şifrelemesi:** Özel mesajlar gönderenden alıcıya doğrudan bir libp2p akışıyla gider ve bağlantı iki uç arasında Noise ile şifrelenir: bağlantı bir röle üzerinden kurulsa bile röle yalnızca şifreli veri görür, alıcının kimliği el sıkışmada doğrulanır. Açık metin yalnızca iki uçtaki AND süreçlerinde ve `dm` izni verilmiş eklentilerde bulunur. Kimin kiminle ne zaman konuştuğu (üst veri) röleden ve ağı izleyen birinden gizlenmez.
 - **DM geçmişi:** AND son 500 özel mesajı (eklentilerin makine mesajları ayrıca en fazla 300), giden kutusunu ve konuşma başına okundu bilgisini `dm_gecmis.bin`'de saklar. Dosya, kimliğin özel anahtarından HKDF ile türetilen bir anahtarla AES-256-GCM şifrelidir; kimlik dosyası parolayla korunduğundan geçmiş de ancak AND'a giriş yapılabildiğinde okunur. Başka bir kimlikle açılan dosyanın üzerine yazılmaz, `.okunamadi-<tarih>` uzantısıyla kenara alınır (önceden kenara alınmış kopyalar ezilmez; dosya kenara alınamazsa geçmiş o oturumda diske hiç yazılmaz). `AND_DM_GECMISI=0` ile geçmiş yalnızca bellekte tutulur. Geçmişi eklenti API'si (`/api/v1/dm/history`) üzerinden yalnızca `dm` izni onaylanmış eklentiler (ve `AND_ENABLE_EXTERNAL_API=1` iken harici süreçler) okuyabilir.
