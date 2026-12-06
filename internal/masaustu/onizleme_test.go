@@ -35,9 +35,9 @@ import (
 	"testing"
 	"time"
 
+	agiris "github.com/AND-community/AND/giris"
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
-	agiris "github.com/lucian95511/and/giris"
 	"github.com/lucian95511/and/internal/bildirim"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"

@@ -17,7 +17,8 @@ var agplIleUyumlu = []string{"Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-
 func lfYap(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
 
 // goModOku, depo kökündeki go.mod'un gereksinimlerini (yol → sürüm) ve
-// toolchain yönergesini okur.
+// toolchain yönergesini okur. replace ile depodaki bir dizine bağlanan
+// modüller (ör. giris) AND'ın kendi kodudur; gereksinim sayılmaz.
 func goModOku(t *testing.T) (map[string]string, string) {
 	t.Helper()
 	veri, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
@@ -25,8 +26,13 @@ func goModOku(t *testing.T) (map[string]string, string) {
 		t.Fatal(err)
 	}
 	gereksinimler := map[string]string{}
+	var yerel []string
+	dizinMi := func(a []string) bool {
+		i := slices.Index(a, "=>")
+		return i >= 1 && i+1 < len(a) && (strings.HasPrefix(a[i+1], "./") || strings.HasPrefix(a[i+1], "../"))
+	}
 	toolchain := ""
-	blokta := false
+	blok := ""
 	for satir := range strings.SplitSeq(lfYap(string(veri)), "\n") {
 		if i := strings.Index(satir, "//"); i >= 0 {
 			satir = satir[:i]
@@ -34,17 +40,24 @@ func goModOku(t *testing.T) (map[string]string, string) {
 		a := strings.Fields(satir)
 		switch {
 		case len(a) == 0:
-		case blokta && a[0] == ")":
-			blokta = false
-		case blokta && len(a) >= 2:
+		case blok != "" && a[0] == ")":
+			blok = ""
+		case blok == "require" && len(a) >= 2:
 			gereksinimler[a[0]] = a[1]
-		case a[0] == "require" && len(a) == 2 && a[1] == "(":
-			blokta = true
+		case blok == "replace" && dizinMi(a):
+			yerel = append(yerel, a[0])
+		case (a[0] == "require" || a[0] == "replace") && len(a) == 2 && a[1] == "(":
+			blok = a[0]
 		case a[0] == "require" && len(a) >= 3:
 			gereksinimler[a[1]] = a[2]
+		case a[0] == "replace" && dizinMi(a[1:]):
+			yerel = append(yerel, a[1])
 		case a[0] == "toolchain" && len(a) == 2:
 			toolchain = a[1]
 		}
+	}
+	for _, y := range yerel {
+		delete(gereksinimler, y)
 	}
 	if len(gereksinimler) == 0 {
 		t.Fatal("go.mod'da gereksinim bulunamadı")

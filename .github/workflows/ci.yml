@@ -88,7 +88,44 @@ jobs:
         run: go test -race -count=1 ./...
 
   # AND ile Giriş'in site kütüphaneleri (giris/), desteklenen en eski ve en
-  # yeni sürümlerle. Go kütüphanesi yukarıdaki go test ./... ile sınanır.
+  # yeni sürümlerle. Go kütüphanesi ayrı bir modüldür (giris/go.mod): sitelerin
+  # go get ettiği budur; kökteki go test ./... onu kapsamaz.
+  giris-go:
+    name: AND ile Giriş (Go ${{ matrix.go }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.25", "stable"]
+    env:
+      GOTOOLCHAIN: local
+
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: Go kur
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: giris/go.sum
+
+      - name: Statik analiz
+        working-directory: giris
+        run: go vet ./...
+
+      - name: Testler
+        working-directory: giris
+        run: go test -race ./...
+
+      # giris/go.mod ve go.sum düzenli mi (go mod tidy bir şey değiştirmemeli).
+      - name: go.mod düzenli mi
+        if: matrix.go == 'stable'
+        working-directory: giris
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
   giris-node:
     name: AND ile Giriş (Node.js ${{ matrix.node }})
     runs-on: ubuntu-latest

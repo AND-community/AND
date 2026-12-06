@@ -121,8 +121,12 @@ giris = AndGiris(koken='https://ornek.com', ad='Örnek Mağaza', giris_yapildi=g
 
 ### Go
 
+```sh
+go get github.com/AND-community/AND/giris
+```
+
 ```go
-import "github.com/lucian95511/and/giris"
+import "github.com/AND-community/AND/giris"
 
 h, err := giris.Isleyici(giris.Ayar{
 	Koken: "https://ornek.com",
@@ -139,7 +143,7 @@ mux.Handle("/.well-known/and-giris.json", h)
 mux.Handle("/and-giris/", h)
 ```
 
-Go 1.26+. `GirisYapildi`'nin döndürdüğü hata girişi reddeder (bkz. [SSS](#sss)).
+Go 1.25+. Modül MIT lisanslıdır ve yalnızca `golang.org/x/net`'e (kamu sonekleri listesi için) bağlıdır. `GirisYapildi`'nin döndürdüğü hata girişi reddeder (bkz. [SSS](#sss)).
 
 ## Düğme
 

@@ -10,8 +10,8 @@ import (
 	"crypto/ed25519"
 	"net/http"
 
+	agiris "github.com/AND-community/AND/giris"
 	"github.com/lucian95511/and/dil"
-	agiris "github.com/lucian95511/and/giris"
 	"github.com/lucian95511/and/internal/webgiris"
 )
 

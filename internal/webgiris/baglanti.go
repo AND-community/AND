@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AND-community/AND/giris"
 	"github.com/lucian95511/and/dil"
-	"github.com/lucian95511/and/giris"
 )
 
 // baglanti, ayrıştırılmış bir and://giris bağlantısıdır.

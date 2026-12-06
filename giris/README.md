@@ -124,8 +124,12 @@ giris = AndGiris(koken='https://example.com', ad='Example Shop', giris_yapildi=g
 
 ### Go
 
+```sh
+go get github.com/AND-community/AND/giris
+```
+
 ```go
-import "github.com/lucian95511/and/giris"
+import "github.com/AND-community/AND/giris"
 
 h, err := giris.Isleyici(giris.Ayar{
 	Koken: "https://example.com",
@@ -142,7 +146,7 @@ mux.Handle("/.well-known/and-giris.json", h)
 mux.Handle("/and-giris/", h)
 ```
 
-Go 1.26+. Returning an error from `GirisYapildi` refuses the sign-in (see [FAQ](#faq)).
+Go 1.25+. The module is MIT licensed and depends only on `golang.org/x/net` (for the public suffix list). Returning an error from `GirisYapildi` refuses the sign-in (see [FAQ](#faq)).
 
 ## The button
 

@@ -12,9 +12,9 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	agiris "github.com/AND-community/AND/giris"
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/dil/diltest"
-	agiris "github.com/lucian95511/and/giris"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/webgiris"

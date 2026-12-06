@@ -17,7 +17,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
-	agiris "github.com/lucian95511/and/giris"
+	agiris "github.com/AND-community/AND/giris"
 	"github.com/lucian95511/and/internal/webgiris"
 )
 

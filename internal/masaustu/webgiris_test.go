@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	agiris "github.com/lucian95511/and/giris"
+	agiris "github.com/AND-community/AND/giris"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/webgiris"
 )

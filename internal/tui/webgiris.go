@@ -16,8 +16,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	agiris "github.com/AND-community/AND/giris"
 	"github.com/lucian95511/and/dil"
-	agiris "github.com/lucian95511/and/giris"
 	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/ui"

@@ -354,11 +354,13 @@ func lfYap(s string) string {
 }
 
 // goModGereksinimleri, go.mod'daki require satırlarını (yola göre sıralı) ve
-// toolchain yönergesini döndürür.
+// toolchain yönergesini döndürür. replace ile depodaki bir dizine bağlanan
+// modüller (ör. giris) AND'ın kendi kodudur; üçüncü taraf sayılmaz.
 func goModGereksinimleri(veri []byte) ([]surumluModul, string, error) {
 	var gereksinimler []surumluModul
+	yerel := map[string]bool{}
 	toolchain := ""
-	blokta := false
+	blok := "" // "require" ya da "replace" bloğunun içindeyken
 	for satir := range strings.SplitSeq(lfYap(string(veri)), "\n") {
 		if i := strings.Index(satir, "//"); i >= 0 {
 			satir = satir[:i]
@@ -366,23 +368,41 @@ func goModGereksinimleri(veri []byte) ([]surumluModul, string, error) {
 		alanlar := strings.Fields(satir)
 		switch {
 		case len(alanlar) == 0:
-		case blokta && alanlar[0] == ")":
-			blokta = false
-		case blokta:
+		case blok != "" && alanlar[0] == ")":
+			blok = ""
+		case blok == "require":
 			if len(alanlar) < 2 {
 				return nil, "", fmt.Errorf("go.mod: anlaşılamayan require satırı: %q", strings.TrimSpace(satir))
 			}
 			gereksinimler = append(gereksinimler, surumluModul{alanlar[0], alanlar[1]})
-		case alanlar[0] == "require" && len(alanlar) == 2 && alanlar[1] == "(":
-			blokta = true
+		case blok == "replace":
+			if yerelDegistirme(alanlar) {
+				yerel[alanlar[0]] = true
+			}
+		case (alanlar[0] == "require" || alanlar[0] == "replace") && len(alanlar) == 2 && alanlar[1] == "(":
+			blok = alanlar[0]
 		case alanlar[0] == "require" && len(alanlar) >= 3:
 			gereksinimler = append(gereksinimler, surumluModul{alanlar[1], alanlar[2]})
+		case alanlar[0] == "replace" && yerelDegistirme(alanlar[1:]):
+			yerel[alanlar[1]] = true
 		case alanlar[0] == "toolchain" && len(alanlar) == 2:
 			toolchain = alanlar[1]
 		}
 	}
+	gereksinimler = slices.DeleteFunc(gereksinimler, func(g surumluModul) bool { return yerel[g.Yol] })
 	sort.Slice(gereksinimler, func(a, b int) bool { return gereksinimler[a].Yol < gereksinimler[b].Yol })
 	return gereksinimler, toolchain, nil
+}
+
+// yerelDegistirme, "yol [sürüm] => hedef [sürüm]" biçimindeki bir replace
+// satırının hedefinin bir dizin (modül değil) olup olmadığıdır.
+func yerelDegistirme(alanlar []string) bool {
+	i := slices.Index(alanlar, "=>")
+	if i < 1 || i+1 >= len(alanlar) {
+		return false
+	}
+	h := alanlar[i+1]
+	return strings.HasPrefix(h, "./") || strings.HasPrefix(h, "../") || strings.HasPrefix(h, "/") || filepath.IsAbs(h)
 }
 
 // modullerGoKaynagi, moduller.go'nun içeriğidir.

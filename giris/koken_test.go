@@ -4,9 +4,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"testing"
-
-	lp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
-	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 func TestKokenNormalize(t *testing.T) {
@@ -59,27 +56,19 @@ func TestAlanGecerli(t *testing.T) {
 	}
 }
 
-// TestPeerAnahtari: Peer ID gidiş-dönüşü libp2p'nin ürettiğiyle aynıdır;
-// Ed25519 olmayan ya da bozuk Peer ID'ler reddedilir.
+// TestPeerAnahtari: Peer ID gidiş-dönüşü; Ed25519 olmayan (secp256k1, RSA) ya
+// da bozuk Peer ID'ler reddedilir. libp2p'nin ürettiğiyle aynılık, bu modül
+// libp2p'ye bağlı olmasın diye AND'ın kendi testinde (internal/webgiris) ve
+// test vektörlerinde (peer_idler) denetlenir.
 func TestPeerAnahtari(t *testing.T) {
 	for range 20 {
 		pub, _, _ := ed25519.GenerateKey(rand.Reader)
-		lpub, err := lp2pcrypto.UnmarshalEd25519PublicKey(pub)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pid, _ := peer.IDFromPublicKey(lpub)
-		if PeerID(pub) != pid.String() {
-			t.Fatalf("PeerID %s, libp2p %s", PeerID(pub), pid)
-		}
-		got, err := PeerAnahtari(pid.String())
+		got, err := PeerAnahtari(PeerID(pub))
 		if err != nil || !got.Equal(pub) {
-			t.Fatalf("PeerAnahtari(%s) = %x, %v", pid, got, err)
+			t.Fatalf("PeerAnahtari(%s) = %x, %v", PeerID(pub), got, err)
 		}
 	}
-	_, secp, _ := lp2pcrypto.GenerateSecp256k1Key(rand.Reader)
-	secpID, _ := peer.IDFromPublicKey(secp)
-	for _, s := range []string{secpID.String(), "", "12D3KooW0OIl", "QmYyQSo1c1Ym7orWxLYvCrM2EmxFTANf8wXmmE7DWjhx5N"} {
+	for _, s := range []string{"16Uiu2HAkwyJDW59EyUTKTFZAfSR3zYpPaWcSXLwQHRS25SdMixJi", "", "12D3KooW0OIl", "QmYyQSo1c1Ym7orWxLYvCrM2EmxFTANf8wXmmE7DWjhx5N"} {
 		if _, err := PeerAnahtari(s); err == nil {
 			t.Errorf("%q kabul edildi", s)
 		}

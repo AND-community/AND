@@ -235,7 +235,21 @@ require (
 
 require github.com/tek/satir v0.1.0
 
+require github.com/ornek/and/giris v0.0.0-00010101000000-000000000000
+
+require github.com/blokta/yerel v0.0.0
+
+require github.com/surum/degisen v1.0.0
+
 // require github.com/yorum/satiri v9.9.9
+
+// Depodaki dizinlere bağlanan modüller AND'ın kendi kodudur.
+replace github.com/ornek/and/giris => ./giris
+
+replace (
+	github.com/blokta/yerel => ../yerel
+	github.com/surum/degisen v1.0.0 => github.com/catal/degisen v1.0.1
+)
 `
 	gereksinimler, toolchain, err := goModGereksinimleri([]byte(strings.ReplaceAll(gomod, "\n", "\r\n")))
 	if err != nil {
@@ -243,6 +257,7 @@ require github.com/tek/satir v0.1.0
 	}
 	want := []surumluModul{
 		{"github.com/charmbracelet/bubbletea", "v1.3.10"},
+		{"github.com/surum/degisen", "v1.0.0"},
 		{"github.com/tek/satir", "v0.1.0"},
 		{"golang.org/x/sys", "v0.48.0"},
 	}

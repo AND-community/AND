@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/lucian95511/and/giris"
+	"github.com/AND-community/AND/giris"
 	"github.com/lucian95511/and/internal/dosya"
 )
 

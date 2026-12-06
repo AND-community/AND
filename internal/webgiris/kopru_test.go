@@ -17,7 +17,7 @@ import (
 
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 
-	"github.com/lucian95511/and/giris"
+	"github.com/AND-community/AND/giris"
 )
 
 // bosPortlar, sırayla boş üç yerel port bulur.

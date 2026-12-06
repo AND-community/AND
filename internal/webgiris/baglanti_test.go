@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lucian95511/and/giris"
+	"github.com/AND-community/AND/giris"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 )
 
