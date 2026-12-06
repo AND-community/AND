@@ -4,7 +4,7 @@
   "version":     "2.2.0",
   "description": "Eşlerle doğrudan mesajlaş, dosya gönder ve gelen dosya isteklerini onayla",
   "author":      "AND",
-  "permissions": ["dm", "file"],
+  "permissions": ["dm", "file", "notify"],
   "category":    "communication",
   "ui":          1,
   "requires":    []

@@ -37,7 +37,7 @@ func izinTestModeli(t *testing.T, plugins ...pluginmgr.Plugin) appModel {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := newAppModel(context.Background(), id, nil, plugins, "127.0.0.1:1", nil, nil, nil, t.TempDir(), nil, nil, nil)
+	m := newAppModel(context.Background(), id, nil, plugins, "127.0.0.1:1", nil, nil, nil, t.TempDir(), nil, nil)
 	m.width, m.height = 100, 30
 	return m
 }

@@ -58,9 +58,10 @@ type BilinenEsler struct {
 	yol   string // boşsa liste yalnızca bellektedir
 	simdi func() time.Time
 
-	mu    sync.Mutex
-	esler map[peer.ID]*bilinenKayit
-	kirli bool
+	kayitMu sync.Mutex // eşzamanlı Kaydet çağrılarının eski anlık görüntüyle yeni kaydı ezmesini önler
+	mu      sync.Mutex
+	esler   map[peer.ID]*bilinenKayit
+	kirli   bool
 }
 
 type bilinenDosyaKaydi struct {
@@ -216,6 +217,9 @@ func (b *BilinenEsler) Adaylar(n int, atla func(peer.ID) bool) []peer.AddrInfo {
 
 // Kaydet, liste değiştiyse diske yazar.
 func (b *BilinenEsler) Kaydet() error {
+	b.kayitMu.Lock()
+	defer b.kayitMu.Unlock()
+
 	b.mu.Lock()
 	if b.yol == "" || !b.kirli {
 		b.mu.Unlock()

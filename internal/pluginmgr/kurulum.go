@@ -251,7 +251,12 @@ func Kaldir(dataDir, ad string) error {
 // durumuSifirla, eklentinin plugins_state.json'daki izin onayını ve kapalı
 // işaretini siler.
 func durumuSifirla(dataDir, ad string) error {
-	st := loadState(dataDir)
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	st, err := loadStateLocked(dataDir)
+	if err != nil {
+		return err
+	}
 	_, izinVar := st.Izinler[ad]
 	kapali := false
 	kalan := st.Disabled[:0:0]
@@ -307,7 +312,7 @@ func discoverHarici(dataDir string, yerlesik []Plugin) []Plugin {
 				break
 			}
 		}
-		if cakisiyor || !GecerliAd(ad) || filepath.Base(k.Program) != k.Program {
+		if cakisiyor || yerlesikEklentiMi(ad) || !GecerliAd(ad) || filepath.Base(k.Program) != k.Program {
 			continue
 		}
 		klasor := filepath.Join(dizin, ad)

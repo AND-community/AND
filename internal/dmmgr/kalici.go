@@ -209,6 +209,9 @@ func yeniID() string {
 // kutusuna alır (pluginapi.DMQueueBackend). Mesaj geçmişte Pending olarak
 // görünür ve alıcı bağlandığında gönderilir.
 func (b *Broker) SendDMQueued(ctx context.Context, peerIDStr, senderName, message string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	pid, err := peer.Decode(peerIDStr)
 	if err != nil {
 		return fmt.Errorf("geçersiz peer ID: %w", err)
@@ -216,11 +219,21 @@ func (b *Broker) SendDMQueued(ctx context.Context, peerIDStr, senderName, messag
 	if strings.TrimSpace(message) == "" {
 		return nil
 	}
-	denemeCtx, cancel := context.WithTimeout(ctx, ilkDenemeSuresi)
-	err = b.SendDM(denemeCtx, peerIDStr, senderName, message)
-	cancel()
-	if err == nil {
-		return nil
+	// Aynı alıcıya sırada bekleyen mesaj varsa yenisini öne geçirme;
+	// doğrudan kuyruğun sonuna ekleyip hemen göndermeyi tetikle.
+	b.mu.Lock()
+	kuyruktaVar := b.bekleyenVarLocked(pid)
+	b.mu.Unlock()
+	if !kuyruktaVar {
+		denemeCtx, cancel := context.WithTimeout(ctx, ilkDenemeSuresi)
+		err = b.SendDM(denemeCtx, peerIDStr, senderName, message)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 	}
 
 	b.mu.Lock()
@@ -230,8 +243,14 @@ func (b *Broker) SendDMQueued(ctx context.Context, peerIDStr, senderName, messag
 	}
 	id, now := yeniID(), time.Now().UTC()
 	b.giden = append(b.giden, bekleyenDM{ID: id, PeerID: pid.String(), Ad: senderName, Text: message, At: now})
+	b.history = sinirla(append(b.history, pluginapi.DMRecord{
+		ID: id, PeerID: pid.String(), Text: message, At: now, Outgoing: true, Pending: true,
+	}))
 	b.mu.Unlock()
-	b.record(pluginapi.DMRecord{ID: id, PeerID: pid.String(), Text: message, At: now, Outgoing: true, Pending: true})
+	b.kaydet()
+	if kuyruktaVar {
+		b.baglandi(pid)
+	}
 	return nil
 }
 
@@ -246,16 +265,21 @@ func (b *Broker) baglandi(pid peer.ID) {
 	if b.gonderiliyor == nil {
 		b.gonderiliyor = map[peer.ID]bool{}
 	}
+	baseCtx := b.gidenCtx
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	if baseCtx.Err() != nil {
+		b.mu.Unlock()
+		return
+	}
 	b.gonderiliyor[pid] = true
+	b.gidenWG.Add(1)
 	b.mu.Unlock()
 
 	go func() {
-		defer func() {
-			b.mu.Lock()
-			delete(b.gonderiliyor, pid)
-			b.mu.Unlock()
-		}()
-		b.kuyruguGonder(pid)
+		defer b.gidenWG.Done()
+		b.kuyruguGonder(baseCtx, pid)
 	}()
 }
 
@@ -263,6 +287,14 @@ func (b *Broker) baglandi(pid peer.ID) {
 // bekleyen alıcılara ulaşmayı dener. Eskiden bekleyen mesaj ancak alıcı
 // kendiliğinden bağlanırsa gidiyordu; bu düğüm onu hiç aramıyordu.
 func (b *Broker) GidenKutusunuIsle(ctx context.Context) {
+	b.mu.Lock()
+	b.gidenCtx = ctx
+	b.mu.Unlock()
+	defer b.gidenWG.Wait()
+
+	// Açılışta zaten bağlı olan eşler için bekleyen kutuyu hemen bir kez dene.
+	b.BekleyenleriDene(gidenTurBoyu)
+
 	t := time.NewTicker(gidenDenemeAraligi)
 	defer t.Stop()
 	for {
@@ -324,11 +356,17 @@ func (b *Broker) bekleyenVarLocked(pid peer.ID) bool {
 }
 
 // kuyruguGonder, pid'e bekleyen mesajları sırayla gönderir; biri
-// gönderilemezse kalanlar bir sonraki bağlantıya kalır.
-func (b *Broker) kuyruguGonder(pid peer.ID) {
+// gönderilemezse kalanlar bir sonraki bağlantıya kalır. gonderiliyor[pid]
+// kilidi bırakmadan önce atomik olarak temizlenir.
+func (b *Broker) kuyruguGonder(baseCtx context.Context, pid peer.ID) {
 	b.suresiDolanlariAyikla(time.Now())
 	for {
 		b.mu.Lock()
+		if baseCtx.Err() != nil {
+			delete(b.gonderiliyor, pid)
+			b.mu.Unlock()
+			return
+		}
 		var d *bekleyenDM
 		for i := range b.giden {
 			if b.giden[i].PeerID == pid.String() {
@@ -337,14 +375,20 @@ func (b *Broker) kuyruguGonder(pid peer.ID) {
 				break
 			}
 		}
-		b.mu.Unlock()
 		if d == nil {
+			delete(b.gonderiliyor, pid)
+			b.mu.Unlock()
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		b.mu.Unlock()
+
+		ctx, cancel := context.WithTimeout(baseCtx, 30*time.Second)
 		err := b.gonder(ctx, pid, d.Ad, d.Text, d.At)
 		cancel()
 		if err != nil {
+			b.mu.Lock()
+			delete(b.gonderiliyor, pid)
+			b.mu.Unlock()
 			return
 		}
 		b.mu.Lock()

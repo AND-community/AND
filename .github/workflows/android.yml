@@ -1,0 +1,143 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - "mobile/**"
+      - "internal/masaustu/**"
+      - "internal/bildirim/**"
+      - "internal/network/**"
+      - "arayuz/**"
+      - "pluginapi/**"
+      - "go.mod"
+      - ".github/workflows/android.yml"
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  android-apk:
+    name: Android APK derle
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Go kur
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Mobil paket testleri
+        run: go test -count=1 ./mobile/... ./internal/bildirim/... ./arayuz/...
+
+      - name: JDK 17 kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Android NDK ve gomobile hazırla
+        run: |
+          NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          if [ -z "$NDK" ] && [ -d "${ANDROID_HOME:-}/ndk" ]; then
+            NDK="$(ls -d "${ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          if [ -z "$NDK" ]; then
+            echo "::error::Android NDK bulunamadı"
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=${NDK}" >> "$GITHUB_ENV"
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          ANDROID_NDK_HOME="$NDK" gomobile init
+
+      - name: Go çekirdeğini Android .aar olarak derle
+        run: |
+          mkdir -p mobile/android/app/libs
+          go get -tool golang.org/x/mobile/cmd/gobind
+          go get golang.org/x/mobile/bind
+          set +e
+          gomobile bind -v -target=android/arm64,android/arm -androidapi 26 -ldflags="-checklinkname=0" -o mobile/android/app/libs/andmobile.aar ./mobile 2>&1 | tee /tmp/gomobile.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            tail -n 30 /tmp/gomobile.log | while IFS= read -r line; do echo "::error::${line}"; done
+            exit "$rc"
+          fi
+
+      - name: Android APK derle
+        working-directory: mobile/android
+        run: |
+          set +e
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            tail -n 30 /tmp/gradle.log | while IFS= read -r line; do echo "::error::${line}"; done
+            exit "$rc"
+          fi
+
+      - name: APK ve SHA-256 özeti hazırla
+        run: |
+          mkdir -p dist-android
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk dist-android/AND-android.apk
+          (cd dist-android && sha256sum AND-android.apk > SHA256SUMS.txt)
+
+      - name: APK dosyasını yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: AND-android-apk
+          path: dist-android/
+          if-no-files-found: error
+
+      - name: Android APK ön sürümünü yayınla (android-latest)
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA_SUM="$(cat dist-android/SHA256SUMS.txt)"
+          NOTES=$(cat <<EOF
+          AND Android APK (**Android 8.0+**, \`arm64-v8a\` + \`armeabi-v7a\`) — \`${GITHUB_SHA::7}\`.
+
+          **Doğrudan indirme / Direct download:** \`AND-android.apk\`
+
+          ### Kurulum (TR)
+          1. Aşağıdaki \`AND-android.apk\` dosyasına dokunup indirin.
+          2. İndirilen dosyayı açın; sorulursa *"Bilinmeyen uygulamalara izin ver"* seçeneğini onaylayın.
+          3. İlk açılışta bildirim iznini verin.
+
+          ### Install (EN)
+          1. Download \`AND-android.apk\` below and open it on your Android device.
+          2. Allow installing from unknown sources if prompted.
+          3. Grant notification permission on first launch.
+
+          ### SHA-256
+          \`\`\`
+          ${SHA_SUM}
+          \`\`\`
+          EOF
+          )
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest dist-android/AND-android.apk dist-android/SHA256SUMS.txt --clobber
+            gh release edit android-latest --title "AND Android APK (Latest)" --prerelease --notes "$NOTES"
+          else
+            gh release create android-latest dist-android/AND-android.apk dist-android/SHA256SUMS.txt \
+              --target main \
+              --title "AND Android APK (Latest)" \
+              --prerelease \
+              --notes "$NOTES"
+          fi

@@ -43,11 +43,9 @@ func (m *appModel) diliUygula(kod string) {
 // yerTutuculariniKur, ana modeldeki giriş kutularının yer tutucularını
 // etkin dilde kurar.
 func (m *appModel) yerTutuculariniKur() {
-	m.chatInput.Placeholder = dil.T("mesaj…")
 	m.bioInput.Placeholder = dil.T("kendinden kısaca bahset…")
 	m.statusInput.Placeholder = dil.T("şu an ne yapıyorsun?…")
 	m.linkInput.Placeholder = dil.T("github.com/kullanici-adi")
-	m.banReasonInput.Placeholder = dil.T("sebep…")
 }
 
 // etiketGenisligi, ui.KV satırlarındaki etiket sütununun genişliğidir: en az

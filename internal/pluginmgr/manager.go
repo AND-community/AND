@@ -2,16 +2,23 @@ package pluginmgr
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/dosya"
 	"github.com/lucian95511/and/pluginapi"
 )
+
+// stateMu, plugins_state.json üzerindeki oku-değiştir-yaz döngülerini
+// eşzamanlı çağrılara karşı sıralar.
+var stateMu sync.Mutex
 
 type Plugin struct {
 	Manifest pluginapi.Manifest
@@ -105,14 +112,36 @@ func SaveState(plugins []Plugin, dataDir string) error {
 	if dataDir == "" {
 		return nil
 	}
-	var disabled []string
+	stateMu.Lock()
+	defer stateMu.Unlock()
+
+	// Mevcut durumu koru: listede bulunmayan (ör. mobilde olmayan masaüstü
+	// eklentileri) eklentilerin kapalı kayıtları silinmez.
+	st, err := loadStateLocked(dataDir)
+	if err != nil {
+		return err
+	}
+	guncel := make(map[string]bool, len(plugins))
 	for _, p := range plugins {
-		if !p.Enabled {
-			disabled = append(disabled, p.Name())
+		guncel[p.Name()] = p.Enabled
+	}
+	disabled := make([]string, 0, len(st.Disabled)+len(plugins))
+	gorulen := map[string]bool{}
+	for _, ad := range st.Disabled {
+		if etkin, varMi := guncel[ad]; varMi && etkin {
+			continue
+		}
+		if !gorulen[ad] {
+			disabled = append(disabled, ad)
+			gorulen[ad] = true
 		}
 	}
-	// Diğer alanları (izin onayları) korumak için önce mevcut durum okunur.
-	st := loadState(dataDir)
+	for _, p := range plugins {
+		if !p.Enabled && !gorulen[p.Name()] {
+			disabled = append(disabled, p.Name())
+			gorulen[p.Name()] = true
+		}
+	}
 	st.Disabled = disabled
 	return writeState(dataDir, st)
 }
@@ -154,7 +183,12 @@ func IzinOnayla(dataDir, eklenti string, izinler []string) error {
 	if dataDir == "" {
 		return nil
 	}
-	st := loadState(dataDir)
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	st, err := loadStateLocked(dataDir)
+	if err != nil {
+		return err
+	}
 	if st.Izinler == nil {
 		st.Izinler = map[string][]string{}
 	}
@@ -168,7 +202,12 @@ func IzinleriGeriAl(dataDir, eklenti string) error {
 	if dataDir == "" {
 		return nil
 	}
-	st := loadState(dataDir)
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	st, err := loadStateLocked(dataDir)
+	if err != nil {
+		return err
+	}
 	if _, ok := st.Izinler[eklenti]; !ok {
 		return nil
 	}
@@ -185,6 +224,12 @@ func Uyumlu(p Plugin) error {
 			p.Label(), p.Manifest.MinAPI, pluginapi.APIVersion)
 	}
 	return nil
+}
+
+// yerlesikEklentiMi, artık AND çekirdeğine gömülü olduğu için diskte eski bir
+// sürümden kalan aynı adlı eklentinin tekrar yüklenmemesi gereken adları bildirir.
+func yerlesikEklentiMi(ad string) bool {
+	return ad == "forum"
 }
 
 // discoverEklentiler her alt dizinde plugin.json + and-plugin-<isim>[.exe] arar.
@@ -211,6 +256,9 @@ func discoverEklentiler(eklentilerDir string) []Plugin {
 			continue
 		}
 		sanitizeManifest(&m)
+		if yerlesikEklentiMi(m.Name) {
+			continue
+		}
 
 		// Binary'yi bul: and-plugin-<isim> ya da and-plugin-<isim>.exe
 		base := "and-plugin-" + m.Name
@@ -246,7 +294,7 @@ func discoverAndDir(dir string) []Plugin {
 		}
 		exeFile := filepath.Join(dir, name)
 		m, err := getManifest(exeFile)
-		if err != nil {
+		if err != nil || yerlesikEklentiMi(m.Name) {
 			continue
 		}
 		plugins = append(plugins, Plugin{Manifest: m, ExePath: exeFile, Enabled: true})
@@ -255,21 +303,46 @@ func discoverAndDir(dir string) []Plugin {
 }
 
 func loadState(dataDir string) pluginsState {
-	if dataDir == "" {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	st, err := loadStateLocked(dataDir)
+	if err != nil {
 		return pluginsState{}
+	}
+	return st
+}
+
+func loadStateLocked(dataDir string) (pluginsState, error) {
+	if dataDir == "" {
+		return pluginsState{}, nil
 	}
 	yol := filepath.Join(dataDir, stateFile)
 	data, err := os.ReadFile(yol)
 	if err != nil {
-		return pluginsState{}
+		if errors.Is(err, os.ErrNotExist) {
+			return pluginsState{}, nil
+		}
+		return pluginsState{}, err
 	}
 	var st pluginsState
 	if err := json.Unmarshal(data, &st); err != nil {
 		// Bir sonraki SaveState bunun üzerine yazmasın.
 		_, _ = dosya.KenaraAl(yol, "bozuk")
-		return pluginsState{}
+		return pluginsState{}, nil
 	}
-	return st
+	st.Disabled = slices.Clone(st.Disabled)
+	return st, nil
+}
+
+// ApplySavedState, veri dizinindeki kayıtlı devre dışı bırakma durumunu
+// (plugins_state.json) verilen eklenti listesine uygular. Mobil gibi
+// gömülü eklenti kullanan ortamlarda kapatılan eklentilerin yeniden açılmasını
+// önler.
+func ApplySavedState(plugins []Plugin, dataDir string) {
+	if len(plugins) == 0 || dataDir == "" {
+		return
+	}
+	applyState(plugins, loadState(dataDir))
 }
 
 func applyState(plugins []Plugin, st pluginsState) {

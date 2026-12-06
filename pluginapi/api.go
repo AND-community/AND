@@ -598,6 +598,8 @@ type Server struct {
 	themeCh     chan<- ThemeReq
 	// imzalayici, AND kimliğiyle imzalar (bkz. imza.go, ImzalayiciAyarla).
 	imzalayici func([]byte) []byte
+	// bildirim, AND'ın bildirim merkezidir (bkz. bildirim.go, BildirimMerkeziAyarla).
+	bildirim NotificationBackend
 	// hariciKapali, AND_ENABLE_EXTERNAL_API açık olsa bile harici dinleyicinin
 	// açılmamasıdır (bkz. HariciKapat).
 	hariciKapali bool
@@ -610,11 +612,12 @@ type Server struct {
 	// da kötü niyetli TEK bir eklentinin (ör. forum'u kötüye kullanan bir
 	// eklenti) kendi bütçesini tüketmesi, İLGİSİZ bir özelliği (ör. site
 	// sayfası yayınlamak isteyen BAŞKA bir eklenti) hiç etkilememelidir.
-	forumLimiter *localActionLimiter // forum/post, forum/reply
-	siteLimiter  *localActionLimiter // site/publish, site/delete
-	chatLimiter  *localActionLimiter // chat/send
-	dmLimiter    *localActionLimiter // dm/send
-	fileLimiter  *localActionLimiter // file/send
+	forumLimiter  *localActionLimiter // forum/post, forum/reply
+	siteLimiter   *localActionLimiter // site/publish, site/delete
+	chatLimiter   *localActionLimiter // chat/send
+	dmLimiter     *localActionLimiter // dm/send
+	fileLimiter   *localActionLimiter // file/send
+	notifyLimiter *localActionLimiter // notify
 }
 
 // site may be nil (e.g. a minimal test server) — every site handler
@@ -622,11 +625,12 @@ type Server struct {
 func NewServer(id IdentityBackend, f ForumBackend, site SiteBackend, dm DMBackend, file FileBackend, chat ChatBackend, mb ModerationBackend, dataDir string, themeCh chan<- ThemeReq) *Server {
 	return &Server{
 		id: id, f: f, site: site, dm: dm, file: file, chat: chat, mb: mb, dataDir: dataDir, themeCh: themeCh,
-		forumLimiter: newLocalActionLimiter(contentActionLimit, localActionsWindow),
-		siteLimiter:  newLocalActionLimiter(contentActionLimit, localActionsWindow),
-		chatLimiter:  newLocalActionLimiter(chatActionLimit, localActionsWindow),
-		dmLimiter:    newLocalActionLimiter(dmActionLimit, localActionsWindow),
-		fileLimiter:  newLocalActionLimiter(fileActionLimit, localActionsWindow),
+		forumLimiter:  newLocalActionLimiter(contentActionLimit, localActionsWindow),
+		siteLimiter:   newLocalActionLimiter(contentActionLimit, localActionsWindow),
+		chatLimiter:   newLocalActionLimiter(chatActionLimit, localActionsWindow),
+		dmLimiter:     newLocalActionLimiter(dmActionLimit, localActionsWindow),
+		fileLimiter:   newLocalActionLimiter(fileActionLimit, localActionsWindow),
+		notifyLimiter: newLocalActionLimiter(notifyActionLimit, localActionsWindow),
 	}
 }
 
@@ -724,6 +728,10 @@ func (s *Server) routeTable() []route {
 		{pattern: "/api/v1/file/consent", handler: onlyMethod(http.MethodPost, s.postConsent), allowExternal: true, izin: IzinDosya},
 		{pattern: "/api/v1/theme", handler: s.handleTheme, allowExternal: true, izin: IzinTema, okumaSerbest: true},
 		{pattern: "/api/v1/sign", handler: onlyMethod(http.MethodPost, s.postSign), allowExternal: true, izin: IzinImza},
+		{pattern: "/api/v1/notify", handler: onlyMethod(http.MethodPost, rateLimited(s.notifyLimiter, s.postNotify)), allowExternal: true, izin: IzinBildirim},
+		{pattern: "/api/v1/notifications", handler: onlyMethod(http.MethodGet, s.getNotifications), allowExternal: true, izin: IzinBildirim},
+		{pattern: "/api/v1/notifications/read", handler: onlyMethod(http.MethodPost, s.postNotificationRead), allowExternal: true, izin: IzinBildirim},
+		{pattern: "/api/v1/notifications/dismiss", handler: onlyMethod(http.MethodPost, s.postNotificationDismiss), allowExternal: true, izin: IzinBildirim},
 	}
 }
 

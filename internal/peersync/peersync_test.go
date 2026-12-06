@@ -271,3 +271,52 @@ func TestPanik_BasarisizSayilirVeYuvaSerbestKalir(t *testing.T) {
 		t.Fatal("panikten sonra yuva serbest kalmalı ve sonraki senkron çalışmalı")
 	}
 }
+
+func TestRound_BasarisizEslerSagliklilariAcBirakmaz(t *testing.T) {
+	clk := &fakeClock{t: time.Unix(1_000_000, 0)}
+	var saglikliSay atomic.Int32
+	s := New(Config{
+		Sync: func(_ context.Context, p peer.ID) error {
+			if p == "bozuk1" || p == "bozuk2" {
+				return errors.New("zaman aşımı")
+			}
+			saglikliSay.Add(1)
+			return nil
+		},
+		Connected:    func() []peer.ID { return []peer.ID{"bozuk1", "bozuk2", "saglikli"} },
+		Supports:     func(peer.ID) Support { return SupportYes },
+		ConnectDelay: time.Millisecond,
+		PerRound:     2,
+		Interval:     10 * time.Minute,
+		RetryAfter:   time.Minute,
+		Now:          clk.Now,
+	})
+	ctx := context.Background()
+	// İlk turda bozuk1 ve bozuk2 başarısız olur; sonraki turlarda sağlıklı eş öne geçmeli.
+	s.round(ctx)
+	s.wait()
+	clk.Add(11 * time.Minute)
+	s.round(ctx)
+	s.wait()
+	if saglikliSay.Load() < 1 {
+		t.Fatal("başarısız eşler sağlıklı eşi aç bırakmamalı")
+	}
+}
+
+func TestRun_KapaliKanalDoner(t *testing.T) {
+	r := &recorder{}
+	clk := &fakeClock{t: time.Unix(1_000_000, 0)}
+	s := newTestScheduler(r, clk, map[peer.ID]Support{}, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := make(chan peer.ID)
+	close(ch)
+	done := make(chan struct{})
+	go func() { s.Run(ctx, ch); close(done) }()
+	time.Sleep(30 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("kapalı connected kanalıyla Run durmadı")
+	}
+}

@@ -19,6 +19,7 @@ import (
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/pluginui"
@@ -135,8 +136,10 @@ func (u *Uygulama) eklentiEtkin(w http.ResponseWriter, r *http.Request, d *cekir
 	}
 	d.mu.Lock()
 	bulundu := false
+	onceki := make(map[int]bool)
 	for i := range d.eklentiler {
 		if d.eklentiler[i].Name() == istek.Ad {
+			onceki[i] = d.eklentiler[i].Enabled
 			d.eklentiler[i].Enabled = istek.Etkin
 			bulundu = true
 		}
@@ -144,16 +147,39 @@ func (u *Uygulama) eklentiEtkin(w http.ResponseWriter, r *http.Request, d *cekir
 	var err error
 	if bulundu {
 		err = pluginmgr.SaveState(d.eklentiler, u.dir)
+		if err != nil {
+			for i, eski := range onceki {
+				d.eklentiler[i].Enabled = eski
+			}
+		}
 	}
 	d.mu.Unlock()
-	if bulundu && !istek.Etkin {
-		// Kapatılan eklenti menüden kalkar; içeride (ör. açılışta
-		// kendiliğinden başlayıp) çalışıyorsa o da durur.
-		if t := u.term.calisan(istek.Ad); t != nil {
-			_ = t.p.Durdur()
-		}
-		if o := u.arayuz.calisan(istek.Ad); o != nil {
-			o.durdur()
+	if bulundu && err == nil {
+		if !istek.Etkin {
+			// Kapatılan eklenti menüden kalkar; içeride çalışıyorsa durdurulur.
+			if t := u.term.calisan(istek.Ad); t != nil {
+				_ = t.p.Durdur()
+			}
+			if o := u.arayuz.calisan(istek.Ad); o != nil {
+				o.durdur()
+			}
+		} else {
+			// Yeniden etkinleştirilince eski bitmiş oturumlar temizlenir;
+			// böylece eklenti açıldığında "kapandı" ekranında takılı kalmaz.
+			u.term.mu.Lock()
+			for id, t := range u.term.liste {
+				if t.ad == istek.Ad && t.bilgi().Bitti {
+					delete(u.term.liste, id)
+				}
+			}
+			u.term.mu.Unlock()
+			u.arayuz.mu.Lock()
+			for id, o := range u.arayuz.liste {
+				if o.ad == istek.Ad && o.bittiMi() {
+					delete(u.arayuz.liste, id)
+				}
+			}
+			u.arayuz.mu.Unlock()
 		}
 	}
 	switch {
@@ -162,7 +188,16 @@ func (u *Uygulama) eklentiEtkin(w http.ResponseWriter, r *http.Request, d *cekir
 	case err != nil:
 		hataYaz(w, http.StatusInternalServerError, err.Error())
 	default:
-		jsonYaz(w, map[string]any{"menu": d.menuEklentileri()})
+		menu := d.menuEklentileri()
+		u.yayin.gonder("menu", menu)
+		if d.Bildirim != nil {
+			u.yayin.gonder("bildirim", bildirim.Olay{
+				Tur:       bildirim.OlayAyarlar,
+				Okunmamis: d.gecerliOkunmamisSayisi(),
+				Ayarlar:   d.Bildirim.Ayarlar(),
+			})
+		}
+		jsonYaz(w, map[string]any{"menu": menu})
 	}
 }
 
@@ -184,11 +219,6 @@ func (u *Uygulama) eklentiAc(w http.ResponseWriter, r *http.Request, d *cekirdek
 		hataYaz(w, http.StatusBadRequest, "")
 		return
 	}
-	// İçeride zaten çalışıyorsa yenisi başlatılmaz, o gösterilir.
-	if oz, ok := u.calisanOturum(istek.Ad); ok && (istek.Gomulu || oz.Tur == oturumArayuz) {
-		jsonYaz(w, map[string]any{"acildi": true, "oturum": oz.ID, "tur": oz.Tur})
-		return
-	}
 	d.mu.Lock()
 	var pl *pluginmgr.Plugin
 	for i := range d.eklentiler {
@@ -202,13 +232,21 @@ func (u *Uygulama) eklentiAc(w http.ResponseWriter, r *http.Request, d *cekirdek
 		hataYaz(w, http.StatusNotFound, "")
 		return
 	}
+	// İçeride zaten çalışıyorsa yenisi başlatılmaz, o gösterilir.
+	if oz, ok := u.calisanOturum(istek.Ad); ok && (istek.Gomulu || oz.Tur == oturumArayuz) {
+		jsonYaz(w, map[string]any{"acildi": true, "oturum": oz.ID, "tur": oz.Tur})
+		return
+	}
+	gomulu := d.GomuluEklentiler != nil && d.GomuluEklentiler[pl.Name()] != nil
 	if err := pluginmgr.Uyumlu(*pl); err != nil {
 		hataYaz(w, http.StatusConflict, err.Error())
 		return
 	}
-	if err := pluginmgr.Dogrula(*pl); err != nil {
-		hataYaz(w, http.StatusConflict, err.Error())
-		return
+	if !gomulu {
+		if err := pluginmgr.Dogrula(*pl); err != nil {
+			hataYaz(w, http.StatusConflict, err.Error())
+			return
+		}
 	}
 	if d.APIAdresi == "" {
 		hataYaz(w, http.StatusServiceUnavailable, dil.T("plugin API sunucusu başlatılamadı:"))
@@ -238,7 +276,7 @@ func (u *Uygulama) eklentiAc(w http.ResponseWriter, r *http.Request, d *cekirdek
 
 	// Arayüz kipindeki eklenti her zaman AND'ın içinde açılır: masaüstünde
 	// terminal sürümüne geçiş yoktur.
-	if istek.Gomulu || arayuzKipinde(*pl) {
+	if istek.Gomulu || gomulu || arayuzKipinde(*pl) {
 		oz, err := u.icerideBaslat(d, *pl, istek.Sutun, istek.Satir)
 		if err == nil {
 			jsonYaz(w, map[string]any{"acildi": true, "oturum": oz.ID, "tur": oz.Tur})
@@ -324,6 +362,20 @@ func (u *Uygulama) icerideBaslat(d *cekirdek, pl pluginmgr.Plugin, sutun, satir 
 		return oz, nil
 	}
 	anahtar, geriAl := d.eklentiAnahtari(pl)
+	if d.GomuluEklentiler != nil {
+		if fabrika := d.GomuluEklentiler[pl.Name()]; fabrika != nil {
+			var istemci *pluginapi.Client
+			if d.APIAdresi != "" {
+				istemci = pluginapi.NewClient(d.APIAdresi, anahtar)
+			}
+			o, err := u.arayuz.icBaslat(pl.Name(), etiketi(pl), fabrika(istemci, u.dir), geriAl)
+			if err != nil {
+				geriAl()
+				return oturumOzeti{}, err
+			}
+			return oturumOzeti{o.id, oturumArayuz}, nil
+		}
+	}
 	if arayuzKipinde(pl) {
 		cmd := pl.Launch(d.APIAdresi, anahtar, u.dir, ui.GomuluOrtamDegiskeni+"=1",
 			arayuz.OrtamDegiskeni+"="+strconv.Itoa(arayuz.Surum))
@@ -367,10 +419,11 @@ func (d *cekirdek) kendiligindenBaslayacaklar(dir string) []pluginmgr.Plugin {
 		if !p.Enabled || p.Label() == "" || p.Manifest.Category == pluginapi.KategoriTema {
 			continue
 		}
-		if pluginmgr.Uyumlu(p) != nil || pluginmgr.Dogrula(p) != nil {
+		gomulu := d.GomuluEklentiler != nil && d.GomuluEklentiler[p.Name()] != nil
+		if pluginmgr.Uyumlu(p) != nil || (!gomulu && pluginmgr.Dogrula(p) != nil) {
 			continue
 		}
-		if len(p.Manifest.Permissions) == 0 || !pluginmgr.IzinOnayli(dir, p.Name(), p.Manifest.Permissions) {
+		if !gomulu && (len(p.Manifest.Permissions) == 0 || !pluginmgr.IzinOnayli(dir, p.Name(), p.Manifest.Permissions)) {
 			continue
 		}
 		out = append(out, p)

@@ -40,6 +40,13 @@ type pencere interface {
 	oneGetir()
 }
 
+// arkaPlanPenceresi, kapatma düğmesine (X) basıldığında uygulamayı sonlandırmak
+// yerine sistem tepsisine gizlenebilen masaüstü pencerelerinin isteğe bağlı
+// arayüzüdür (bkz. pencere_windows.go).
+type arkaPlanPenceresi interface {
+	arkaPlandaTut(etkin bool)
+}
+
 // Uygulama, açık bir masaüstü arayüzüdür.
 type Uygulama struct {
 	dir   string
@@ -63,6 +70,11 @@ type Uygulama struct {
 
 	// guncelleme, indirilen yeni sürümün bildirimidir (boşsa yok).
 	guncelleme atomic.Pointer[string]
+	// baslangicHata, kimlik açıldıktan sonra çekirdek kurulamazsa arayüze
+	// gösterilen hatadır (boşsa başlangıç sürüyor ya da tamamlanmıştır).
+	baslangicHata atomic.Pointer[string]
+	// baslangicAdim, çekirdek kurulurken hangi aşamada olunduğunu gösterir.
+	baslangicAdim atomic.Pointer[string]
 }
 
 // Ac, arayüzün sunucusunu başlatır ve pencereyi açar. kimlikDosyasi,
@@ -92,6 +104,24 @@ func Ac(dir, kimlikDosyasi string) (*Uygulama, error) {
 	}()
 	return u, nil
 }
+
+// BaslatGomulu, yalnızca yerel HTTP sunucusunu başlatır; masaüstü penceresi
+// ya da tarayıcı açmaz. Mobil uygulamalar (Android WebView / iOS WKWebView)
+// arayüzü AcilisAdresi() üzerinden kendi penceresinde açar.
+func BaslatGomulu(dir, kimlikDosyasi string) (*Uygulama, error) {
+	u, err := yeniUygulama(dir, kimlikDosyasi)
+	if err != nil {
+		return nil, err
+	}
+	u.sv.baslat()
+	return u, nil
+}
+
+// AcilisAdresi, tek kullanımlık oturum kodunu taşıyan başlangıç adresidir.
+func (u *Uygulama) AcilisAdresi() string { return u.sv.acilisAdresi() }
+
+// Adres, yerel HTTP sunucusunun dinlediği 127.0.0.1:<port> adresidir.
+func (u *Uygulama) Adres() string { return u.sv.adres }
 
 // yeniUygulama, sunucuyu ve uç noktaları kurar; dinlemeye başlamaz ve
 // pencere açmaz (testler sunucunun işleyicisini doğrudan çağırır).
@@ -127,11 +157,35 @@ func (u *Uygulama) Giris() (*stdcrypto.Identity, error) {
 	}
 }
 
+// BaslangicHatasi, kimlik açıldıktan sonra çekirdek başlatılamazsa hatayı
+// arayüze bildirir; böylece kullanıcı sonsuza kadar "başlatılıyor" ekranında kalmaz.
+func (u *Uygulama) BaslangicHatasi(hata string) {
+	if u == nil || hata == "" {
+		return
+	}
+	u.baslangicHata.Store(&hata)
+	u.yayin.gonder("baslangic-hata", hata)
+}
+
+// BaslangicAdimi, çekirdek kurulurken hangi aşamada olunduğunu arayüze iletir.
+func (u *Uygulama) BaslangicAdimi(adim string) {
+	if u == nil {
+		return
+	}
+	u.baslangicAdim.Store(&adim)
+	u.yayin.gonder("baslangic-adim", adim)
+}
+
 // Calistir, çekirdek hazır olunca arayüzün ana ekranlarını açar ve pencere
 // kapanana (ya da ctx bitene) dek bekler.
 func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	d := yeniCekirdek(u.dir, c)
 	u.cek.Store(d)
+	// Kimlik açılıp çekirdek çalıştıktan sonra kullanıcı ayarına göre (varsayılan:
+	// açık) pencere kapatılınca uygulama sistem tepsisinde arka planda çalışır.
+	if ap, ok := u.pen.(arkaPlanPenceresi); ok {
+		ap.arkaPlandaTut(masaustuAyarlariOku(u.dir).ArkaPlan)
+	}
 	u.yayin.gonder("hazir", true)
 	go u.olaylariIlet(ctx, d)
 	go u.webGirisIlet(ctx, d)
@@ -150,6 +204,9 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 // kapanır (ekranları bu pencereydi). Ayrı pencerede açılanlar sürer.
 func (u *Uygulama) Kapat() {
 	u.bitir()
+	u.yayin.kapat()
+	u.term.yayin.kapat()
+	u.arayuz.yayin.kapat()
 	u.term.hepsiniDurdur()
 	u.arayuz.hepsiniDurdur()
 	if u.pen != nil {

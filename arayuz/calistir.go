@@ -114,6 +114,13 @@ func Calistir(m Model) error {
 	return calistir(m, os.Stdin, cikti)
 }
 
+// CalistirBoru, modeli alt süreç açmadan bellek içi borular (io.Pipe)
+// üzerinden çalıştırır; mobil (Android/iOS) gibi alt süreç başlatmanın yasak
+// olduğu ortamlarda gömülü eklentiler için kullanılır.
+func CalistirBoru(m Model, girdi io.Reader, cikti io.Writer) error {
+	return calistir(m, girdi, cikti)
+}
+
 func calistir(m Model, girdi io.Reader, cikti io.Writer) error {
 	s := &sarmal{m: m, yaz: &yazici{w: cikti}}
 	p := tea.NewProgram(s, tea.WithoutRenderer(), tea.WithInput(nil),

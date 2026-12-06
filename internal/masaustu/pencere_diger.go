@@ -14,6 +14,10 @@ func pencereAc(string, string, [3]uint8) (pencere, error) {
 	return nil, errors.New("masaustu: bu sistemde gömülü pencere yok")
 }
 
+// MevcutPencereyiGoster, Windows dışındaki sistemlerde yerleşik tepsi penceresi
+// olmadığı için false döner.
+func MevcutPencereyiGoster() bool { return false }
+
 // tarayicidaAc, adresi varsayılan tarayıcıda açar.
 func tarayicidaAc(adres string) error {
 	ad := "xdg-open"

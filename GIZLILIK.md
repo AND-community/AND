@@ -90,6 +90,12 @@ cihazının güvenliği sana bağlıdır.
   dışarıya bağlanmaz. `and://` bağlantısıyla ya da kodla girişte AND siteye HTTPS ile kendisi
   bağlanır: site IP adresini ve AND sürümünü görür. Siteye giden bilgileri site kendi gizlilik
   politikasıyla işler; AND'ın geliştiricileri bu bilgileri görmez.
+- **Discord (yalnızca bilgisayarında Discord açıksa):** AND, aynı bilgisayardaki Discord
+  uygulamasına yerel bir bağlantıyla (internet üzerinden değil) bir "İzliyor: AND" kartı iletir;
+  Discord bu kartı profilinde arkadaşlarına gösterir. Kartta yalnızca AND'ın açık olduğu, ne
+  zamandan beri açık olduğu, bağlı AND eşi / P2P düğümü sayısı ve AND sürümü bulunur; adın,
+  mesajların, konuların, eş kimlikleri ya da IP adresin gönderilmez. Discord'un "etkinlik
+  durumunu göster" ayarıyla ya da `AND_DISCORD=0` ortam değişkeniyle kapatılır.
 - **Telemetri yoktur:** AND kullanım istatistiği, hata raporu ya da benzeri bir veriyi hiçbir
   yere göndermez.
 

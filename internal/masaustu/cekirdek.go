@@ -9,8 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
-	"github.com/lucian95511/and/internal/chatlog"
+	"github.com/lucian95511/and/internal/bildirim"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/network"
@@ -29,8 +30,8 @@ type Cekirdek struct {
 	Kimlik     *stdcrypto.Identity
 	Dugum      *network.Node
 	Forum      *forum.Forum
-	Sohbet     *chatlog.Store
 	Profil     *profile.Store
+	Bildirim   *bildirim.Merkez
 	Eklentiler []pluginmgr.Plugin
 	// APIAdresi, eklenti API'sinin adresidir; boşsa eklentiler açılamaz.
 	APIAdresi string
@@ -55,6 +56,9 @@ type Cekirdek struct {
 	// and:// kaydını yapar ya da siler (nil olabilir).
 	WebGiris     *webgiris.Servis
 	WebGirisSema func(acik bool)
+	// GomuluEklentiler, alt süreç açmadan aynı süreçte (io.Pipe ile)
+	// çalıştırılacak eklentilerin kurucularıdır (mobil uygulamalar için).
+	GomuluEklentiler map[string]func(istemci *pluginapi.Client, veriDizini string) arayuz.Model
 }
 
 // cekirdek, Cekirdek'in arayüz tarafındaki çalışma durumudur.
@@ -96,16 +100,17 @@ func (d *cekirdek) rol(yazar string) string {
 // pencere kapanınca durur.
 func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 	var (
-		konular  <-chan *forum.Post
-		yanitlar <-chan *forum.Reply
-		iletiler <-chan *chatlog.Message
-		gecmis   <-chan struct{}
+		konular     <-chan *forum.Post
+		yanitlar    <-chan *forum.Reply
+		bildirimler <-chan bildirim.Olay
 	)
 	if d.Forum != nil {
 		konular, yanitlar = d.Forum.NewPosts(), d.Forum.NewReplies()
 	}
-	if d.Sohbet != nil {
-		iletiler, gecmis = d.Sohbet.NewMessages(), d.Sohbet.HistoryChanged()
+	if d.Bildirim != nil {
+		var birak func()
+		bildirimler, birak = d.Bildirim.Abone()
+		defer birak()
 	}
 	tik := time.NewTicker(5 * time.Second)
 	defer tik.Stop()
@@ -128,18 +133,29 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 				continue
 			}
 			u.yayin.gonder("forum", map[string]string{"tur": "yanit", "konu": r.PostID})
-		case m, ok := <-iletiler:
+			if d.Bildirim != nil && d.Forum != nil && r.AuthorKey != d.anahtar {
+				if p := d.Forum.PostByID(r.PostID); p != nil && p.AuthorKey == d.anahtar {
+					_, _, _ = d.Bildirim.Ekle(bildirim.Girdi{
+						Kaynak:       bildirim.KaynakForum,
+						KaynakEtiket: dil.T("Forum"),
+						Baslik:       dil.F("%s konuna yanıt yazdı", r.AuthorName),
+						Metin:        p.Title,
+						Tur:          bildirim.TurBilgi,
+						Hedef:        "konu:" + r.PostID,
+						Grup:         "forum-yanit:" + r.PostID,
+					})
+				}
+			}
+		case o, ok := <-bildirimler:
 			if !ok {
-				iletiler = nil
+				bildirimler = nil
 				continue
 			}
-			u.yayin.gonder("sohbet", d.ileti(m))
-		case _, ok := <-gecmis:
-			if !ok {
-				gecmis = nil
+			if o.Bildirim != nil && !d.gecerliBildirimKaynagi(o.Bildirim.Kaynak) {
 				continue
 			}
-			u.yayin.gonder("sohbet-gecmis", true)
+			o.Okunmamis = d.gecerliOkunmamisSayisi()
+			u.yayin.gonder("bildirim", o)
 		case g, ok := <-d.Guncelleme:
 			if !ok {
 				d.Guncelleme = nil
@@ -151,6 +167,16 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 			}
 			u.guncelleme.Store(&metin)
 			u.yayin.gonder("durum", u.durumOzeti(d))
+			if d.Bildirim != nil {
+				_, _, _ = d.Bildirim.Ekle(bildirim.Girdi{
+					Kaynak:       bildirim.KaynakAND,
+					KaynakEtiket: "AND",
+					Baslik:       dil.T("Yeni sürüm hazır"),
+					Metin:        metin,
+					Tur:          bildirim.TurIyi,
+					Grup:         "guncelleme",
+				})
+			}
 		case t, ok := <-d.Tema:
 			if !ok {
 				d.Tema = nil
@@ -182,13 +208,27 @@ func (u *Uygulama) durumOzeti(d *cekirdek) map[string]any {
 			o["senkron"] = s.LastSuccess
 		}
 	}
-	if d.OkunmamisDM != nil {
+	if d.OkunmamisDM != nil && d.eklentiEtkinMi("ozel_chat") {
 		o["okunmamisDM"] = d.OkunmamisDM()
+	}
+	if d.Bildirim != nil {
+		o["okunmamisBildirim"] = d.gecerliOkunmamisSayisi()
 	}
 	if g := u.guncelleme.Load(); g != nil {
 		o["guncelleme"] = *g
 	}
 	return o
+}
+
+func (d *cekirdek) eklentiEtkinMi(ad string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, p := range d.eklentiler {
+		if p.Enabled && p.Name() == ad {
+			return true
+		}
+	}
+	return false
 }
 
 func erisimEtiketi(e network.Erisilebilirlik) string {

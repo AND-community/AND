@@ -28,6 +28,7 @@ import (
 	"log"
 	"math/rand/v2"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -162,14 +163,18 @@ type Discovery struct {
 	uyan chan struct{}
 	// adresDegisti, düğümün adresleri değiştiğinde duyuru döngüsünü dürter.
 	adresDegisti chan struct{}
+	// agDegisti, ağ arayüzü değiştiğinde (ör. Wi-Fi <-> mobil veri)
+	// bootstrap ve DHT yenilemesini hemen tetikler.
+	agDegisti chan struct{}
 	// degisimIste, yeni bağlanan AND eşlerini eş değişimi döngüsüne iletir.
 	degisimIste chan peer.ID
 	// cevirSem, keşfin eşzamanlı bağlanma denemelerini sınırlar.
 	cevirSem chan struct{}
 
-	mu      sync.Mutex
-	ist     KesifDurumu
-	sonIlan string // son başarılı duyurudaki adreslerin parmak izi
+	mu          sync.Mutex
+	ist         KesifDurumu
+	sonIlan     string // son başarılı duyurudaki adreslerin parmak izi
+	ceviriliyor map[peer.ID]bool
 }
 
 func (d *Discovery) PeerConnectedCh() <-chan peer.ID {
@@ -190,9 +195,28 @@ func yeniKesif(node *Node, yon yonlendirici, sure kesifSureleri) *Discovery {
 		peerConnected: make(chan peer.ID, 64),
 		uyan:          make(chan struct{}, 1),
 		adresDegisti:  make(chan struct{}, 1),
+		agDegisti:     make(chan struct{}, 1),
 		degisimIste:   make(chan peer.ID, 32),
 		cevirSem:      make(chan struct{}, esZamanliCevirme),
+		ceviriliyor:   map[peer.ID]bool{},
 	}
+}
+
+// AgDegisti, cihazın ağı değiştiğinde (ör. Wi-Fi ↔ hücresel veri geçişi)
+// keşif, duyuru ve bootstrap döngülerini beklemeden uyandırır.
+func (d *Discovery) AgDegisti() {
+	if d == nil {
+		return
+	}
+	select {
+	case d.agDegisti <- struct{}{}:
+	default:
+	}
+	select {
+	case d.adresDegisti <- struct{}{}:
+	default:
+	}
+	d.kesfiUyandir()
 }
 
 func StartDiscovery(ctx context.Context, node *Node, extraBootstrap []peer.AddrInfo) (*Discovery, error) {
@@ -221,10 +245,15 @@ func StartDiscovery(ctx context.Context, node *Node, extraBootstrap []peer.AddrI
 	node.SetRelaySource(d.roleAdaylari)
 
 	muteNoisyMDNSLog()
-	d.mdns = mdns.NewMdnsService(h, mdnsServiceTag, peerFoundNotifee{ctx: ctx, kesif: d})
-	if err := d.mdns.Start(); err != nil {
-		kdht.Close()
-		return nil, fmt.Errorf("network: start mDNS: %w", err)
+	if runtime.GOOS != "android" {
+		mdnsSvc := mdns.NewMdnsService(h, mdnsServiceTag, peerFoundNotifee{ctx: ctx, kesif: d})
+		if err := mdnsSvc.Start(); err != nil {
+			// Çoklu yayın (multicast) kapalı ağlarda mDNS başlayamayabilir;
+			// DHT, bilinen eşler ve eş değişimi tek başına çalışmaya devam eder.
+			log.Printf("ağ: mDNS başlatılamadı (DHT ve bilinen eşlerle devam ediliyor): %v", err)
+		} else {
+			d.mdns = mdnsSvc
+		}
 	}
 
 	sub, err := h.EventBus().Subscribe(new(event.EvtPeerConnectednessChanged))
@@ -262,7 +291,7 @@ func (d *Discovery) peerEventLoop(ctx context.Context, sub event.Subscription) {
 				return
 			}
 			e, ok := evt.(event.EvtPeerConnectednessChanged)
-			if ok && e.Connectedness == libp2pnet.Connected {
+			if ok && (e.Connectedness == libp2pnet.Connected || e.Connectedness == libp2pnet.Limited) {
 				select {
 				case d.peerConnected <- e.Peer:
 				default:
@@ -286,6 +315,10 @@ func (d *Discovery) adresOlaylari(ctx context.Context, sub event.Subscription) {
 			}
 			select {
 			case d.adresDegisti <- struct{}{}:
+			default:
+			}
+			select {
+			case d.agDegisti <- struct{}{}:
 			default:
 			}
 		}
@@ -319,7 +352,13 @@ func (d *Discovery) duyuruDongusu(ctx context.Context) {
 	hata := 0
 	for ctx.Err() == nil {
 		parmakIzi := ilanParmakIzi(d.host.Addrs())
-		_, err := d.yon.Advertise(ctx, Rendezvous)
+		duyuruSuresi := d.sure.aramaZamanAsimi
+		if duyuruSuresi <= 0 {
+			duyuruSuresi = 30 * time.Second
+		}
+		dctx, diptal := context.WithTimeout(ctx, duyuruSuresi)
+		_, err := d.yon.Advertise(dctx, Rendezvous)
+		diptal()
 		if ctx.Err() != nil {
 			return
 		}
@@ -327,6 +366,9 @@ func (d *Discovery) duyuruDongusu(ctx context.Context) {
 		d.mu.Lock()
 		if err != nil {
 			d.ist.DuyuruHatasi = err.Error()
+			// Başarısız duyurudan sonra bağlantı geri geldiğinde parmak izi
+			// aynı kalsa bile erken yeniden duyuru atlanmasın.
+			d.sonIlan = ""
 		} else {
 			d.ist.SonDuyuru, d.ist.DuyuruHatasi, d.sonIlan = simdi, "", parmakIzi
 		}
@@ -494,7 +536,27 @@ func (d *Discovery) kesfiUyandir() {
 // ─── Bağlanma ───────────────────────────────────────────────────────────────
 
 func (d *Discovery) arkadaBaglan(ctx context.Context, pi peer.AddrInfo) {
-	go func() { _ = d.baglan(ctx, pi) }()
+	if pi.ID == d.host.ID() || d.bagli(pi) {
+		return
+	}
+	d.mu.Lock()
+	if d.ceviriliyor == nil {
+		d.ceviriliyor = map[peer.ID]bool{}
+	}
+	if d.ceviriliyor[pi.ID] {
+		d.mu.Unlock()
+		return
+	}
+	d.ceviriliyor[pi.ID] = true
+	d.mu.Unlock()
+	go func() {
+		defer func() {
+			d.mu.Lock()
+			delete(d.ceviriliyor, pi.ID)
+			d.mu.Unlock()
+		}()
+		_ = d.baglan(ctx, pi)
+	}()
 }
 
 // baglan, pi'ye bağlı değilse bağlanmayı dener. Aynı anda en fazla
@@ -751,6 +813,18 @@ func (d *Discovery) rebootstrapLoop(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-d.agDegisti:
+			y.ardisik = 0
+			y.sonDeneme = time.Now()
+			connectToBootstrapPeers(ctx, d.host, d.extraBootstrap)
+			if d.dht != nil {
+				d.dht.WAN.RefreshRoutingTable()
+				d.dht.LAN.RefreshRoutingTable()
+			}
+			d.kesfiUyandir()
+			if d.node.Esler.Say() == 0 {
+				go d.bilinenlereBaglan(ctx, bilinenTurBoyu)
+			}
 		case <-ticker.C:
 			baglan, uyandir := y.adim(time.Now(), len(d.host.Network().Peers()))
 			if uyandir {
@@ -758,6 +832,10 @@ func (d *Discovery) rebootstrapLoop(ctx context.Context) {
 			}
 			if baglan {
 				connectToBootstrapPeers(ctx, d.host, d.extraBootstrap)
+				if d.dht != nil {
+					d.dht.WAN.RefreshRoutingTable()
+					d.dht.LAN.RefreshRoutingTable()
+				}
 				// DHT'ye ulaşılamıyor olabilir: bilinen AND eşleri ondan
 				// bağımsız denenir.
 				if d.node.Esler.Say() == 0 {
@@ -888,12 +966,24 @@ func (d *Discovery) Close() error {
 		d.eventSub.Close()
 	}
 	d.node.kesif.CompareAndSwap(d, nil)
-	mdnsErr := d.mdns.Close()
+	var mdnsErr error
+	if d.mdns != nil {
+		mdnsErr = d.mdns.Close()
+	}
 	dhtErr := d.dht.Close()
 	if mdnsErr != nil {
 		return mdnsErr
 	}
 	return dhtErr
+}
+
+// YerelEsBulundu, yerel ağ UDP keşfiyle bulunan bir AND düğümüne arka planda
+// bağlanmayı başlatır.
+func (d *Discovery) YerelEsBulundu(ctx context.Context, pi peer.AddrInfo) {
+	if d == nil {
+		return
+	}
+	d.arkadaBaglan(ctx, pi)
 }
 
 // peerFoundNotifee, yerel ağda mDNS ile bulunan düğümlere bağlanır.

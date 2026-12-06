@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/chatlog"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/dmmgr"
@@ -201,9 +203,13 @@ func run() error {
 	}
 	// Aynı veri dizininde ikinci bir AND açılmaz: iki süreç aynı dosyalara
 	// yazınca biri diğerinin kaydettiklerini (DM geçmişi, giden kutusu,
-	// yasak listeleri…) sessizce ezerdi.
-	kilit, err := veriDiziniKilidi(dir, 5*time.Second)
+	// yasak listeleri…) sessizce ezerdi. Masaüstünde zaten açık (ör. sistem
+	// tepsisinde gizli) bir pencere varsa onu öne çıkarıp sessizce döner.
+	kilit, err := veriDiziniKilidiSec(dir, 5*time.Second, masaustuKipi)
 	if err != nil {
+		if errors.Is(err, errMevcutPencereAcildi) {
+			return nil
+		}
 		return err
 	}
 	defer kilit.Birak()
@@ -345,6 +351,32 @@ func run() error {
 
 	forumStore.RegisterSync(node.Host)
 
+	esCihaz, esErr := forumStore.EsCihazSenkronBaslat(ctx)
+	if esErr != nil {
+		log.Printf("forum: eş cihaz senkronu başlatılamadı: %v", esErr)
+	} else {
+		defer esCihaz.Close()
+	}
+	yerelKesif, yerelErr := network.YerelKesifBaslat(ctx, network.YerelKesifAyar{
+		Host:        node.Host,
+		EsCihazPort: esCihaz.Port(),
+		OnPeer: func(pi peer.AddrInfo) {
+			discovery.YerelEsBulundu(ctx, pi)
+		},
+		OnEsCihaz: func(adres, cihazID string) {
+			esCihaz.EsCihazGor(ctx, adres, cihazID)
+		},
+	})
+	if yerelErr != nil {
+		log.Printf("ağ: yerel UDP keşfi başlatılamadı: %v", yerelErr)
+	} else {
+		defer yerelKesif.Close()
+	}
+	forumStore.YerelDegisimDinle(func() {
+		esCihaz.DegisiklikleriEsle(ctx)
+		yerelKesif.Durt()
+	})
+
 	chatStore, err := chatlog.New(id, chatTopic, forumStore.DB(), dir)
 	if err != nil {
 		return fmt.Errorf("init chatlog: %w", err)
@@ -414,20 +446,21 @@ func run() error {
 			}
 			return nil
 		},
-		// Periyodik turlar yalnızca doğrudan bağlı AND düğümleriyle yapılır:
-		// röle üzerinden kurulan sınırlı bağlantı geçmiş taşıyamaz.
+		// Periyodik turlar doğrudan ve röle (Limited) üzerinden bağlı tüm AND
+		// düğümlerini kapsar; mobil CGNAT arkasında delik açılamasa da forum
+		// senkronu küçük paketlerle akar.
 		Connected: func() []peer.ID {
-			var out []peer.ID
-			for _, e := range node.Esler.Esler() {
-				if !e.Sinirli {
-					out = append(out, e.ID)
-				}
+			esler := node.Esler.Esler()
+			out := make([]peer.ID, 0, len(esler))
+			for _, e := range esler {
+				out = append(out, e.ID)
 			}
 			return out
 		},
 		Supports: func(pid peer.ID) peersync.Support {
 			return peersync.ProtocolSupport(node.Host.Peerstore(), pid, tui.ANDSyncProtocols()...)
 		},
+		Interval: 2 * time.Minute,
 	})
 	arka.Git("geçmiş senkronu", func() { senkron.Run(ctx, discovery.PeerConnectedCh()) })
 	tui.SyncStatus = senkron.Status
@@ -519,6 +552,47 @@ func run() error {
 	}
 
 	plugins := pluginmgr.DiscoverWithState(dir)
+	bildirimMerkezi := bildirim.Yeni(dir)
+	bildirimKaynakIzinli := func(kaynak string) bool {
+		if kaynak == "" || kaynak == bildirim.KaynakAND || kaynak == bildirim.KaynakForum {
+			return true
+		}
+		if masaustu != nil {
+			return masaustu.BildirimKaynagiGecerli(kaynak)
+		}
+		for _, p := range plugins {
+			if p.Enabled && p.Name() == kaynak &&
+				p.Manifest.Category != pluginapi.KategoriTema &&
+				slices.Contains(p.Manifest.Permissions, pluginapi.IzinBildirim) {
+				return true
+			}
+		}
+		return false
+	}
+	if os.Getenv("AND_SISTEM_BILDIRIM") != "0" {
+		gonderici := bildirim.SistemGondericiOlustur(bildirim.SistemSecenekleri{
+			UygulamaAdi: "AND",
+			LogoYolu:    bildirimLogosuHazirla(dir),
+		})
+		bildirimMerkezi.SistemGondericiAyarla(ctx, func(sctx context.Context, b bildirim.Bildirim) error {
+			if !bildirimKaynakIzinli(b.Kaynak) {
+				return nil
+			}
+			return gonderici(sctx, b)
+		})
+	}
+	apiSrv.BildirimMerkeziAyarla(&bildirimAdapter{
+		merkez:    bildirimMerkezi,
+		etiketler: eklentiEtiketleri(plugins),
+		izinli:    bildirimKaynakIzinli,
+	})
+	arka.Git("bildirimler", func() {
+		bildirimleriDinle(ctx, bildirimMerkezi, dmBroker, fileBroker, bildirimKaynakIzinli)
+	})
+
+	// Discord açıksa profilde "İzliyor: AND" kartı gösterilir (bkz. discord.go);
+	// AND_DISCORD=0 ile kapatılır.
+	discordKartiniBaslat(ctx, &arka, node, node.Esler)
 
 	updateCh := make(chan tui.UpdateReadyMsg, 1)
 	restartCh := make(chan struct{}, 1)
@@ -574,14 +648,15 @@ func run() error {
 
 	if masaustu != nil {
 		err = masaustu.Calistir(ctx, masaustuCekirdegi{
-			Kimlik: id, Dugum: node, Forum: forumStore, Sohbet: chatStore, Profil: profileStore,
+			Kimlik: id, Dugum: node, Forum: forumStore, Profil: profileStore,
+			Bildirim:   bildirimMerkezi,
 			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari,
 			Senkron: senkron.Status, OkunmamisDM: dmBroker.OkunmamisSayisi,
 			Uyari: tui.BaslangicUyarisi, Kurucu: isFounder, Guncelleme: updateCh, Tema: themeCh,
 			Harici: tui.HariciBaglanti, WebGiris: webGiris, WebGirisSema: webGirisSema,
 		})
 	} else {
-		err = tui.Run(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dir, chatStore, mod, modTopic, updateCh, themeCh)
+		err = tui.Run(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dir, mod, modTopic, updateCh, themeCh)
 	}
 	if m := olumcul.Load(); m != nil {
 		// Arayüz, bir arka plan işi panik yaptığı için kapatıldı.
@@ -599,12 +674,18 @@ func run() error {
 	return nil
 }
 
+var errMevcutPencereAcildi = errors.New("mevcut masaüstü penceresi öne çıkarıldı")
+
 // veriDiziniKilidi, veri dizinini bu sürece ayırır (bkz. dosya.Kilit).
-// Kilit başka bir AND'daysa en çok bekle kadar bekler: güncellemeden sonra
-// yeniden başlatılan sürüm, eskisi kapanırken açılır. Kilit dosya sistemi
-// yüzünden hiç alınamıyorsa (ör. kilit desteklemeyen bir ağ sürücüsü) nil
-// döner ve AND kilitsiz açılır — eski davranış, hiç açılamamaktan iyidir.
+// Kilit başka bir AND'daysa ve masaüstü kipinde mevcut bir pencere (ör. sistem
+// tepsisinde gizli) varsa onu öne çıkarıp errMevcutPencereAcildi döner.
+// Yoksa (ör. güncellemeden sonra eski süreç kapanırken) en çok bekle kadar
+// bekler. Kilit dosya sistemi yüzünden hiç alınamıyorsa nil döner.
 func veriDiziniKilidi(dir string, bekle time.Duration) (*dosya.Kilit, error) {
+	return veriDiziniKilidiSec(dir, bekle, false)
+}
+
+func veriDiziniKilidiSec(dir string, bekle time.Duration, pencereyiAc bool) (*dosya.Kilit, error) {
 	son := time.Now().Add(bekle)
 	for {
 		k, err := dosya.KilitAl(dir)
@@ -614,6 +695,9 @@ func veriDiziniKilidi(dir string, bekle time.Duration) (*dosya.Kilit, error) {
 		if !errors.Is(err, dosya.ErrKilitli) {
 			log.Printf("veri dizini kilitlenemedi, kilitsiz devam ediliyor: %v", err)
 			return nil, nil
+		}
+		if pencereyiAc && mevcutPencereyiGoster() {
+			return nil, errMevcutPencereAcildi
 		}
 		if time.Now().After(son) {
 			return nil, errors.New(dil.F("AND zaten çalışıyor: %s başka bir AND tarafından kullanılıyor. İki AND aynı anda çalışırsa biri diğerinin kaydettiklerinin üzerine yazar; önce açık olanı kapat.", dir))

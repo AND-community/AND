@@ -1,0 +1,286 @@
+package org.andcommunity.and
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONObject
+
+/**
+ * AND mobil uygulamasının ana ekranı: AndService içindeki yerel 127.0.0.1
+ * sunucusunu tam ekran WebView ile açar, dış bağlantıları sistem tarayıcısına
+ * yönlendirir ve Android geri tuşunu AND arayüzüne iletir.
+ */
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: WebView
+    private var servis: AndService? = null
+    private var bagli = false
+    private var yuklendi = false
+    @Volatile
+    private var yerelSayfa = false
+    private var bekleyenKaynak: String? = null
+    private var bekleyenHedef: String? = null
+    private var bekleyenId: String? = null
+
+    /**
+     * Yalnızca yerel AND arayüz sunucusundan (tam şema + 127.0.0.1 + port)
+     * çağrılabilen Android köprüsü: pano kopyalama, dış bağlantıları tarayıcıda
+     * açma, soğuk başlangıçta bildirim yönlendirmesi ve uygulamadan çıkış.
+     */
+    private inner class AndKopru {
+        @JavascriptInterface
+        fun kopyala(metin: String?): Boolean {
+            if (!yerelSayfa || metin == null) return false
+            runOnUiThread {
+                val pano = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@runOnUiThread
+                pano.setPrimaryClip(ClipData.newPlainText("AND", metin))
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun disariAc(adres: String?): Boolean {
+            if (!yerelSayfa || adres.isNullOrBlank()) return false
+            val uri = try { Uri.parse(adres.trim()) } catch (_: Exception) { return false }
+            val sema = uri.scheme?.lowercase()
+            if ((sema != "http" && sema != "https") || uri.host.isNullOrBlank()) return false
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                } catch (_: Exception) {
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun hazir() {
+            if (!yerelSayfa) return
+            runOnUiThread { bekleyenBildirimiAc() }
+        }
+
+        @JavascriptInterface
+        fun kapat() {
+            if (!yerelSayfa) return
+            runOnUiThread {
+                stopService(Intent(this@MainActivity, AndService::class.java))
+                finishAffinity()
+            }
+        }
+    }
+
+    private val bildirimIzniIste = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* izin sonucu kullanıcı tercihine göre uygulanır */ }
+
+    private val baglanti = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val s = (binder as? AndService.YerelBaglayici)?.servis() ?: return
+            servis = s
+            bagli = true
+            arayuzuYukle(s)
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            servis = null
+            bagli = false
+        }
+    }
+
+    private fun yerelUriMi(uri: Uri?): Boolean {
+        if (uri == null || uri.scheme?.lowercase() != "http") return false
+        val adres = servis?.adres()?.takeIf { it.isNotBlank() } ?: return false
+        val yerelHost = adres.substringBefore(":")
+        val yerelPort = adres.substringAfter(":", "").toIntOrNull() ?: return false
+        return uri.host == yerelHost && uri.port == yerelPort
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
+        bildirimIzniKontrolEt()
+
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#0B0B10"))
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = false
+                allowFileAccess = false
+                allowContentAccess = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                setSupportZoom(false)
+            }
+            addJavascriptInterface(AndKopru(), "AndKopru")
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val uri = request?.url ?: return false
+                    if (yerelUriMi(uri)) {
+                        return false
+                    }
+                    if (uri.scheme == "http" || uri.scheme == "https") {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        } catch (_: Exception) {
+                        }
+                    }
+                    return true
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    val uri = try { url?.let { Uri.parse(it) } } catch (_: Exception) { null }
+                    yerelSayfa = yerelUriMi(uri)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val uri = try { url?.let { Uri.parse(it) } } catch (_: Exception) { null }
+                    yerelSayfa = yerelUriMi(uri)
+                    bekleyenBildirimiAc()
+                }
+            }
+        }
+        val kokKap = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#0B0B10"))
+            addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(kokKap) { gorunum, kenarlar ->
+            val sistem = kenarlar.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val klavye = kenarlar.getInsets(WindowInsetsCompat.Type.ime())
+            gorunum.setPadding(
+                sistem.left,
+                sistem.top,
+                sistem.right,
+                maxOf(sistem.bottom, klavye.bottom)
+            )
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(kokKap)
+        ViewCompat.requestApplyInsets(kokKap)
+        bildirimHedefiniOku(intent)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript("window.andGeri ? window.andGeri() : false") { sonuc ->
+                    if (sonuc != "true") {
+                        moveTaskToBack(true)
+                    }
+                }
+            }
+        })
+
+        val servisIntent = Intent(this, AndService::class.java)
+        ContextCompat.startForegroundService(this, servisIntent)
+        bindService(servisIntent, baglanti, Context.BIND_AUTO_CREATE)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        bildirimHedefiniOku(intent)
+        bekleyenBildirimiAc()
+    }
+
+    private fun bildirimHedefiniOku(intent: Intent?) {
+        val kaynak = intent?.getStringExtra(AndService.EXTRA_KAYNAK)
+        if (!kaynak.isNullOrEmpty()) {
+            bekleyenKaynak = kaynak
+            bekleyenHedef = intent.getStringExtra(AndService.EXTRA_HEDEF).orEmpty()
+            bekleyenId = intent.getStringExtra(AndService.EXTRA_ID).orEmpty()
+            intent.removeExtra(AndService.EXTRA_KAYNAK)
+            intent.removeExtra(AndService.EXTRA_HEDEF)
+            intent.removeExtra(AndService.EXTRA_ID)
+        }
+    }
+
+    private fun bekleyenBildirimiAc() {
+        val kaynak = bekleyenKaynak ?: return
+        if (!yuklendi || !yerelSayfa) return
+        val hedef = bekleyenHedef.orEmpty()
+        val id = bekleyenId.orEmpty()
+        val js = "window.andAc && window.andAc(${JSONObject.quote(kaynak)}, ${JSONObject.quote(hedef)}, ${JSONObject.quote(id)})"
+        webView.evaluateJavascript(js) { sonuc ->
+            if (sonuc == "true" && bekleyenKaynak == kaynak && bekleyenHedef == hedef && bekleyenId == id) {
+                bekleyenKaynak = null
+                bekleyenHedef = null
+                bekleyenId = null
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (bagli) {
+            unbindService(baglanti)
+            bagli = false
+        }
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun arayuzuYukle(s: AndService) {
+        if (yuklendi) return
+        val adres = s.acilisAdresi()?.takeIf { it.isNotBlank() } ?: return
+        yuklendi = true
+        webView.loadUrl(adres)
+    }
+
+    private fun bildirimIzniKontrolEt() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val izin = Manifest.permission.POST_NOTIFICATIONS
+            if (ContextCompat.checkSelfPermission(this, izin) != PackageManager.PERMISSION_GRANTED) {
+                bildirimIzniIste.launch(izin)
+            }
+        }
+    }
+}

@@ -22,11 +22,10 @@ func newHomeTestModel(t *testing.T) appModel {
 	}
 	id.SetName("alice")
 	plugins := []pluginmgr.Plugin{
-		{Manifest: pluginapi.Manifest{Name: "forum", Label: "Forum", Version: "1.0.0", Category: pluginapi.KategoriIletisim}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "DeltaX", Label: "DeltaX", Version: "1.4.1", Description: "Özel gruplar ve sürüm kontrolü."}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "site", Label: "Site", Version: "1.2.0"}, Enabled: false},
 	}
-	return newAppModel(context.Background(), id, nil, plugins, "", nil, nil, nil, "", nil, nil, nil)
+	return newAppModel(context.Background(), id, nil, plugins, "", nil, nil, nil, "", nil, nil)
 }
 
 // TestViewMenu_FullScreen, ana sayfanın her terminal boyutunda ekranı tam
@@ -46,7 +45,7 @@ func TestViewMenu_FullScreen(t *testing.T) {
 			}
 		}
 		plain := ansi.Strip(strings.Join(lines, "\n"))
-		for _, want := range []string{"Forum", "Sohbet", "DeltaX", "Ayarlar", "Çıkış", "q çıkış"} {
+		for _, want := range []string{"Forum", "DeltaX", "Ayarlar", "Çıkış", "q çıkış"} {
 			if !strings.Contains(plain, want) {
 				t.Errorf("%dx%d: %q görünmeli", sz[0], sz[1], want)
 			}
@@ -63,18 +62,18 @@ func TestViewMenu_FullScreen(t *testing.T) {
 func TestViewMenu_DetailFollowsSelection(t *testing.T) {
 	mm, _ := newHomeTestModel(t).Update(tea.WindowSizeMsg{Width: 140, Height: 40})
 	m := mm.(appModel)
-	// Forum bir eklentidir ama seçiliyken forumun kendi önizlemesi görünür.
+	// Forum yerleşiktir ve seçiliyken forumun kendi önizlemesi görünür.
 	if out := ansi.Strip(m.viewMenu()); !strings.Contains(out, "Son konular") || strings.Contains(out, "Yüklü eklentiler") {
 		t.Error("Forum seçiliyken forum önizlemesi görünmeli")
 	}
-	m.menuIndex = 2 // DeltaX
+	m.menuIndex = 1 // DeltaX
 	out := ansi.Strip(m.viewMenu())
 	for _, want := range []string{"Özel gruplar ve sürüm kontrolü.", "v1.4.1", "● açık", "space eklentiyi aç/kapat"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("DeltaX seçiliyken %q görünmeli", want)
 		}
 	}
-	m.menuIndex = 3 // Site (kapalı)
+	m.menuIndex = 2 // Site (kapalı)
 	if out := ansi.Strip(m.viewMenu()); !strings.Contains(out, "○ kapalı") {
 		t.Error("kapalı eklentinin durumu görünmeli")
 	}
@@ -96,7 +95,7 @@ func TestHomeTree_OkunmamisDMRozeti(t *testing.T) {
 		t.Fatal(err)
 	}
 	plugins := []pluginmgr.Plugin{{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat"}, Enabled: true}}
-	m := newAppModel(context.Background(), id, nil, plugins, "", nil, nil, nil, "", nil, nil, nil)
+	m := newAppModel(context.Background(), id, nil, plugins, "", nil, nil, nil, "", nil, nil)
 	eski := OkunmamisDM
 	t.Cleanup(func() { OkunmamisDM = eski })
 

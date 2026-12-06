@@ -48,6 +48,8 @@ type Broker struct {
 	giden        []bekleyenDM
 	okundu       map[string]time.Time
 	gonderiliyor map[peer.ID]bool
+	gidenCtx     context.Context
+	gidenWG      sync.WaitGroup
 }
 
 // historyLimit, geçmişte tutulan en fazla insanlar arası mesaj sayısıdır.
@@ -235,13 +237,14 @@ func (b *Broker) handleStream(s libp2pnet.Stream) {
 		name = string(r[:maxHistoryNameRunes])
 	}
 	// Zaman, gönderenin beyan ettiği değil bu düğümün saatidir — geçmişin
-	// sırasını bir eş bozamasın.
-	b.record(pluginapi.DMRecord{PeerID: verifiedPeerID, Name: name, Text: pkt.Text, At: time.Now().UTC()})
+	// sırasını ve okundu işaretini bir eş bozamasın.
+	simdi := time.Now().UTC()
+	b.record(pluginapi.DMRecord{PeerID: verifiedPeerID, Name: name, Text: pkt.Text, At: simdi})
 	b.Deliver(pluginapi.DMMsg{
 		From:           from,
 		VerifiedPeerID: verifiedPeerID,
 		Text:           pkt.Text,
-		ReceivedAt:     pkt.At,
+		ReceivedAt:     simdi,
 	})
 }
 

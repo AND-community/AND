@@ -130,8 +130,9 @@ func (s *Store) senkronYanitiUygula(resp syncResponse) {
 		resp.Messages = resp.Messages[:maxSyncMessages]
 	}
 	applied := false
+	now := time.Now()
 	for _, m := range resp.Messages {
-		if m == nil || len(m.Text) > MaxTextBytes || !m.Signed() {
+		if m == nil || m.ID == "" || len(m.ID) > 128 || len(m.Text) > MaxTextBytes || !m.Signed() {
 			continue
 		}
 		if s.muted(m.AuthorKey) {
@@ -140,7 +141,13 @@ func (s *Store) senkronYanitiUygula(resp syncResponse) {
 		if s.authorBanned(m.AuthorKey) {
 			continue
 		}
-		if m.SentAt.After(time.Now().Add(maxClockSkew)) {
+		s.mu.RLock()
+		_, dup := s.byID[m.ID]
+		s.mu.RUnlock()
+		if dup {
+			continue
+		}
+		if m.SentAt.IsZero() || m.SentAt.After(now.Add(maxClockSkew)) || !m.SentAt.Add(MessageTTL).After(now) {
 			continue
 		}
 		if !verify(m) || !s.allowSynced(m.AuthorKey, m.SentAt) {

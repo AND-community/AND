@@ -25,7 +25,7 @@ func hakkindaModeli(t *testing.T, w, h int, dataDir string) appModel {
 		t.Fatal(err)
 	}
 	id.SetName("alice")
-	m := newAppModel(context.Background(), id, nil, []pluginmgr.Plugin{}, "", nil, nil, nil, dataDir, nil, nil, nil)
+	m := newAppModel(context.Background(), id, nil, []pluginmgr.Plugin{}, "", nil, nil, nil, dataDir, nil, nil)
 	mm, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return mm.(appModel)
 }

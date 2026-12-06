@@ -241,6 +241,9 @@ func (s *Store) handleMessage(data []byte) {
 	if p.UpdatedAt.After(time.Now().Add(maxClockSkew)) {
 		return
 	}
+	if s.mod != nil && s.mod.IsAuthorBanned(p.AuthorKey) {
+		return
+	}
 	if !verifyProfile(&p) {
 		return
 	}
@@ -343,8 +346,10 @@ func (s *Store) PublishOwn(ctx context.Context, u OwnUpdate) error {
 		GitHubUser: u.GitHubUser,
 		UpdatedAt:  time.Now().UTC(),
 	}
-	if cert := s.mod.FindOwnCert(p.AuthorKey); cert != nil {
-		p.ModCert = cert
+	if s.mod != nil {
+		if cert := s.mod.FindOwnCert(p.AuthorKey); cert != nil {
+			p.ModCert = cert
+		}
 	}
 	sig := ed25519.Sign(s.identity.PrivateKey(), profilePayload(p))
 	p.Sig = hex.EncodeToString(sig)
@@ -404,6 +409,9 @@ func (s *Store) IsModerator(authorKey string) bool {
 		return false
 	}
 	if !strings.EqualFold(p.ModCert.ModeratorKey, authorKey) {
+		return false
+	}
+	if s.mod == nil {
 		return false
 	}
 	return s.mod.VerifyModeratorCert(*p.ModCert)
@@ -499,6 +507,9 @@ func profilePayload(p *Profile) []byte {
 }
 
 func verifyProfile(p *Profile) bool {
+	if p.AuthorKey == "" || p.AuthorKey != strings.ToLower(p.AuthorKey) {
+		return false
+	}
 	pub, err := hex.DecodeString(p.AuthorKey)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
 		return false

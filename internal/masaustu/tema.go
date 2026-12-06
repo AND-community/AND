@@ -99,9 +99,9 @@ func temaRenkleri(t ui.Theme) temaRenk {
 	return r
 }
 
-// zeminRengi, pencerenin sayfa yüklenmeden önceki zeminidir (arayüzün koyu
-// zeminiyle aynı; açılışta beyaz bir parlama olmasın).
-func zeminRengi(ui.Theme) [3]uint8 { return [3]uint8{0x09, 0x09, 0x0b} }
+// zeminRengi, pencerenin sayfa yüklenmeden önceki ve Windows 11 başlık
+// çubuğunun koyu zeminidir (arayüzün --yuzey-1 tonuyla uyumlu).
+func zeminRengi(ui.Theme) [3]uint8 { return [3]uint8{0x0b, 0x0b, 0x10} }
 
 func (u *Uygulama) temalar(w http.ResponseWriter, _ *http.Request) {
 	etkin := tui.TemaOku(u.dir)

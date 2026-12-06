@@ -70,7 +70,7 @@ func TestDisEklenti_UyariVeDegisiklikDenetimi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := newAppModel(context.Background(), id, nil, []pluginmgr.Plugin{pl}, "127.0.0.1:1", nil, nil, nil, dataDir, nil, nil, nil)
+	m := newAppModel(context.Background(), id, nil, []pluginmgr.Plugin{pl}, "127.0.0.1:1", nil, nil, nil, dataDir, nil, nil)
 	m.width, m.height = 80, 24
 
 	if satir := ansi.Strip(m.eklentiSatiri(76, true, pl)); !strings.Contains(satir, "dışarıdan") {

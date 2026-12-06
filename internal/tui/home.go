@@ -150,7 +150,6 @@ func (m appModel) homeStats() []string {
 	}
 	out := []string{
 		satir(dil.T("Forum"), dil.N(konu, "%s konu", binlik(konu))),
-		satir(dil.T("Sohbet"), dil.N(len(m.chatLines), "%s mesaj", binlik(len(m.chatLines)))),
 		satir(dil.T("Eklentiler"), dil.F("%d / %d açık", acik, toplam)),
 	}
 	if s := senkronDurumu(); s != "" {
@@ -283,9 +282,7 @@ func (m appModel) homeDetailSide(w, h int) string {
 		}
 	}
 
-	// Forum eklentisi, forumun kendi önizlemesini (kategoriler, son konular)
-	// gösterir; öteki eklentiler eklenti listesini.
-	if pl := m.pluginByIdx[m.menuIndex]; pl != nil && pl.Name() != forumEklentisi {
+	if m.pluginByIdx[m.menuIndex] != nil {
 		b.WriteString(ui.Section(dil.T("Yüklü eklentiler")) + "\n\n")
 		for _, pl := range m.plugins {
 			if pl.Label() == "" {
@@ -312,31 +309,6 @@ func (m appModel) homeDetailSide(w, h int) string {
 		}
 		sort.SliceStable(satirlar, func(i, j int) bool { return satirlar[i].n > satirlar[j].n })
 		cubuklu(dil.T("Kategoriler"), dil.T("En çok konusu olanlar"), satirlar)
-	case "Sohbet":
-		say := map[string]*homeSayi{}
-		var sira []*homeSayi
-		for i, ad := range m.chatAuthorNames {
-			anahtar := ad
-			if i < len(m.chatAuthorKeys) && m.chatAuthorKeys[i] != "" {
-				anahtar = m.chatAuthorKeys[i]
-			}
-			s := say[anahtar]
-			if s == nil {
-				s = &homeSayi{ad: pluginui.Safe(ad), renk: ui.AuthorColor(anahtar)}
-				if i < len(m.chatOwn) && m.chatOwn[i] {
-					s.renk = colorAccent
-				}
-				say[anahtar] = s
-				sira = append(sira, s)
-			}
-			s.n++
-		}
-		satirlar := make([]homeSayi, len(sira))
-		for i, s := range sira {
-			satirlar[i] = *s
-		}
-		sort.SliceStable(satirlar, func(i, j int) bool { return satirlar[i].n > satirlar[j].n })
-		cubuklu(dil.T("En çok yazanlar"), dil.T("Yüklü sohbet geçmişinde"), satirlar)
 	case "Ayarlar":
 		b.WriteString(ui.Section(dil.T("Temalar")) + "\n" + ui.S.Muted.Render(dil.T("Ayarlar → Temalar'dan seçilir")) + "\n\n")
 		for _, t := range ui.Presets {
@@ -379,7 +351,7 @@ func (m appModel) homeDetailMain(w, h int) string {
 	}
 	kalan := func() int { return h - lipgloss.Height(strings.TrimRight(b.String(), "\n")) }
 
-	if pl := m.pluginByIdx[m.menuIndex]; pl != nil && pl.Name() != forumEklentisi {
+	if pl := m.pluginByIdx[m.menuIndex]; pl != nil {
 		durum := ui.S.Success.Render(dil.T("● açık"))
 		if !pl.Enabled {
 			durum = ui.S.Muted.Render(dil.T("○ kapalı"))
@@ -433,18 +405,6 @@ func (m appModel) homeDetailMain(w, h int) string {
 		for _, k := range konular[:min(len(konular), max((kalan()+1)/3, 1))] {
 			b.WriteString(m.homeKonuSatiri(w, k) + "\n\n")
 		}
-	case "Sohbet":
-		baslik(dil.T("Sohbet"), ui.S.Muted.Render(dil.T("genel kanal")))
-		aciklama(dil.T("Herkese açık genel kanal. Mesajlar imzalıdır ama şifreli değildir; ağdaki herkes okuyabilir."))
-		b.WriteString(ui.Section(dil.T("Son mesajlar")) + "\n")
-		if len(m.chatLines) == 0 {
-			b.WriteString(ui.S.Muted.Render(dil.T("Henüz mesaj yok. İlk mesajı sen yaz.")))
-			break
-		}
-		n := min(len(m.chatLines), max(kalan(), 1))
-		for i := len(m.chatLines) - n; i < len(m.chatLines); i++ {
-			b.WriteString(m.homeSohbetSatiri(w, i) + "\n")
-		}
 	case "Ayarlar":
 		baslik(dil.T("Ayarlar"), "")
 		aciklama(dil.T("Kimliğin ve profilin, yüklü eklentiler ve temalar."))
@@ -470,7 +430,7 @@ func (m appModel) homeDetailMain(w, h int) string {
 		b.WriteString(ui.S.Muted.Render(ui.Wrap(dil.T("Bu program HİÇBİR GARANTİ olmadan sunulur; GNU AGPL-3.0 koşullarıyla değiştirip yeniden dağıtabilirsin. Ayrıntılar için enter."), ui.Measure(w))))
 	case "Çıkış":
 		baslik(dil.T("Çıkış"), "")
-		aciklama(dil.T("AND'ı kapatır. Konular, sohbet geçmişi ve kimliğin bu bilgisayarda kalır; bir sonraki açılışta ağa yeniden bağlanırsın."))
+		aciklama(dil.T("AND'ı kapatır. Konular ve kimliğin bu bilgisayarda kalır; bir sonraki açılışta ağa yeniden bağlanırsın."))
 	default:
 		baslik(dil.T(label), "")
 	}
@@ -499,28 +459,4 @@ func (m appModel) homeKonuSatiri(w int, k *forum.Post) string {
 	}
 	return ui.S.Accent.Render("▸ ") + ui.S.Bold.Render(ui.Truncate(pluginui.Safe(k.Title), w-2)) +
 		"\n  " + ui.Truncate(meta, w-2)
-}
-
-// homeSohbetSatiri: saat, yazarın kendi renginde adı ve tek satıra kırpılmış mesaj.
-func (m appModel) homeSohbetSatiri(w, i int) string {
-	ad := ""
-	if i < len(m.chatAuthorNames) {
-		ad = m.chatAuthorNames[i]
-	}
-	zaman, metin, ok := chatSatirParcala(m.chatLines[i], ad)
-	if !ok {
-		return ui.Truncate(pluginui.Safe(m.chatLines[i]), w)
-	}
-	renk := ui.AuthorColor(ad)
-	if i < len(m.chatAuthorKeys) && m.chatAuthorKeys[i] != "" {
-		renk = ui.AuthorColor(m.chatAuthorKeys[i])
-	}
-	if i < len(m.chatOwn) && m.chatOwn[i] {
-		renk = colorAccent
-	}
-	const adW = 14
-	adHucre := ui.Truncate(pluginui.Safe(ad), adW)
-	adHucre += strings.Repeat(" ", adW-lipgloss.Width(adHucre))
-	satir := ui.S.Muted.Render(zaman) + "  " + lipgloss.NewStyle().Bold(true).Foreground(renk).Render(adHucre) + "  "
-	return satir + ui.Truncate(pluginui.Safe(metin), w-lipgloss.Width(satir))
 }

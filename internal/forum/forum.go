@@ -126,7 +126,24 @@ type Forum struct {
 
 	// degisim, eklentilerin uzun yoklaması için değişim sayacıdır (bkz.
 	// degisim.go).
-	degisim degisimler
+	degisim      degisimler
+	yerelDegisim atomic.Pointer[func()]
+}
+
+// YerelDegisimDinle, bu düğümde yeni konu, yanıt veya silme yapıldığında
+// çağrılacak geri çağrıyı kaydeder (ör. eş cihaz senkronunu anında tetiklemek).
+func (f *Forum) YerelDegisimDinle(fn func()) {
+	if fn == nil {
+		f.yerelDegisim.Store(nil)
+		return
+	}
+	f.yerelDegisim.Store(&fn)
+}
+
+func (f *Forum) yerelDegisimiBildir() {
+	if p := f.yerelDegisim.Load(); p != nil && *p != nil {
+		(*p)()
+	}
 }
 
 // SetModerator bağlar (veya nil ile çözer) bir *moderation.Moderator'ı bu
@@ -496,9 +513,12 @@ func (f *Forum) CreatePost(ctx context.Context, category, title, body string) (*
 	if err != nil {
 		return nil, fmt.Errorf("forum: marshal post: %w", err)
 	}
-	if err := f.topic.Publish(ctx, data); err != nil {
-		return nil, fmt.Errorf("forum: publish post: %w", err)
+	if f.topic != nil {
+		if err := f.topic.Publish(ctx, data); err != nil {
+			return nil, fmt.Errorf("forum: publish post: %w", err)
+		}
 	}
+	f.yerelDegisimiBildir()
 	return p, nil
 }
 
@@ -529,9 +549,12 @@ func (f *Forum) CreateReply(ctx context.Context, postID, body string) (*Reply, e
 	if err != nil {
 		return nil, fmt.Errorf("forum: marshal reply: %w", err)
 	}
-	if err := f.topic.Publish(ctx, data); err != nil {
-		return nil, fmt.Errorf("forum: publish reply: %w", err)
+	if f.topic != nil {
+		if err := f.topic.Publish(ctx, data); err != nil {
+			return nil, fmt.Errorf("forum: publish reply: %w", err)
+		}
 	}
+	f.yerelDegisimiBildir()
 	return r, nil
 }
 
@@ -1119,6 +1142,7 @@ func (f *Forum) IssueModDelete(ctx context.Context, postID, reason string, isFou
 	if err := f.topic.Publish(ctx, data); err != nil {
 		return fmt.Errorf("forum: silme yayınlanamadı: %w", err)
 	}
+	f.yerelDegisimiBildir()
 	return nil
 }
 
@@ -1149,8 +1173,11 @@ func (f *Forum) DeleteOwnPost(ctx context.Context, postID string) error {
 	if err != nil {
 		return err
 	}
-	_ = f.topic.Publish(ctx, data)
+	if f.topic != nil {
+		_ = f.topic.Publish(ctx, data)
+	}
 	f.applyDelete(postID, myKey, dJSON)
 	_ = f.db.Kalicilastir()
+	f.yerelDegisimiBildir()
 	return nil
 }

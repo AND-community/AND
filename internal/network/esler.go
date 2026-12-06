@@ -225,7 +225,14 @@ func (z *EsIzleyici) olay(e any) {
 		case libp2pnet.Connected, libp2pnet.Limited:
 			z.baglantiDegisti(ev.Peer, ev.Connectedness == libp2pnet.Limited)
 		default:
-			z.cikar(ev.Peer)
+			// Olay veriyolunda sırasız teslim (hızlı kopma + yeniden bağlanma)
+			// sonucu hâlihazırda bağlı bir eş yanlışlıkla çıkarılmasın.
+			switch cur := z.host.Network().Connectedness(ev.Peer); cur {
+			case libp2pnet.Connected, libp2pnet.Limited:
+				z.baglantiDegisti(ev.Peer, cur == libp2pnet.Limited)
+			default:
+				z.cikar(ev.Peer)
+			}
 		}
 	}
 }

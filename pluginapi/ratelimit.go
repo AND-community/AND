@@ -69,6 +69,7 @@ const (
 	chatActionLimit     = 60  // genel sohbet gönderimi — dakikada
 	dmActionLimit       = 120 // DM gönderimi — dakikada (DeltaX grup roster/davet yayını, tek eylemde çok alıcı)
 	fileActionLimit     = 30  // dosya gönderimi — dakikada (DeltaX "herkese gönder", tek eylemde çok alıcı)
+	notifyActionLimit   = 30  // bildirim gönderimi — dakikada
 	localActionsWindow  = time.Minute
 	rateLimitErrMessage = "çok hızlı gönderim — birkaç saniye bekleyip tekrar deneyin"
 )

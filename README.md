@@ -60,6 +60,7 @@ A user's identity is an Ed25519 key pair derived from 128 bits of entropy (the e
 | Themes | 10 built-in themes (Classic, Turquoise, Night Purple, Amber, Forest, Rose, Ocean, Sunset, Lavender, Mono), a custom accent colour in the desktop interface, plus theme plugins; the chosen theme also applies to plugins and the VS Code panel |
 | Interface languages | Turkish (default), English, German, Spanish, French, Russian; switch instantly in Settings → Language or with `ctrl+l` on the login screen — see [Interface language](#interface-language) |
 | Sign in with AND | Websites can add a "Sign up with AND" button: sign-in without email or password, with a separate identity for every site and only with your approval — see [Sign in with AND](#sign-in-with-and) |
+| Discord presence | While AND is open, your Discord profile shows a **Watching AND** card: the number of connected AND peers (or P2P nodes), how long AND has been open, and buttons to the website ("Download App") and GitHub. The card is passed locally to Discord on the same computer; no names, messages or peer IDs are sent. `AND_DISCORD=0` turns it off |
 
 ---
 
@@ -75,7 +76,6 @@ Eklentiler/         — plugins ("eklentiler" is Turkish for "plugins")
   ozel_chat/        — private messaging + file transfer plugin
   site/             — personal site creation/editing plugin
   ornek/            — an example plugin that uses most of the API ("örnek" means "example")
-  forum/            — the forum: categories, topics, replies, new topics and drafts
   DeltaX/           — separate repository; clone it here to build it (see Building from source)
 
 pluginapi/          — PUBLIC plugin SDK: the plugin HTTP API client and server, types, manifest, permissions
@@ -103,16 +103,16 @@ internal/
   filemgr/          — chunked file send/receive; consent mechanism
   githubverify/     — account verification through the GitHub OAuth Device Flow
   bbcode/           — simple BBCode → terminal rendering for forum bodies
-  tui/              — Bubble Tea TUI (menu, chat, profiles, moderation actions, settings; the forum is a plugin)
+  tui/              — Bubble Tea TUI (menu, built-in forum, profiles, moderation actions, settings)
   updater/          — GitHub Releases check and self-update
 ```
 
 ### Data flow — forum topic
 
 ```
-User → n key (in the forum plugin)
-                ↓  the forum plugin's new-topic form
-            forum plugin → POST /api/v1/forum/post → AND → Forum.CreatePost()
+User → New topic (desktop/mobile UI or n key in terminal)
+                ↓  built-in Forum
+            AND → Forum.CreatePost()
                 ↓  Ed25519 signature
             GossipSub broadcast (libp2p)
                 ↓
@@ -258,15 +258,12 @@ go build -o Eklentiler/admin/and-plugin-admin          ./Eklentiler/admin
 go build -o Eklentiler/ozel_chat/and-plugin-ozel_chat  ./Eklentiler/ozel_chat
 go build -o Eklentiler/site/and-plugin-site            ./Eklentiler/site
 
-go build -o Eklentiler/forum/and-plugin-forum          ./Eklentiler/forum
-
 # DeltaX lives in a separate repository; clone it under Eklentiler/ first
 git clone https://github.com/AND-community/DeltaX.git   Eklentiler/DeltaX
 go build -o Eklentiler/DeltaX/and-plugin-DeltaX    ./Eklentiler/DeltaX
 ```
 
-On Windows add `.exe` to every binary name. Without the forum plugin there is no forum screen
-(AND still syncs the forum for other peers).
+On Windows add `.exe` to every binary name. Forum is built directly into AND (desktop, mobile and terminal) and needs no plugin.
 
 ### ldflags — version and repository
 
@@ -335,7 +332,6 @@ Plugins live in the `Eklentiler/` folder next to `and`, each in its own folder:
   andmod[.exe]
   Eklentiler/
     admin/      plugin.json  and-plugin-admin[.exe]
-    forum/      plugin.json  and-plugin-forum[.exe]
     ozel_chat/  plugin.json  and-plugin-ozel_chat[.exe]
     …
 ```
@@ -407,16 +403,17 @@ identity from its recovery code (see [First run](#first-run)).
 By default AND opens in its own window with a mouse-driven interface instead of the terminal.
 The empty console window that double-clicking `and.exe` opens is hidden right away; to never see
 it, use `and-masaustu.exe` from the Windows package. The core is the same: identity, network, forum,
-chat, profile, themes, language and plugins share one data directory between both interfaces, so
+profile, themes, language and plugins share one data directory between both interfaces, so
 a change in one shows up in the other. Only one AND can run on a data directory at a time.
 
 - **Screens:** login, registration (with the recovery code and its check), restoring from a
-  recovery code, the rules consent, the public chat, Settings (profile, appearance, language,
-  plugins, sign in to websites, network), About AND, and the plugins. The forum (categories, search, topics and
-  replies, `[code]` blocks, new topics) is the Forum plugin's screen; without that plugin the
-  desktop opens on Chat. A Ctrl+K quick-access palette jumps to any screen, plugin or topic.
+  recovery code, the rules consent, built-in **Forum** (categories, search, topics, replies,
+  `[code]` blocks, new topics, drafts, deleting your own topics, author profiles), Notifications,
+  Settings (profile, appearance, language, plugins, sign in to websites, network, and Windows
+  background system tray settings), About AND, and plugins. A Ctrl+K quick-access palette jumps to
+  any screen, category, plugin or topic.
 - **Plugins** run inside AND's window, grouped in the sidebar by their category. A plugin whose
-  manifest declares `"ui"` (Forum, Private Chat, Site, Admin Panel and DeltaX do) sends its screens
+  manifest declares `"ui"` (Private Chat, Site, Admin Panel and DeltaX do) sends its screens
   to AND, which checks them and draws them with its own components, so they look like the rest of
   the app on every system. Other plugins are terminal programs: on Windows they run in a terminal
   inside the window, on Linux in a terminal emulator window, and on macOS they open only from the
@@ -424,7 +421,9 @@ a change in one shows up in the other. Only one AND can run on a data directory 
   Enabled plugins whose permissions you approved start with AND; a green dot marks a running one.
   Permission consent works as in the terminal interface (see [PLUGINS.md](PLUGINS.md)).
 - **Window:** on Windows AND gets its own window through the WebView2 component that ships with
-  Windows 10/11 (no C compiler needed). Without WebView2, and on Linux/macOS, the interface opens
+  Windows 10/11 (no C compiler needed). Closing the window hides AND to the Windows system tray by
+  default so P2P sync and notifications keep running in the background (configurable under
+  **Settings › System**). Without WebView2, and on Linux/macOS, the interface opens
   in the default browser; closing the tab also closes AND.
 - **Security:** the interface is served by a local server listening only on `127.0.0.1` on a
   random port. The window gets a session cookie with a one-time launch code; requests without
@@ -471,8 +470,7 @@ button in about 15 minutes (WordPress plugin, PHP, Node.js, Python, Go); the pro
 
 AND uses the whole terminal. The top of the main menu shows the emblem, your identity and a few
 counts. Below it, the menu tree is on the left and the details of the selected item are on the
-right: recent topics and the category breakdown for Forum, recent messages and the most active
-writers for Chat, and the description, version and status for plugins. Very wide terminals get a
+right: recent topics and the category breakdown for Forum, and the description, version and status for plugins. Very wide terminals get a
 second column next to the details. On narrow or short terminals the detail panel and the large
 emblem hide themselves.
 
@@ -481,25 +479,24 @@ emblem hide themselves.
 │                                                                                                    │
 │   █████╗ ███╗   ██╗██████╗                                                                         │
 │  ██╔══██╗████╗  ██║██╔══██╗      umut                                           Forum  142 topics  │
-│  ███████║██╔██╗ ██║██║  ██║      12D3KooW9r…dWngf13xEF                       Chat  1,204 messages  │
-│  ██╔══██║██║╚██╗██║██║  ██║      ● 4 peers connected                       Plugins  4 / 5 enabled  │
+│  ███████║██╔██╗ ██║██║  ██║      12D3KooW9r…dWngf13xEF                     Plugins  3 / 4 enabled  │
+│  ██╔══██║██║╚██╗██║██║  ██║      ● 4 peers connected                                               │
 │  ██║  ██║██║ ╚████║██████╔╝                                                                        │
 │  ╚═╝  ╚═╝╚═╝  ╚═══╝╚═════╝                                                                         │
 │                                                                                                    │
 │  ────────────────────────────────────────────────────────────────────────────────────────────────  │
 │                                                                                                    │
 │  ▾ Community                   │  Forum                                            34 categories   │
-│  ▌ ├── Forum                   │  Topics sorted into categories. A topic spreads to peers as       │
-│    └── Chat                    │  soon as it is published and deletes itself after 5 days.         │
+│  ▌ └── Forum                   │  Topics sorted into categories. A topic spreads to peers as       │
+│                                │  soon as it is published and deletes itself after 5 days.         │
+│  ▾ Communication               │                                                                   │
+│    └── Private Chat            │  Recent topics                                                    │
 │                                │                                                                   │
-│  ▾ Communication               │  Recent topics                                                    │
-│    └── Private Chat            │                                                                   │
-│                                │  ▸ How do I connect from behind a NAT with libp2p?                │
-│  ▾ Content                     │    Go  ·  zeynep  ·  2h ago  ·  3 replies                         │
-│    └── Website                 │                                                                   │
-│                                │  ▸ Common mistakes with Ed25519 signatures                        │
-│  ▾ Moderation                  │    Cybersecurity  ·  mehmet  ·  5h ago                            │
-│    └── Admin Panel             │                                                                   │
+│  ▾ Content                     │  ▸ How do I connect from behind a NAT with libp2p?                │
+│    └── Website                 │    Go  ·  zeynep  ·  2h ago  ·  3 replies                         │
+│                                │                                                                   │
+│  ▾ Moderation                  │  ▸ Common mistakes with Ed25519 signatures                        │
+│    └── Admin Panel             │    Cybersecurity  ·  mehmet  ·  5h ago                            │
 │                                │                                                                   │
 │  ▾ Development                 │                                                                   │
 │    └── DeltaX                  │                                                                   │
@@ -517,8 +514,7 @@ emblem hide themselves.
 > Installed plugin binaries (`and-plugin-*`) are discovered automatically and added to the group of
 > their category (Communication, Content, Moderation, Development, Tools; a plugin with no known
 > category goes under "Other", and theme plugins stay out of the menu). `space` on a selected plugin turns it off or on; a disabled plugin is marked
-> as such. Plugins with `Label: ""` don't appear in the menu. The forum is a plugin too: it sits
-> under Community above Chat. The "Admin Panel" entry is visible only to the founder or to holders of
+> as such. Plugins with `Label: ""` don't appear in the menu. Forum is built directly into AND under Community. The "Admin Panel" entry is visible only to the founder or to holders of
 > a valid (unrevoked) moderator certificate — no other user ever sees it.
 
 ### Settings screen
@@ -777,7 +773,7 @@ and can be distributed independently of AND; see [PLUGINS.md](PLUGINS.md) for th
 4. The plugin performs identity, forum, DM and file operations by sending HTTP requests to AND at `AND_API_ADDR`.
 5. In the terminal interface, AND takes the terminal back when the plugin's TUI exits.
 
-> The forum, Özel Chat, Site, the Admin Panel and DeltaX open with AND's own interface in the
+> Özel Chat, Site, the Admin Panel and DeltaX open with AND's own interface in the
 > desktop app (interface mode, see PLUGINS.md).
 
 ### Standalone external tools (e.g. the VS Code extension)
@@ -817,7 +813,6 @@ minute, and returns `429 Too Many Requests`.
 | Binary | Menu label | Description |
 |--------|-------------|----------|
 | `and-plugin-admin` | Admin Panel | Topics/Bans/History tabs (founder/moderator) + Moderators tab (founder only) — see [Eklentiler/admin/README.md](Eklentiler/admin/README.md) |
-| `and-plugin-forum` | Forum | Categories, topics (live), reading and replying with drafts, new topics with per-category drafts, deleting your own topics, author profiles — see [Eklentiler/forum/README.md](Eklentiler/forum/README.md) |
 | `and-plugin-ozel_chat` | Özel Chat (private chat) | Direct P2P messaging: conversation list with unread counts, session history, sending files and consenting to incoming ones (see [Eklentiler/ozel_chat/README.md](Eklentiler/ozel_chat/README.md)) |
 | `and-plugin-DeltaX` | DeltaX | Private groups + their own version control system; end-to-end encrypted P2P sync (separate repository: [AND-community/DeltaX](https://github.com/AND-community/DeltaX)) |
 | `and-plugin-site` | Website | Create/edit/delete your own multi-page personal site — no role restriction (see [Eklentiler/site/README.md](Eklentiler/site/README.md)) |
