@@ -54,6 +54,7 @@ import (
 	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/internal/tui"
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/protokol"
 )
@@ -93,7 +94,14 @@ type Dugum struct {
 	yerelYayin []string
 	dnsMu      sync.RWMutex
 	dnsListe   []string
+
+	// webGiris, AND ile Giriş servisidir (kurulamazsa nil; AND onsuz açılır).
+	webGiris *webgiris.Servis
 }
+
+// webGirisPortlari, AND ile Giriş köprüsünün denediği portlardır; boşsa
+// varsayılan portlar (testler kendi portlarını verir).
+var webGirisPortlari []int
 
 // Baslat, AND'ın yerel arayüz sunucusunu başlatır ve kullanıcı kimliğini
 // açtığında tam P2P düğümünü arka planda ayağa kaldırır.
@@ -128,6 +136,7 @@ func Baslat(veriDizini string, bildirimDinleyici BildirimDinleyici, durumDinleyi
 	if runtime.GOOS == "android" {
 		d.androidDNSKur()
 	}
+	d.webGiris = webGirisKur(ctx, veriDizini)
 
 	go d.calistir()
 	return d, nil
@@ -297,6 +306,9 @@ func (d *Dugum) calistir() {
 	}
 	if d.ctx.Err() != nil {
 		return
+	}
+	if d.webGiris != nil {
+		d.webGiris.KimlikAyarla(id)
 	}
 
 	if err := d.cekirdegiCalistir(id); err != nil && d.ctx.Err() == nil {
@@ -581,7 +593,33 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		OkunmamisDM:      dmBroker.OkunmamisSayisi,
 		Kurucu:           isFounder,
 		GomuluEklentiler: fabrikalar,
+		WebGiris:         d.webGiris,
 	})
+}
+
+// webGirisKur, AND ile Giriş servisini kurar ve yerel köprüyü kimlik
+// açılmadan başlatır (kilitliyken tarayıcı "kilitli" yanıtı alır). Köprü
+// portları doluysa yalnızca tarayıcıdan doğrudan giriş çalışmaz; and:// ve
+// Kodla giriş çalışır. Servis kurulamazsa nil döner; AND onsuz açılır.
+func webGirisKur(ctx context.Context, dir string) *webgiris.Servis {
+	s, err := webgiris.Yeni(dir, updater.Version, webGirisPortlari...)
+	if err != nil {
+		log.Printf("mobile: AND ile Giriş kurulamadı: %v", err)
+		return nil
+	}
+	if err := s.Baslat(ctx); err != nil {
+		log.Printf("mobile: AND ile Giriş köprüsü açılamadı: %v", err)
+	}
+	return s
+}
+
+// GirisBaglantisi, Android'in açtığı and://giris bağlantısını AND ile
+// Giriş'e verir. Kimlik açılmadan gelirse sıraya girer, açılınca işlenir.
+func (d *Dugum) GirisBaglantisi(baglanti string) {
+	if d == nil || d.webGiris == nil || d.ctx == nil || baglanti == "" {
+		return
+	}
+	go func() { _ = d.webGiris.BaglantiAc(d.ctx, baglanti) }()
 }
 
 func (d *Dugum) durumuIzle(node *network.Node) {
