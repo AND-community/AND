@@ -109,7 +109,10 @@ function kodUret() {
   return k.slice(0, 4) + '-' + k.slice(4);
 }
 
-/** Kullanıcının yazdığı kodu normalleştirir; geçersizse null. */
+/**
+ * Kullanıcının yazdığı kodu normalleştirir (k7q4 m2xd → K7Q4M2XD); geçersizse null.
+ * Kendi deposunu yazan site, kaydederken istek.kod'u bununla normalleştirir.
+ */
 function kodNormalize(s) {
   let out = '';
   for (let c of String(s || '').toUpperCase()) {
@@ -612,6 +615,7 @@ module.exports = {
   andGiris,
   belgeDogrula,
   bellekDepo,
+  kodNormalize,
   GirisHatasi,
   HATA_KODLARI,
   // Testler ve ileri kullanım için iç işlevler.

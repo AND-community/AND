@@ -89,6 +89,12 @@ test('vektörler: Peer ID ve kodlar', () => {
   assert.match(_ic.kodUret(), /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
 });
 
+test('kodNormalize açık API\'de: kendi deposunu yazan site _ic\'e uzanmaz', () => {
+  const { kodNormalize } = require('./and-giris.js');
+  assert.equal(typeof kodNormalize, 'function');
+  for (const k of vektorler.kodlar) assert.equal(kodNormalize(k.girdi), k.normal, k.girdi);
+});
+
 test('köken normalleştirme', () => {
   assert.equal(_ic.kokenNormalize('https://Ornek.com:443/', false), 'https://ornek.com');
   assert.throws(() => _ic.kokenNormalize('http://ornek.com', false), /https/);

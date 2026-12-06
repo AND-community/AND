@@ -169,7 +169,7 @@ PHP (`AndGiris::dugme`) and WordPress add the button themselves. With Node.js, P
 script and an element where the button should appear:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-Oe2V0xbFAZGq1eX9LQJOIbHITJvPHiWMh7oYNoyzAmQzkr4MzG7wxFtHnwCAj4eb" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-AwN4Jj7QwFMVYg14MlOo53nd35vk5X2kaquWYt8921cPjuDXyf/SsjxRB/kmvVFO" crossorigin="anonymous" defer></script>
 <div data-and-giris data-sonra="/account"></div>
 ```
 
@@ -293,9 +293,10 @@ Pending sign-ins live for 10 minutes. The default store is the process's memory 
 a folder of files (PHP). If requests can reach different processes or servers, give all of them the
 same store: an object with four methods — `kaydet`, `id`, `kod`, `guncelle` in Node.js (may return
 Promises) and Python, the `giris.Depo` interface in Go — backed by your database or Redis. Each record is
-a small JSON-able object; `kod` looks a record up by its normalised code. With PHP on several servers,
-point `depo_klasoru` at a shared folder. With the built-in session, give them all the same key
-(`AND_GIRIS_ANAHTAR`).
+a small JSON-able object; `kod` looks a record up by its normalised code, so when saving, store
+`istek.kod` normalised with the library's own function (`kodNormalize` in Node.js, `kod_normalize` in
+Python, `giris.KodNormalize` in Go). With PHP on several servers, point `depo_klasoru` at a shared
+folder. With the built-in session, give them all the same key (`AND_GIRIS_ANAHTAR`).
 
 Within one process the steps of a sign-in run one at a time, so a request is used exactly once even when
 the browser polls twice at the same moment. Across servers the worst a race can do is sign the same

@@ -24,6 +24,7 @@ test('hata metni: bilinen kod, sitenin iletisi, genel', () => {
   const m = METINLER.tr;
   const h = (kod, ileti) => Object.assign(new Error(ileti || kod), { kod });
   assert.equal(hataMetni(m, h('saat')), m.saat);
+  assert.equal(hataMetni(m, h('sinir')), 'Kısa sürede çok fazla giriş denemesi oldu; bir dakika sonra yeniden dene.');
   assert.equal(hataMetni(m, h('site', 'Bu sitede yeni hesap açılamıyor.')), 'Bu sitede yeni hesap açılamıyor.');
   assert.equal(hataMetni(m, h('site')), m.genel);
   assert.equal(hataMetni(m, h('sunucu', 'PDOException: …')), m.genel);
@@ -137,6 +138,16 @@ test('akış: AND\'da bekleyen onay (409) → "bekleyen" hatası', async () => {
   const { b, kayit } = sahte({ kopru: async () => yanit(409, { hata: 'bekleyen' }) });
   assert.equal(await hataKodu(akis(b)), 'bekleyen');
   assert.equal(kayit.acilan.length, 0);
+});
+
+test('akış: AND\'ın istek sınırı (429) → "sinir" hatası; başka port ve and:// denenmez', async () => {
+  // AND bir siteden dakikada sınırlı istek kabul eder. 429'u "AND yok" saymak ziyaretçiyi
+  // yanlış ekrana (and:// ve kod) götürür; doğrusu biraz beklemesini söylemektir.
+  const { b, kayit } = sahte({ kopru: async () => yanit(429, { hata: 'sinir' }) });
+  assert.equal(await hataKodu(akis(b)), 'sinir');
+  assert.equal(kayit.acilan.length, 0);
+  assert.deepEqual(kayit.istekler.filter((x) => x.startsWith('http://127.0.0.1:')), [`http://127.0.0.1:${PORTLAR[0]}/giris/v1`]);
+  assert.ok(!kayit.olaylar.some(([ad]) => ad === 'baglanti'));
 });
 
 test('akış: AND kilitli (503) → and:// ile sürer ve kullanıcıya söylenir', async () => {

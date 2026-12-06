@@ -148,6 +148,30 @@ func TestSunucu_Korumalar(t *testing.T) {
 	}
 }
 
+// Tarayıcı manifest'i varsayılan olarak çerezsiz ister; sunucu her dosyayı
+// oturum çereziyle sunduğu için çerezsiz istek 403 alır ve her açılışta
+// konsola hata düşer. Bağlantı çerezi yollatmalı (use-credentials), sunucu
+// koruması gevşetilmemeli.
+func TestSunucu_ManifestCerezleIstenir(t *testing.T) {
+	d := yeniDeneme(t)
+	if w := d.istek(httptest.NewRequest("GET", "/manifest.json", nil)); w.Code != http.StatusForbidden {
+		t.Errorf("çerezsiz manifest = %d, 403 olmalı", w.Code)
+	}
+	if w := d.al("/manifest.json"); w.Code != http.StatusOK {
+		t.Errorf("çerezli manifest = %d", w.Code)
+	}
+	sayfa := d.al("/").Body.String()
+	baglantilar := regexp.MustCompile(`<link[^>]*rel="manifest"[^>]*>`).FindAllString(sayfa, -1)
+	if len(baglantilar) == 0 {
+		t.Fatal("sayfada manifest bağlantısı yok")
+	}
+	for _, b := range baglantilar {
+		if !strings.Contains(b, `crossorigin="use-credentials"`) {
+			t.Errorf("manifest çerezsiz istenir (403): %s", b)
+		}
+	}
+}
+
 func TestSunucu_GovdeSiniri(t *testing.T) {
 	d := yeniDeneme(t)
 	w := d.gonder("/api/giris", map[string]string{"sifre": strings.Repeat("a", enBuyukGovde+10)})

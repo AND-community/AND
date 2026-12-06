@@ -166,7 +166,7 @@ PHP (`AndGiris::dugme`) ve WordPress düğmeyi kendileri ekler. Node.js, Python 
 düğmenin görüneceği öğeyi sayfaya koy:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-Oe2V0xbFAZGq1eX9LQJOIbHITJvPHiWMh7oYNoyzAmQzkr4MzG7wxFtHnwCAj4eb" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-AwN4Jj7QwFMVYg14MlOo53nd35vk5X2kaquWYt8921cPjuDXyf/SsjxRB/kmvVFO" crossorigin="anonymous" defer></script>
 <div data-and-giris data-sonra="/hesabim"></div>
 ```
 
@@ -291,9 +291,10 @@ Bekleyen girişler 10 dakika yaşar. Varsayılan depo sürecin belleğidir (Node
 dosya klasörü (PHP). İstekler farklı süreçlere ya da sunuculara gidebiliyorsa hepsine aynı depoyu ver:
 veritabanın ya da Redis üzerinde dört yöntemli bir nesne — Node.js'te (Promise dönebilir) ve Python'da
 `kaydet`, `id`, `kod`, `guncelle`, Go'da `giris.Depo` arayüzü. Her kayıt JSON'a çevrilebilen küçük bir
-nesnedir; `kod`, kaydı normalleştirilmiş koduyla bulur. PHP'yi birden çok sunucuda çalıştırıyorsan
-`depo_klasoru`'nu ortak bir klasöre yönelt. Hazır oturumda hepsine aynı anahtarı da ver
-(`AND_GIRIS_ANAHTAR`).
+nesnedir; `kod`, kaydı normalleştirilmiş koduyla bulur: kaydederken `istek.kod`'u kütüphanenin kendi
+işleviyle normalleştirip sakla (Node.js'te `kodNormalize`, Python'da `kod_normalize`, Go'da
+`giris.KodNormalize`). PHP'yi birden çok sunucuda çalıştırıyorsan `depo_klasoru`'nu ortak bir klasöre
+yönelt. Hazır oturumda hepsine aynı anahtarı da ver (`AND_GIRIS_ANAHTAR`).
 
 Bir süreçte bir girişin adımları sırayla işler; tarayıcı aynı anda iki kez yoklasa da istek tam bir kez
 kullanılır. Sunucular arasında bir yarışın en kötü sonucu aynı tarayıcının iki kez giriş yapmasıdır,

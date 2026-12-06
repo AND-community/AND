@@ -138,8 +138,10 @@ class VektorTestleri(unittest.TestCase):
         for p in VEKTORLER['peer_idler']:
             a = and_giris._peer_anahtari(p['peer_id'])
             self.assertEqual(a.hex() if a else None, p['acik_anahtar_hex'], p['peer_id'])
+        # Kendi deposunu yazan site kodu kaydederken normalleştirir: işlev açık API'dedir.
+        self.assertIn('kod_normalize', and_giris.__all__)
         for k in VEKTORLER['kodlar']:
-            self.assertEqual(and_giris._kod_normalize(k['girdi']), k['normal'], k['girdi'])
+            self.assertEqual(and_giris.kod_normalize(k['girdi']), k['normal'], k['girdi'])
         import re
         self.assertRegex(and_giris._kod_uret(), r'^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$')
 

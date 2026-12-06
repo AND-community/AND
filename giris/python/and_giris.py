@@ -38,7 +38,7 @@ from datetime import datetime, timezone
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 
-__all__ = ['AndGiris', 'belge_dogrula', 'bellek_depo', 'GirisHatasi', 'HATA_KODLARI']
+__all__ = ['AndGiris', 'belge_dogrula', 'bellek_depo', 'kod_normalize', 'GirisHatasi', 'HATA_KODLARI']
 
 SURUM = 1
 KANAL_YEREL = 'yerel'
@@ -254,7 +254,11 @@ def _kod_uret():
     return k[:4] + '-' + k[4:]
 
 
-def _kod_normalize(s):
+def kod_normalize(s):
+    """Kullanıcının yazdığı kodu normalleştirir (k7q4 m2xd → K7Q4M2XD); geçersizse None.
+
+    Kendi deposunu yazan site, kaydederken istek['kod']'u bununla normalleştirir.
+    """
     out = ''
     for c in str(s or '').upper():
         if c in '- ':
@@ -407,7 +411,7 @@ def belge_dogrula(belge, beklenen, istek, simdi=None):
 class bellek_depo:
     """Tek süreçli siteler için bellek içi depo. Çok süreçli siteler aynı
     yöntemleri (kaydet, id, kod, guncelle) kendi veritabanlarıyla verir;
-    kod, istek['kod']'un _kod_normalize edilmiş hâlidir. En çok
+    kod, istek['kod']'un kod_normalize edilmiş hâlidir. En çok
     BELLEK_DEPO_SINIRI kayıt tutar: dolunca en eski kayıt düşer."""
 
     def __init__(self):
@@ -424,13 +428,13 @@ class bellek_depo:
                 i, t = next(iter(self._eklendi.items()))
                 if simdi - t <= 2 * ISTEK_OMRU and len(self._id) < BELLEK_DEPO_SINIRI:
                     break
-                n = _kod_normalize(self._id[i]['istek'].get('kod'))
+                n = kod_normalize(self._id[i]['istek'].get('kod'))
                 if n and self._kod.get(n) == i:
                     del self._kod[n]
                 del self._id[i], self._eklendi[i]
             self._id[k['istek']['id']] = json.loads(json.dumps(k))
             self._eklendi.setdefault(k['istek']['id'], simdi)
-            n = _kod_normalize(k['istek'].get('kod'))
+            n = kod_normalize(k['istek'].get('kod'))
             if n:
                 self._kod[n] = k['istek']['id']
 
@@ -701,7 +705,7 @@ class AndGiris:
     def _istek(self, sorgu, govde, cerez, ip):
         if not self._ip_siniri(ip):
             return _hata(429, 'sinir', 'çok fazla kod denemesi; bir dakika sonra yeniden dene'), None
-        kod = _kod_normalize((sorgu.get('kod') or [''])[0])
+        kod = kod_normalize((sorgu.get('kod') or [''])[0])
         if not kod:
             return _hata(404, 'bulunamadi', 'kod geçersiz'), None
         k = self.depo.kod(kod)

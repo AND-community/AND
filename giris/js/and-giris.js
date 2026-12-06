@@ -25,6 +25,7 @@
       tekrar: 'Yeniden dene', tamam: 'Giriş yapıldı.', izin: "Tarayıcın, bu sitenin bilgisayarındaki AND'a bağlanması için izin isteyebilir.",
       kilitli: "AND açık ama kilitli: AND'da giriş yap, onay penceresi sonra açılır.",
       reddedildi: "Giriş AND'da reddedildi.", bekleyen: "AND'da bekleyen bir onay var; önce onu tamamla.",
+      sinir: 'Kısa sürede çok fazla giriş denemesi oldu; bir dakika sonra yeniden dene.',
       saat: 'Bilgisayarının saati yanlış görünüyor; saati düzeltip yeniden dene.',
       suresi_doldu: 'Süre doldu; yeniden dene.', ag: 'Siteye ulaşılamadı.', genel: 'Giriş tamamlanamadı.',
     },
@@ -38,6 +39,7 @@
       tekrar: 'Try again', tamam: 'Signed in.', izin: 'Your browser may ask permission for this site to connect to AND on your computer.',
       kilitli: 'AND is open but locked: sign in to AND, then the confirmation window opens.',
       reddedildi: 'Sign-in was declined in AND.', bekleyen: 'A confirmation is already waiting in AND; finish it first.',
+      sinir: 'Too many sign-in attempts in a short time; try again in a minute.',
       saat: "Your computer's clock looks wrong; fix it and try again.",
       suresi_doldu: 'Time ran out; try again.', ag: 'Could not reach the site.', genel: 'Sign-in could not be completed.',
     },
@@ -51,6 +53,7 @@
       tekrar: 'Erneut versuchen', tamam: 'Angemeldet.', izin: 'Dein Browser fragt eventuell nach der Erlaubnis, dass diese Website sich mit AND auf deinem Computer verbindet.',
       kilitli: 'AND ist geöffnet, aber gesperrt: melde dich in AND an, dann öffnet sich das Bestätigungsfenster.',
       reddedildi: 'Die Anmeldung wurde in AND abgelehnt.', bekleyen: 'In AND wartet bereits eine Bestätigung; schließe sie zuerst ab.',
+      sinir: 'Zu viele Anmeldeversuche in kurzer Zeit; versuche es in einer Minute erneut.',
       saat: 'Die Uhr deines Computers scheint falsch zu gehen; stelle sie richtig und versuche es erneut.',
       suresi_doldu: 'Die Zeit ist abgelaufen; versuche es erneut.', ag: 'Die Website war nicht erreichbar.', genel: 'Die Anmeldung konnte nicht abgeschlossen werden.',
     },
@@ -64,6 +67,7 @@
       tekrar: 'Reintentar', tamam: 'Sesión iniciada.', izin: 'Tu navegador puede pedir permiso para que este sitio se conecte con AND en tu ordenador.',
       kilitli: 'AND está abierto pero bloqueado: inicia sesión en AND y luego se abrirá la ventana de confirmación.',
       reddedildi: 'El inicio de sesión se rechazó en AND.', bekleyen: 'Ya hay una confirmación pendiente en AND; termínala primero.',
+      sinir: 'Demasiados intentos de inicio de sesión en poco tiempo; vuelve a intentarlo en un minuto.',
       saat: 'El reloj de tu ordenador parece incorrecto; corrígelo y vuelve a intentarlo.',
       suresi_doldu: 'Se agotó el tiempo; vuelve a intentarlo.', ag: 'No se pudo conectar con el sitio.', genel: 'No se pudo completar el inicio de sesión.',
     },
@@ -77,6 +81,7 @@
       tekrar: 'Réessayer', tamam: 'Connecté.', izin: "Votre navigateur peut demander l'autorisation pour que ce site se connecte à AND sur votre ordinateur.",
       kilitli: 'AND est ouvert mais verrouillé : connectez-vous à AND, la fenêtre de confirmation s’ouvrira ensuite.',
       reddedildi: 'La connexion a été refusée dans AND.', bekleyen: 'Une confirmation attend déjà dans AND ; terminez-la d’abord.',
+      sinir: 'Trop de tentatives de connexion en peu de temps ; réessayez dans une minute.',
       saat: "L'horloge de votre ordinateur semble fausse ; corrigez-la et réessayez.",
       suresi_doldu: 'Le délai est écoulé ; réessayez.', ag: 'Impossible de joindre le site.', genel: "La connexion n'a pas pu aboutir.",
     },
@@ -90,6 +95,7 @@
       tekrar: 'Повторить', tamam: 'Вход выполнен.', izin: 'Браузер может запросить разрешение на подключение этого сайта к AND на вашем компьютере.',
       kilitli: 'AND открыт, но заблокирован: войдите в AND, после этого откроется окно подтверждения.',
       reddedildi: 'Вход отклонён в AND.', bekleyen: 'В AND уже ждёт подтверждение; сначала завершите его.',
+      sinir: 'Слишком много попыток входа за короткое время; попробуйте снова через минуту.',
       saat: 'Похоже, часы на компьютере идут неверно; исправьте их и повторите.',
       suresi_doldu: 'Время истекло; попробуйте снова.', ag: 'Не удалось связаться с сайтом.', genel: 'Не удалось выполнить вход.',
     },
@@ -176,6 +182,9 @@
       }).then(function (r) {
         clearTimeout(zaman);
         if (r.status === 409) throw hata('bekleyen');
+        // AND'ın istek sınırı (siteden dakikada sınırlı istek, en çok birkaç açık onay):
+        // AND var ama şimdi sormaz; and:// yolu da aynı sınıra takılırdı.
+        if (r.status === 429) throw hata('sinir');
         if (r.status === 503) { b.durum('kilitli'); return null; }
         if (r.status !== 200) return dene();
         return jsonOku(r).then(function (j) {

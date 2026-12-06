@@ -26,7 +26,9 @@ Hazır kütüphaneler (Go, Node.js, PHP, Python) bunu zaten uygular; kendi küt�
      hemen yanıtlanır: `409 {"hata":"bekleyen"}` (aynı sitenin, yani kökenin kayıtlı alan adının (ör.
      `a.ornek.com` ve `b.ornek.com` için `ornek.com`), açık onayı var), `429` (sınır: aynı anda en çok 3
      açık onay, site başına dakikada 10 istek), `503
-     {"hata":"kilitli"}` (AND kilitli), `400` (geçersiz). Belge sayfaya döner; sayfa onu sunucusuna verir.
+     {"hata":"kilitli"}` (AND kilitli), `400` (geçersiz). `409` ve `429`'da AND çalışıyordur: sayfa başka
+     port ya da `and://` denemez, kullanıcıya söyler (önce açık onayı bitir; biraz sonra yeniden dene);
+     `503`'te `and://` yoluyla sürer. Belge sayfaya döner; sayfa onu sunucusuna verir.
    - **`and://` bağlantısı / kod:** sayfa `and://giris?site=<köken>&kod=<kod>&kesif=<keşif adresi>`
      açar ya da kullanıcı kodu AND'a yazar. AND keşif belgesini ve isteği siteden alır, belgeyi sitenin
      `yanit_adresi`ne gönderir; sayfa sunucusunu yoklar.
