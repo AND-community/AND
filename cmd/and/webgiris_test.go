@@ -105,6 +105,34 @@ func TestWebGirisKur_IkinciSurecDevreder(t *testing.T) {
 	}
 }
 
+// TestWebGirisSema_GeciciDerlemeKaydaDokunmaz: "go run"/"go test" derlemeleri
+// and:// kaydını ne yazar ne siler (ayarın kapalı olduğu bir deneme dizininde
+// açılsalar bile kurulu AND'ın kaydı korunur); kurulu AND ikisini de yapar.
+func TestWebGirisSema_GeciciDerlemeKaydaDokunmaz(t *testing.T) {
+	eskiK, eskiS, eskiE := semaKaydet, semaSil, calistirilabilir
+	t.Cleanup(func() { semaKaydet, semaSil, calistirilabilir = eskiK, eskiS, eskiE })
+	var kaydedilen, silinen int
+	semaKaydet = func(string) error { kaydedilen++; return nil }
+	semaSil = func() error { silinen++; return nil }
+	for exe, kurulu := range map[string]bool{
+		`C:\Users\a\AppData\Local\Temp\go-build123\b001\exe\and.exe`: false,
+		"/tmp/TestX/and.test":                  false,
+		`C:\Users\a\AppData\Local\AND\and.exe`: true,
+	} {
+		calistirilabilir = func() (string, error) { return exe, nil }
+		kaydedilen, silinen = 0, 0
+		webGirisSema(true)
+		webGirisSema(false)
+		want := 0
+		if kurulu {
+			want = 1
+		}
+		if kaydedilen != want || silinen != want {
+			t.Errorf("%s: %d kayıt, %d silme; beklenen %d ve %d", exe, kaydedilen, silinen, want, want)
+		}
+	}
+}
+
 // TestSemaKaydedilsin: and:// yalnızca kurulu bir AND için kaydedilir; "go
 // run"/"go test"in geçici derlemesi kullanıcının kaydını ezmez.
 func TestSemaKaydedilsin(t *testing.T) {

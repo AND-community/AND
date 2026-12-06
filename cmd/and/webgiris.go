@@ -53,19 +53,27 @@ func webGirisKur(ctx context.Context, dir, baglanti string, portlar ...int) *web
 	return s
 }
 
+// İşletim sistemine dokunan çağrılar; testler değiştirir.
+var (
+	semaKaydet       = webgiris.SemaKaydet
+	semaSil          = webgiris.SemaSil
+	calistirilabilir = os.Executable
+)
+
 // webGirisSema, and:// şemasını bu AND'a kaydeder (acik) ya da kaydı siler.
+// "go run"/"go test" derlemeleri kayda hiç dokunmaz (bkz. semaKaydedilsin).
 func webGirisSema(acik bool) {
+	exe, err := calistirilabilir()
+	if err != nil || !semaKaydedilsin(exe) {
+		return
+	}
 	if !acik {
-		if err := webgiris.SemaSil(); err != nil {
+		if err := semaSil(); err != nil {
 			log.Printf("and:// kaydı silinemedi: %v", err)
 		}
 		return
 	}
-	exe, err := os.Executable()
-	if err != nil || !semaKaydedilsin(exe) {
-		return
-	}
-	if err := webgiris.SemaKaydet(exe); err != nil {
+	if err := semaKaydet(exe); err != nil {
 		log.Printf("and:// kaydedilemedi: %v", err)
 	}
 }
