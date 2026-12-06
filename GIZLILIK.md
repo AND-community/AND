@@ -139,6 +139,8 @@ sürümü bir sonraki açılışta yeniden onaya sunar.
 
 - **Sürüm 4** (5 Aralık 2026): AND ile Giriş eklendi: web sitelerine onayınla giden bilgiler, AND'ın
   bu yolla sitelere bağlanması ve bu cihazda tutulan Bağlı siteler listesi (bkz. 2. ve 3. bölüm).
+  Bilgisayarında Discord açıksa AND'ın Discord'a ilettiği "İzliyor: AND" kartı ve kartta neler
+  bulunduğu da eklendi (bkz. 3. bölüm).
 - **Sürüm 3** (13 Kasım 2026): eş değişimi (bağlı olduğun AND düğümlerinin öteki AND düğümlerine
   söylenmesi), eşlerin gördüğü AND sürümü, bu cihazda tutulan bilinen eşler listesi ve sabit dinleme
   portu eklendi (bkz. 2. ve 3. bölüm).
