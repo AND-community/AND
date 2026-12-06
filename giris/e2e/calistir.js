@@ -13,6 +13,8 @@
 //       bir şey yapmaz, onay düğmesi kısa bir süre kilitli; tıklanınca → /hesabim
 //   (f) erişilebilirlik: panel adlı bir iletişim kutusu; Tab panelin içinde döner,
 //       Esc kapatır ve odak düğmeye döner
+//   (g) daha önce yerel köprüden girilen siteye kodla istek: AND'ın penceresi uyarır,
+//       "adres çubuğunda … yazıyor" işaretlenene kadar onay düğmesi kapalı
 //
 // Çalıştır (depo kökünden): node giris/e2e/calistir.js
 // TARAYICI=<yol> tarayıcıyı, E2E_CIKTI=<klasör> ekran görüntülerinin yerini seçer.
@@ -381,6 +383,53 @@ async function masaustuOnay(t, and, taban) {
   }
 }
 
+// (g) Taklit site belirtisi: siteye daha önce yerel köprüden (tarayıcının
+// doğruladığı yoldan) girildi; bu kez istek kodla (bağlantı kanalı) gelir.
+// AND'ın penceresi sert uyarır, "adres çubuğunda … yazıyor" kutusu
+// işaretlenene kadar onay düğmesi kapalıdır; işaretlenince giriş tamamlanır.
+async function onceYerel(t, and, taban) {
+  const a = await t.yeniSekme(and.adres, and.taban + '/');
+  try {
+    await bekle(() => a.degerlendir(`!!document.getElementById('katman')`), 10000, 'AND arayüzü');
+    await t.git(taban + '/');
+    // Sayfa girişi kendisi başlatır (çerez bu tarayıcıda), kod AND'a elle yazılır.
+    const ist = await t.degerlendir(`fetch('/and-giris/baslat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.json()).then((j) => j.istek)`);
+    await and.api('POST', '/api/webgiris/kod', { adres: taban, kod: ist.kod });
+    const onay = await and.onayBekle(taban);
+    if (onay.kanal !== 'baglanti' || onay.once_yerel !== true) throw new Error('onay: ' + JSON.stringify(onay));
+    const PENCERE = `(() => {
+      const p = [...document.querySelectorAll('.pencere[role=dialog]')].find((x) => x.querySelector('.webgiris'));
+      if (!p) return null;
+      const adres = p.querySelector('.webgiris-secim.adres');
+      return { uyari: (p.querySelector('.webgiris-uyari.guclu') || {}).textContent || '', adres: adres ? adres.textContent : '',
+        isaretli: !!(adres && adres.querySelector('input').checked), onayKapali: p.querySelector('.pencere-alt .birincil').disabled };
+    })()`;
+    await bekle(() => a.degerlendir(PENCERE), 5000, 'AND onay penceresi');
+    await uyu(1000); // açılış kilidi (700 ms) geçti: düğme yine kapalı kalmalı
+    const ilk = await a.degerlendir(PENCERE);
+    const ad = taban.replace('http://', '');
+    if (!ilk.uyari.includes('adres doğrulanamadı') || !ilk.uyari.includes(ad) || ilk.adres !== `Tarayıcımın adres çubuğunda ${ad} yazıyor` || ilk.isaretli || !ilk.onayKapali) {
+      throw new Error('pencere: ' + JSON.stringify(ilk));
+    }
+    await a.degerlendir(`[...document.querySelectorAll('.pencere[role=dialog]')].find((x) => x.querySelector('.webgiris')).querySelector('.pencere-alt .birincil').click(), true`);
+    await uyu(300);
+    if (!(await and.api('GET', '/api/webgiris')).bekleyenler.some((o) => o.id === onay.id)) throw new Error('kapalı düğme onay verdi');
+    await a.ekran('g-uyari');
+    await a.degerlendir(`document.querySelector('.webgiris-secim.adres input').click(), true`);
+    const sonra = await a.degerlendir(PENCERE);
+    if (!sonra.isaretli || sonra.onayKapali) throw new Error('kutu işaretlenince düğme açılmadı: ' + JSON.stringify(sonra));
+    await a.degerlendir(`[...document.querySelectorAll('.pencere[role=dialog]')].find((x) => x.querySelector('.webgiris')).querySelector('.pencere-alt .birincil').click(), true`);
+    const durum = await bekle(async () => {
+      const d = await t.degerlendir(`fetch('/and-giris/durum?id=' + encodeURIComponent(${JSON.stringify(ist.id)})).then((r) => r.json()).then((j) => j.durum)`);
+      return d === 'tamam' ? d : null;
+    }, 15000, 'sitede giriş');
+    if (durum !== 'tamam') throw new Error('durum: ' + durum);
+    if (a.hatalar.length) throw new Error('AND arayüzünde hata: ' + a.hatalar.join(' | '));
+  } finally {
+    a.kapat();
+  }
+}
+
 async function yol1(t, and, taban) {
   await t.git(taban + '/');
   await t.degerlendir(DUGMEYE_BAS);
@@ -445,6 +494,7 @@ async function main() {
     await kos('(c) ret', () => ret(t, and, taban));
     await kos('(e) AND onay penceresi', () => masaustuOnay(t, and, taban));
     await kos('(f) erişilebilirlik', () => erisilebilirlik(t, and, taban));
+    await kos('(g) taklit site uyarısı', () => onceYerel(t, and, taban));
     await and.kapat();
 
     and = await onizlemeBaslat({});
@@ -462,11 +512,11 @@ async function main() {
   }
   console.log(`ekran görüntüleri: ${CIKTI}`);
   const basarisiz = sonuclar.filter(([, s]) => s !== 'TAMAM').length;
-  if (basarisiz || sonuclar.length !== 6) {
+  if (basarisiz || sonuclar.length !== 7) {
     console.error(`${basarisiz} senaryo başarısız`);
     process.exit(1);
   }
-  console.log('TAMAM (6 senaryo)');
+  console.log('TAMAM (7 senaryo)');
 }
 
 main().catch((e) => {

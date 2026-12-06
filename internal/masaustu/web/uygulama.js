@@ -2283,13 +2283,23 @@
     const ad = istenen("ad") ? secim(t("Görünen ad"), o.ad || t("adsız"), true, zorunlu("ad")) : null;
     const kimlik = istenen("and_kimligi") ? secim(t("AND kimliğin"), kisaKimlik(o.peer), false, zorunlu("and_kimligi")) : null;
     const hatirla = o.kanal === "yerel" ? secim(t("Bu siteyi hatırla: bir dahaki sefere sormadan giriş yap"), "", false, false) : null;
+    // Daha önce tarayıcının doğruladığı yoldan girilen siteye bu kez and:// ya
+    // da kodla istek geldi: taklit site belirtisi olabilir. Onay, kullanıcı
+    // adres çubuğunu doğruladığını işaretleyince açılır (servis de bunu ister).
+    const onceYerel = o.kanal !== "yerel" && !!o.once_yerel;
+    const adresAdi = String(ist.koken || "").split("://").pop();
+    const adres = onceYerel ? secim(tf("Tarayıcımın adres çubuğunda %s yazıyor", adresAdi), "", false, false) : null;
+    if (adres) adres.satir.classList.add("adres");
     const govde = el("div", { class: "webgiris", tabindex: "-1" },
       el("div", { class: "webgiris-ust" },
         el("div", null, el("div", { class: "webgiris-site" }, ist.ad || ist.alan), el("div", { class: "soluk es-aralikli" }, ist.koken)),
         el("div", { class: "webgiris-kod es-aralikli", title: t("Sayfadaki kod bununla aynı olmalı") }, ist.kod || "")),
       o.kanal === "yerel"
         ? el("p", { class: "webgiris-dogrulandi" }, ikon("muhur"), tf("Tarayıcın bu isteğin %s adresinden geldiğini doğruladı.", ist.koken))
-        : el("p", { class: "webgiris-uyari" }, ikon("uyari"), tf("Bu isteği tarayıcında %s sitesinde sen başlattıysan ve sayfadaki kod bununla aynıysa onayla.", ist.alan)),
+        : onceYerel
+          ? el("p", { class: "webgiris-uyari guclu", role: "alert" }, ikon("uyari"), tf("Bu siteye daha önce tarayıcının doğruladığı yoldan girmiştin, bu kez adres doğrulanamadı. Taklit bir site gerçek sitenin isteğini sana onaylatmaya çalışıyor olabilir: tarayıcının adres çubuğunda %s yazmıyorsa vazgeç.", adresAdi))
+          : el("p", { class: "webgiris-uyari" }, ikon("uyari"), tf("Bu isteği tarayıcında %s sitesinde sen başlattıysan ve sayfadaki kod bununla aynıysa onayla.", ist.alan)),
+      adres ? adres.satir : null,
       o.gelistirici ? el("p", { class: "rozet uyari" }, t("geliştirici kipi")) : null,
       ad || kimlik ? el("h4", null, t("Paylaşılacaklar")) : null,
       ad ? ad.satir : null,
@@ -2299,7 +2309,8 @@
     const gonder = async (onay) => {
       karar = true;
       try {
-        await api("/api/webgiris/karar", { id: o.id, onay, ad: !!(ad && ad.kutu.checked), and_kimligi: !!(kimlik && kimlik.kutu.checked), hatirla: !!(hatirla && hatirla.kutu.checked) });
+        await api("/api/webgiris/karar", { id: o.id, onay, ad: !!(ad && ad.kutu.checked), and_kimligi: !!(kimlik && kimlik.kutu.checked),
+          hatirla: !!(hatirla && hatirla.kutu.checked), adres: !!(adres && adres.kutu.checked) });
         if (onay && o.kanal === "yerel") bildir(tf("%s sitesine giriş yapılıyor…", ist.alan), "iyi");
       } catch (e) { bildir(e.message, "hata"); }
     };
@@ -2310,11 +2321,20 @@
     // hatırla"yı değiştirmez.
     const onayDugmesi = el("button", { class: "dugme birincil", disabled: true, on: { click: () => { gonder(true); kapat(); } } }, ikon("muhur"), o.ilk ? t("Kaydol") : t("Giriş yap"));
     let kilit = 0;
-    const kilitle = () => {
-      onayDugmesi.disabled = true;
-      clearTimeout(kilit);
-      kilit = setTimeout(() => { onayDugmesi.disabled = false; }, WEBGIRIS_KILIT_MS);
+    let kilitli = false;
+    // Onay düğmesi kilitliyken ya da adres kutusu işaretsizken kapalıdır.
+    const dugmeyiGuncelle = () => {
+      const adresEksik = !!(adres && !adres.kutu.checked);
+      onayDugmesi.disabled = kilitli || adresEksik;
+      onayDugmesi.title = adresEksik ? t("Onaylamak için önce adres çubuğuna bakıp kutuyu işaretle.") : "";
     };
+    const kilitle = () => {
+      kilitli = true;
+      dugmeyiGuncelle();
+      clearTimeout(kilit);
+      kilit = setTimeout(() => { kilitli = false; dugmeyiGuncelle(); }, WEBGIRIS_KILIT_MS);
+    };
+    if (adres) adres.kutu.addEventListener("change", dugmeyiGuncelle);
     kilitle();
     window.addEventListener("focus", kilitle);
     const kapat = pencereAc({

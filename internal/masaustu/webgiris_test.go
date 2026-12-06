@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -109,6 +111,102 @@ func TestWebGiris_OnayKarar(t *testing.T) {
 	}
 	if w := d.gonder("/api/webgiris/karar", map[string]any{"id": "yok", "onay": true}); w.Code != http.StatusConflict {
 		t.Errorf("olmayan onay = %d", w.Code)
+	}
+}
+
+// TestWebGiris_OnceYerelAdresOnayi: daha önce tarayıcı doğrulamasıyla girilen
+// siteye Kodla giriş'le (bağlantı kanalı) gelen onay, diyaloğa "once_yerel"
+// olarak gider; "adres" işaretlenmeden onay 400 alır ve açık kalır.
+func TestWebGiris_OnceYerelAdresOnayi(t *testing.T) {
+	var h http.Handler
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
+	t.Cleanup(site.Close)
+	h, err := agiris.Isleyici(agiris.Ayar{Koken: site.URL, Ad: "Yerel Site", Istenenler: []string{"ad"}, Gelistirici: true,
+		GirisYapildi: func(http.ResponseWriter, *http.Request, agiris.Kullanici) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := http.Post(site.URL+"/and-giris/baslat", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b struct {
+		Istek agiris.Istek `json:"istek"`
+	}
+	json.NewDecoder(r.Body).Decode(&b)
+	r.Body.Close()
+	var cerez *http.Cookie
+	for _, c := range r.Cookies() {
+		if c.Name == "and_giris" {
+			cerez = c
+		}
+	}
+
+	dir := t.TempDir()
+	simdi := time.Now().UTC()
+	kayit, _ := json.Marshal([]webgiris.SiteKaydi{{Alan: b.Istek.Alan, Koken: site.URL, Ilk: simdi, Son: simdi,
+		Istenenler: []string{"ad"}, Paylasilanlar: []string{"ad"}, Yerel: true}})
+	if err := os.WriteFile(filepath.Join(dir, "giris_siteler.json"), kayit, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := yeniDeneme(t)
+	id, _ := stdcrypto.GenerateIdentity()
+	s, err := webgiris.Yeni(dir, "test", bosPort(t), bosPort(t), bosPort(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.KimlikAyarla(id)
+	if err := s.AyarlarKaydet(webgiris.Ayarlar{Acik: true, Gelistirici: true}); err != nil {
+		t.Fatal(err)
+	}
+	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{Kimlik: id, WebGiris: s}))
+
+	if w := d.gonder("/api/webgiris/kod", map[string]string{"adres": site.URL, "kod": b.Istek.Kod}); w.Code != http.StatusOK {
+		t.Fatalf("kodla giriş = %d %s", w.Code, w.Body)
+	}
+	var bekleyen map[string]any
+	for i := 0; i < 250 && bekleyen == nil; i++ {
+		if l := jsonCoz(t, d.al("/api/webgiris"))["bekleyenler"].([]any); len(l) == 1 {
+			bekleyen = l[0].(map[string]any)
+		} else {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	if bekleyen == nil {
+		t.Fatal("bekleyen onay yok")
+	}
+	if bekleyen["kanal"] != "baglanti" || bekleyen["once_yerel"] != true {
+		t.Fatalf("onay = %v", bekleyen)
+	}
+	w := d.gonder("/api/webgiris/karar", map[string]any{"id": bekleyen["id"], "onay": true, "ad": true})
+	if w.Code != http.StatusBadRequest || !strings.Contains(jsonCoz(t, w)["hata"].(string), "adres çubuğuna") {
+		t.Fatalf("adres işaretsiz onay = %d %s", w.Code, w.Body)
+	}
+	if l := s.Bekleyenler(); len(l) != 1 {
+		t.Fatalf("işaretsiz onay, onayı kapattı: %v", l)
+	}
+	if w := d.gonder("/api/webgiris/karar", map[string]any{"id": bekleyen["id"], "onay": true, "ad": true, "adres": true}); w.Code != http.StatusOK {
+		t.Fatalf("adresli onay = %d %s", w.Code, w.Body)
+	}
+	for i := 0; ; i++ {
+		q, _ := http.NewRequest("GET", site.URL+"/and-giris/durum?id="+b.Istek.ID, nil)
+		q.AddCookie(cerez)
+		y, err := http.DefaultClient.Do(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var durum struct {
+			Durum string `json:"durum"`
+		}
+		json.NewDecoder(y.Body).Decode(&durum)
+		y.Body.Close()
+		if durum.Durum == "tamam" {
+			break
+		}
+		if i > 250 {
+			t.Fatalf("site girişi almadı: %s", durum.Durum)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

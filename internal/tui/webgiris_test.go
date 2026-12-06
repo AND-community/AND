@@ -7,6 +7,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -245,6 +247,86 @@ func TestWebGiris_TusKorumasi(t *testing.T) {
 	m = tusla(t, m, "e")
 	if y := yanitBekle(t, yanit); y["belge"] == "" {
 		t.Fatalf("koruma geçince e onaylamalı: %v", y)
+	}
+}
+
+// TestWebGiris_OnceYerelUyarisi: daha önce tarayıcının doğruladığı yoldan
+// girilmiş bir siteye bağlantı yoluyla (and:// ya da kod) istek gelince ekran
+// sert uyarır; "adres çubuğunda … yazıyor" kutusu işaretlenmeden e onaylamaz
+// (onay açık kalır, ne yapılacağı söylenir), işaretlenince onaylar.
+func TestWebGiris_OnceYerelUyarisi(t *testing.T) {
+	tusKorumasiz(t)
+	m := dilTestModeli(t, 100, 40)
+	var h http.Handler
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
+	t.Cleanup(site.Close)
+	h, err := agiris.Isleyici(agiris.Ayar{Koken: site.URL, Ad: "Yerel Site", Istenenler: []string{agiris.IstenenAd}, Gelistirici: true,
+		GirisYapildi: func(http.ResponseWriter, *http.Request, agiris.Kullanici) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := http.Post(site.URL+"/and-giris/baslat", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b struct {
+		Istek agiris.Istek `json:"istek"`
+	}
+	json.NewDecoder(r.Body).Decode(&b)
+	r.Body.Close()
+
+	dir := t.TempDir()
+	simdi := time.Now().UTC()
+	kayit, _ := json.Marshal([]webgiris.SiteKaydi{{Alan: b.Istek.Alan, Koken: site.URL, Ilk: simdi, Son: simdi,
+		Istenenler: []string{"ad"}, Paylasilanlar: []string{"ad"}, Yerel: true}})
+	if err := os.WriteFile(filepath.Join(dir, "giris_siteler.json"), kayit, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := webgiris.Yeni(dir, "test", bosPort(t), bosPort(t), bosPort(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.KimlikAyarla(m.identity)
+	if err := s.AyarlarKaydet(webgiris.Ayarlar{Acik: true, Gelistirici: true}); err != nil {
+		t.Fatal(err)
+	}
+	eski := WebGiris
+	WebGiris = s
+	t.Cleanup(func() { WebGiris = eski })
+
+	hata := make(chan error, 1)
+	go func() {
+		hata <- s.BaglantiAc(context.Background(), "and://giris?site="+url.QueryEscape(site.URL)+"&kod="+url.QueryEscape(b.Istek.Kod))
+	}()
+	mm, _ := m.Update(olayiAl(t, s))
+	m = mm.(appModel)
+	host := strings.TrimPrefix(site.URL, "http://")
+	duz := ansi.Strip(m.View())
+	for _, beklenen := range []string{"adres doğrulanamadı", "Tarayıcımın adres çubuğunda " + host + " yazıyor"} {
+		if !strings.Contains(duz, beklenen) {
+			t.Fatalf("onay ekranında %q yok:\n%s", beklenen, duz)
+		}
+	}
+
+	m = tusla(t, m, "e")
+	if m.screen != screenWebGiris || len(s.Bekleyenler()) != 1 {
+		t.Fatal("adres işaretlenmeden e onaylamamalı")
+	}
+	if duz := ansi.Strip(m.View()); !strings.Contains(duz, "önce adres çubuğuna bakıp kutuyu işaretle") {
+		t.Fatalf("ne yapılacağı söylenmeli:\n%s", duz)
+	}
+
+	m = tusla(t, m, " ", "e")
+	select {
+	case err := <-hata:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("işaretlenip onaylanan giriş bitmedi")
+	}
+	if m.screen != screenMenu || len(s.Bekleyenler()) != 0 {
+		t.Fatalf("onaydan sonra ana menüye dönülmeli (ekran %d)", m.screen)
 	}
 }
 

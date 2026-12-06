@@ -217,9 +217,9 @@ func (s *Servis) yol1(ctx context.Context, b baglanti) error {
 		return s.sonuc(ist.Alan, errors.New(dil.T("çok fazla giriş isteği; biraz sonra yeniden dene")))
 	}
 	s.sira++
-	_, ilkDegil := s.siteler[ist.Alan]
+	kayit, ilkDegil := s.siteler[ist.Alan]
 	bk := &bekleyen{koken: b.koken, karar: make(chan Secim, 1), onay: Onay{ID: rastgeleKimlik(), Istek: ist,
-		Kanal: giris.KanalBaglanti, Ilk: !ilkDegil, Gelistirici: gel, sira: s.sira}}
+		Kanal: giris.KanalBaglanti, Ilk: !ilkDegil, Gelistirici: gel, OnceYerel: kayit.Yerel, sira: s.sira}}
 	s.bekleyenler[bk.onay.ID] = bk
 	s.mu.Unlock()
 	onay := bk.onay

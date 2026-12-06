@@ -27,6 +27,10 @@ type SiteKaydi struct {
 	Istenenler    []string `json:"istenenler"`
 	Paylasilanlar []string `json:"paylasilanlar"`
 	Hatirla       bool     `json:"hatirla"`
+	// Yerel, bu siteye en az bir kez tarayıcının kökeni doğruladığı yerel
+	// köprüden girildiğidir. Böyle bir siteye sonra bağlantı yoluyla (and://
+	// ya da kod) istek gelirse onay penceresi uyarır (Onay.OnceYerel).
+	Yerel bool `json:"yerel,omitempty"`
 }
 
 func sitelerOku(dataDir string) map[string]SiteKaydi {

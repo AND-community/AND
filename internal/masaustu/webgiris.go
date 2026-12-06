@@ -8,6 +8,7 @@ package masaustu
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"net/http"
 
 	agiris "github.com/AND-community/AND/giris"
@@ -23,7 +24,8 @@ func onayJSON(o webgiris.Onay, d *cekirdek) map[string]any {
 		ad = d.Kimlik.Name()
 		peer = agiris.PeerID(d.Kimlik.PrivateKey().Public().(ed25519.PublicKey))
 	}
-	return map[string]any{"id": o.ID, "istek": o.Istek, "kanal": o.Kanal, "ilk": o.Ilk, "gelistirici": o.Gelistirici, "ad": ad, "peer": peer}
+	return map[string]any{"id": o.ID, "istek": o.Istek, "kanal": o.Kanal, "ilk": o.Ilk, "gelistirici": o.Gelistirici,
+		"once_yerel": o.OnceYerel, "ad": ad, "peer": peer}
 }
 
 // webGirisIlet, servisin olaylarını arayüze iletir; yeni bir onayda
@@ -108,6 +110,7 @@ func (u *Uygulama) webGirisKarar(w http.ResponseWriter, r *http.Request, d *ceki
 		Ad         bool   `json:"ad"`
 		AndKimligi bool   `json:"and_kimligi"`
 		Hatirla    bool   `json:"hatirla"`
+		Adres      bool   `json:"adres"`
 	}
 	if jsonOku(r, &istek) != nil {
 		hataYaz(w, http.StatusBadRequest, "")
@@ -116,7 +119,12 @@ func (u *Uygulama) webGirisKarar(w http.ResponseWriter, r *http.Request, d *ceki
 	if webGirisYok(w, d) {
 		return
 	}
-	if err := d.WebGiris.Karar(istek.ID, webgiris.Secim{Onay: istek.Onay, Ad: istek.Ad, AndKimligi: istek.AndKimligi, Hatirla: istek.Hatirla}); err != nil {
+	sec := webgiris.Secim{Onay: istek.Onay, Ad: istek.Ad, AndKimligi: istek.AndKimligi, Hatirla: istek.Hatirla, Adres: istek.Adres}
+	if err := d.WebGiris.Karar(istek.ID, sec); err != nil {
+		if errors.Is(err, webgiris.ErrAdresDogrulanmadi) {
+			hataYaz(w, http.StatusBadRequest, dil.T("Onaylamak için önce adres çubuğuna bakıp kutuyu işaretle."))
+			return
+		}
 		hataYaz(w, http.StatusConflict, dil.T("Bu giriş isteği artık açık değil."))
 		return
 	}

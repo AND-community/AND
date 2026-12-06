@@ -58,13 +58,20 @@ type wgBildirimTemizleMsg struct{ metin string }
 type wgOnayDurumu struct {
 	onay                webgiris.Onay
 	ad, kimlik, hatirla bool
-	imlec               int
-	acilis              time.Time
+	// adres: "adres çubuğunda … yazıyor" kutusu (yalnızca onay.OnceYerel);
+	// adresUyari: kutu işaretlenmeden onaylanmak istendi.
+	adres, adresUyari bool
+	imlec             int
+	acilis            time.Time
 }
 
-// secenekler, onay ekranındaki kutulardır (sırasıyla).
+// secenekler, onay ekranındaki kutulardır (sırasıyla). Adres kutusu varsa
+// ilk sıradadır: imleç açılışta onun üstündedir.
 func (d *wgOnayDurumu) secenekler() []string {
 	var s []string
+	if d.onay.OnceYerel {
+		s = append(s, "adres")
+	}
 	for _, x := range []string{agiris.IstenenAd, agiris.IstenenAndKimligi} {
 		if slices.Contains(d.onay.Istek.Istenenler, x) {
 			s = append(s, x)
@@ -190,11 +197,18 @@ func (m appModel) handleWebGirisKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				d.ad = !d.ad
 			case agiris.IstenenAndKimligi:
 				d.kimlik = !d.kimlik
+			case "adres":
+				d.adres = !d.adres
+				d.adresUyari = false
 			default:
 				d.hatirla = !d.hatirla
 			}
 		}
 	case "e", "y":
+		if d.onay.OnceYerel && !d.adres {
+			d.adresUyari = true
+			return m, nil
+		}
 		return m.wgKarar(true)
 	case "esc", "h", "n", "q":
 		return m.wgKarar(false)
@@ -207,7 +221,7 @@ func (m appModel) wgKarar(onay bool) (tea.Model, tea.Cmd) {
 	d := m.wgOnay
 	sec := webgiris.Secim{Onay: onay}
 	if onay {
-		sec.Ad, sec.AndKimligi, sec.Hatirla = d.ad, d.kimlik, d.hatirla
+		sec.Ad, sec.AndKimligi, sec.Hatirla, sec.Adres = d.ad, d.kimlik, d.hatirla, d.adres
 	}
 	if WebGiris != nil {
 		switch err := WebGiris.Karar(d.onay.ID, sec); {
@@ -270,9 +284,17 @@ func (m appModel) viewWebGiris() string {
 	}
 	b.WriteString(ui.S.Bold.Render(ad) + "  " + ui.S.Muted.Render(pluginui.Safe(ist.Koken)) + "\n")
 	b.WriteString(ui.S.Muted.Render(dil.T("Kod")+"  ") + ui.S.Accent.Bold(true).Render(ist.Kod) + "  " + ui.S.Subtle.Render(dil.T("Sayfadaki kod bununla aynı olmalı")) + "\n\n")
-	if d.onay.Kanal == agiris.KanalYerel {
+	// Tarayıcının adres çubuğunda görünen ad: kökenin ana bilgisayarı (ve portu).
+	adresAdi := pluginui.Safe(ist.Koken)
+	if _, sonra, ok := strings.Cut(adresAdi, "://"); ok {
+		adresAdi = sonra
+	}
+	switch {
+	case d.onay.Kanal == agiris.KanalYerel:
 		b.WriteString(wgUyari(ui.KindSuccess, dil.F("Tarayıcın bu isteğin %s adresinden geldiğini doğruladı.", pluginui.Safe(ist.Koken)), olcu))
-	} else {
+	case d.onay.OnceYerel:
+		b.WriteString(wgUyari(ui.KindError, dil.F("Bu siteye daha önce tarayıcının doğruladığı yoldan girmiştin, bu kez adres doğrulanamadı. Taklit bir site gerçek sitenin isteğini sana onaylatmaya çalışıyor olabilir: tarayıcının adres çubuğunda %s yazmıyorsa vazgeç.", adresAdi), olcu))
+	default:
 		b.WriteString(wgUyari(ui.KindWarning, dil.F("Bu isteği tarayıcında %s sitesinde sen başlattıysan ve sayfadaki kod bununla aynıysa onayla.", alan), olcu))
 	}
 	if d.onay.Gelistirici {
@@ -295,11 +317,21 @@ func (m appModel) viewWebGiris() string {
 		return ui.Row(iw, i == d.imlec, segs...) + "\n"
 	}
 	sec := d.secenekler()
-	if len(sec) > 0 && sec[0] != "hatirla" {
-		b.WriteString(ui.Section(dil.T("Paylaşılacaklar")) + "\n")
-	}
+	baslikYazildi := false
 	for i, x := range sec {
+		if !baslikYazildi && (x == agiris.IstenenAd || x == agiris.IstenenAndKimligi) {
+			if i > 0 {
+				b.WriteString("\n")
+			}
+			b.WriteString(ui.Section(dil.T("Paylaşılacaklar")) + "\n")
+			baslikYazildi = true
+		}
 		switch x {
+		case "adres":
+			b.WriteString(kutu(i, d.adres, dil.F("Tarayıcımın adres çubuğunda %s yazıyor", adresAdi), "", false))
+			if d.adresUyari {
+				b.WriteString(wgUyari(ui.KindError, dil.T("Onaylamak için önce adres çubuğuna bakıp kutuyu işaretle."), olcu))
+			}
 		case agiris.IstenenAd:
 			ben := m.identity.Name()
 			if ben == "" {

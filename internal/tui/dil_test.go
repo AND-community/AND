@@ -106,6 +106,13 @@ func dilEkranlari(t *testing.T, w, h int) map[string]string {
 	om, _ = om.Update(webGirisOlayMsg{webgiris.Olay{Iptal: "a"}})
 	ekranlar["webgiris_onay_baglanti"] = om.View()
 	om, _ = om.Update(webGirisOlayMsg{webgiris.Olay{Iptal: "b"}})
+	// Daha önce tarayıcı doğrulamasıyla girilen siteye bağlantı yoluyla istek:
+	// sert uyarı, adres kutusu ve kutu işaretlenmeden onaylama denemesi.
+	om, _ = om.Update(webGirisOlayMsg{webgiris.Olay{Onay: &webgiris.Onay{ID: "c", Istek: ist2, Kanal: agiris.KanalBaglanti, OnceYerel: true}}})
+	om.(appModel).wgOnay.acilis = time.Now().Add(-wgTusKorumasi)
+	om, _ = om.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("e")})
+	ekranlar["webgiris_onay_once_yerel"] = om.View()
+	om, _ = om.Update(webGirisOlayMsg{webgiris.Olay{Iptal: "c"}})
 	om, _ = om.Update(webGirisOlayMsg{webgiris.Olay{Bildirim: "kodcu.dev", Hata: true}})
 	ekranlar["webgiris_bildirim"] = om.View()
 	m.screen = screenSettings

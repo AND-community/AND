@@ -285,7 +285,13 @@ By default both ways in are accepted: the local bridge, where the browser tells 
 on the page with the one in AND (`kanal: 'baglanti'`). With `yalnizYerel: true` only the local bridge is
 accepted. That rules out a visitor being talked into typing a code from a look-alike site, but visitors
 can then sign in only in a browser on the computer where AND runs (not on a phone), and only if their
-browser lets the page reach `127.0.0.1`. Use it when that trade-off suits you, e.g. for an admin area.
+browser lets the page reach `127.0.0.1`. Use it when that trade-off suits you: it is the recommended
+setting for sites that handle money or sensitive accounts, and for admin areas.
+
+Without it, AND still helps: once a visitor has signed in to your site through the local bridge, a later
+request for the same site that arrives by `and://` link or typed code shows a strong warning in AND
+("this time the address couldn't be verified"), and AND only signs in after the visitor ticks
+"My browser's address bar shows <your site>".
 
 ## More than one server
 

@@ -1858,6 +1858,8 @@ h3.a-baslik { font-size: 14.5px; }
 .webgiris-dogrulandi, .webgiris-uyari { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
 .webgiris-dogrulandi { color: var(--iyi); }
 .webgiris-uyari { color: var(--uyari); }
+.webgiris-uyari.guclu { color: var(--hata); font-weight: 600; }
+.webgiris-secim.adres { padding: 8px 10px; border: 1px solid var(--hata); border-radius: var(--r-k); }
 .webgiris-dogrulandi svg, .webgiris-uyari svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
 .webgiris h4 { margin: 6px 0 0; }
 .webgiris-secim { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

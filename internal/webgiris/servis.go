@@ -43,7 +43,12 @@ type Onay struct {
 	Kanal       string      `json:"kanal"`       // giris.KanalYerel ya da giris.KanalBaglanti
 	Ilk         bool        `json:"ilk"`         // bu sitede ilk giriş (hesap açma)
 	Gelistirici bool        `json:"gelistirici"` // geliştirici kipinde (http://localhost)
-	sira        int
+	// OnceYerel: bağlantı kanalında, bu siteye daha önce tarayıcının
+	// doğruladığı yerel köprüden girilmişti ama bu kez köken doğrulanamadı.
+	// Taklit bir site gerçek sitenin isteğini bu yoldan onaylatmaya
+	// çalışıyor olabilir: arayüz uyarır, onay için Secim.Adres gerekir.
+	OnceYerel bool `json:"once_yerel"`
+	sira      int
 }
 
 // Secim, kullanıcının onay penceresindeki kararıdır.
@@ -52,6 +57,9 @@ type Secim struct {
 	Ad         bool `json:"ad"`
 	AndKimligi bool `json:"and_kimligi"`
 	Hatirla    bool `json:"hatirla"`
+	// Adres: kullanıcı, tarayıcısının adres çubuğunda sitenin adını
+	// gördüğünü işaretledi (Onay.OnceYerel ise onay için gerekli).
+	Adres bool `json:"adres"`
 }
 
 // Olay, arayüzlere giden olaydır: yeni bir onay, kapanması gereken bir onay
@@ -172,10 +180,18 @@ func (s *Servis) Bekleyenler() []Onay {
 
 var errOnayYok = errors.New("bu onay artık açık değil")
 
+// ErrAdresDogrulanmadi: Onay.OnceYerel olan bir onay, Secim.Adres
+// işaretlenmeden onaylanmak istendi; onay açık kalır.
+var ErrAdresDogrulanmadi = errors.New("adres çubuğu doğrulanmadı")
+
 // Karar, kullanıcının bir onaydaki kararını iletir.
 func (s *Servis) Karar(id string, sec Secim) error {
 	s.mu.Lock()
 	b, ok := s.bekleyenler[id]
+	if ok && sec.Onay && b.onay.OnceYerel && !sec.Adres {
+		s.mu.Unlock()
+		return ErrAdresDogrulanmadi
+	}
 	if ok {
 		delete(s.bekleyenler, id)
 	}
@@ -256,11 +272,11 @@ func (s *Servis) belgeUret(ist giris.Istek, kanal string, sec Secim) (string, er
 	if err != nil {
 		return "", err
 	}
-	s.siteKaydet(ist, sec)
+	s.siteKaydet(ist, kanal, sec)
 	return belge, nil
 }
 
-func (s *Servis) siteKaydet(ist giris.Istek, sec Secim) {
+func (s *Servis) siteKaydet(ist giris.Istek, kanal string, sec Secim) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	simdi := s.saat().UTC()
@@ -269,6 +285,7 @@ func (s *Servis) siteKaydet(ist giris.Istek, sec Secim) {
 		k = SiteKaydi{Alan: ist.Alan, Ilk: simdi}
 	}
 	k.Koken, k.Ad, k.Son, k.Hatirla = ist.Koken, ist.Ad, simdi, sec.Hatirla
+	k.Yerel = k.Yerel || kanal == giris.KanalYerel
 	k.Istenenler = append([]string{}, ist.Istenenler...)
 	k.Paylasilanlar = []string{}
 	if sec.Ad && slices.Contains(ist.Istenenler, giris.IstenenAd) {

@@ -282,8 +282,13 @@ köprü (`kanal: 'yerel'`) ve ziyaretçinin sayfadaki kodu AND'dakiyle karşıla
 bağlantısı / yazılan kod (`kanal: 'baglanti'`). `yalnizYerel: true` ile yalnızca yerel köprü kabul
 edilir. Bu, ziyaretçinin benzer görünen bir siteden kod yazmaya kandırılmasını önler; ama ziyaretçi o
 zaman yalnızca AND'ın çalıştığı bilgisayardaki bir tarayıcıdan (telefondan değil) ve tarayıcısı sayfanın
-`127.0.0.1`'e ulaşmasına izin verirse girebilir. Bu takas sana uyuyorsa kullan; ör. bir yönetim
-bölümünde.
+`127.0.0.1`'e ulaşmasına izin verirse girebilir. Bu takas sana uyuyorsa kullan: para ya da hassas
+hesaplarla çalışan siteler ve yönetim bölümleri için önerilen ayar budur.
+
+Bu ayar kapalıyken de AND yardım eder: ziyaretçi sitene bir kez yerel köprüden girdiyse, aynı site için
+sonradan `and://` bağlantısıyla ya da yazılan kodla gelen istekte AND sert bir uyarı gösterir ("bu kez
+adres doğrulanamadı") ve ziyaretçi "Tarayıcımın adres çubuğunda <siten> yazıyor" kutusunu işaretlemeden
+giriş yapmaz.
 
 ## Birden çok sunucu
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -132,6 +133,104 @@ func TestBaglanti_Ret(t *testing.T) {
 	}
 	if d := site.durum(t, ist.ID, cerez); d != "bekliyor" {
 		t.Errorf("reddedilen giriş %s", d)
+	}
+}
+
+// Daha önce tarayıcının doğruladığı yerel yoldan girilmiş bir siteye bağlantı
+// yoluyla (and:// ya da kod) istek gelirse onay bunu bildirir ve kullanıcı
+// adres çubuğunu doğruladığını işaretlemeden onay kabul edilmez: taklit bir
+// site, gerçek sitenin isteğini bu yoldan onaylatmaya çalışıyor olabilir.
+func TestBaglanti_OnceYerelGirilenSite(t *testing.T) {
+	site := yeniTLSSite(t)
+	s := yeniTestServisi(t, true, Ayarlar{Acik: true, Gelistirici: true})
+	siteyeGuven(s, site.ts)
+	hata := make(chan error, 1)
+	baglantiyla := func() (giris.Istek, *http.Cookie, Onay) {
+		t.Helper()
+		ist, cerez := site.baslat(t)
+		go func() { hata <- s.BaglantiAc(context.Background(), baglantiAdresi(site.ts.URL, ist.Kod, "")) }()
+		o := s.olayBekle()
+		if o.Onay == nil || o.Onay.Kanal != giris.KanalBaglanti {
+			t.Fatalf("onay %+v", o)
+		}
+		return ist, cerez, *o.Onay
+	}
+	bitir := func() {
+		t.Helper()
+		if b := s.olayBekle(); b.Bildirim == "" || b.Hata {
+			t.Fatalf("sonuç bildirimi %+v", b)
+		}
+		if err := <-hata; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Yerel girişi olmayan site: uyarı yok, adres işareti gerekmez.
+	_, _, o := baglantiyla()
+	if o.OnceYerel {
+		t.Fatal("yerel girişi olmayan site için uyarı")
+	}
+	if err := s.Karar(o.ID, Secim{Onay: true, Ad: true}); err != nil {
+		t.Fatal(err)
+	}
+	bitir()
+	if k := s.Siteler(); len(k) != 1 || k[0].Yerel {
+		t.Fatalf("bağlantıyla giriş yerel sayıldı: %+v", k)
+	}
+
+	// Yerel köprüden giriş: köken tarayıcıdan doğrulandı.
+	yist, _ := site.baslat(t)
+	r, err := s.gonder(context.Background(), site.ts.URL, yist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yo := s.olayBekle()
+	if yo.Onay == nil || yo.Onay.Kanal != giris.KanalYerel || yo.Onay.OnceYerel {
+		t.Fatalf("yerel onay %+v", yo)
+	}
+	if err := s.Karar(yo.Onay.ID, Secim{Onay: true, Ad: true}); err != nil {
+		t.Fatal(err)
+	}
+	if g := govdeJSON(t, r); g["belge"] == "" {
+		t.Fatalf("yerel giriş %v", g)
+	}
+	if k := s.Siteler(); len(k) != 1 || !k[0].Yerel {
+		t.Fatalf("yerel giriş kaydedilmedi: %+v", k)
+	}
+	if v, _ := os.ReadFile(filepath.Join(s.dir, sitelerDosyasi)); !strings.Contains(string(v), `"yerel": true`) {
+		t.Errorf("giris_siteler.json yerel girişi tutmuyor: %s", v)
+	}
+
+	// Aynı siteye yeniden bağlantı yoluyla: uyarı var; adres işaretlenmeden
+	// onay reddedilir ve onay açık kalır. Ret için işaret gerekmez.
+	ist, cerez, o := baglantiyla()
+	if !o.OnceYerel {
+		t.Fatal("daha önce yerel girilen site için uyarı yok")
+	}
+	if err := s.Karar(o.ID, Secim{Onay: true, Ad: true}); !errors.Is(err, ErrAdresDogrulanmadi) {
+		t.Fatalf("adres işaretlenmeden onay: %v", err)
+	}
+	if b := s.Bekleyenler(); len(b) != 1 || b[0].ID != o.ID || !b[0].OnceYerel {
+		t.Fatalf("işaretsiz onay, onayı kapattı: %+v", b)
+	}
+	if err := s.Karar(o.ID, Secim{Onay: true, Ad: true, Adres: true}); err != nil {
+		t.Fatal(err)
+	}
+	bitir()
+	// Site girişi, tarayıcı durumu sorunca tamamlar: ilk girişte sorulmadı.
+	if d := site.durum(t, ist.ID, cerez); d != "tamam" || site.girisler != 1 {
+		t.Fatalf("sitede durum %s, giriş %d", d, site.girisler)
+	}
+	if k := s.Siteler(); len(k) != 1 || !k[0].Yerel {
+		t.Fatalf("bağlantıyla giriş yerel işaretini sildi: %+v", k)
+	}
+
+	_, _, o = baglantiyla()
+	if err := s.Karar(o.ID, Secim{Onay: false}); err != nil {
+		t.Fatalf("ret için adres işareti istendi: %v", err)
+	}
+	if err := <-hata; err != nil {
+		t.Fatal(err)
 	}
 }
 
