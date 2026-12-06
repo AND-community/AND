@@ -27,10 +27,10 @@ import (
 
 // Sınırlar.
 const (
-	kararSuresi       = 3 * time.Minute // onay penceresi en çok bu kadar açık kalır
-	toplamBekleyen    = 3               // aynı anda en çok bu kadar onay penceresi
-	kokenDakikaSiniri = 10              // bir köken dakikada en çok bu kadar istek
-	govdeSiniri       = 16 << 10
+	kararSuresi      = 3 * time.Minute // onay penceresi en çok bu kadar açık kalır
+	toplamBekleyen   = 3               // aynı anda en çok bu kadar onay penceresi
+	siteDakikaSiniri = 10              // bir site (kayıtlı alan adı) dakikada en çok bu kadar istek
+	govdeSiniri      = 16 << 10
 )
 
 // varsayilanPortlar, yerel köprünün sırayla denediği portlardır.
@@ -82,7 +82,7 @@ type Servis struct {
 	siteler     map[string]SiteKaydi
 	bekleyenler map[string]*bekleyen
 	sira        int
-	kokenSayac  map[string][]time.Time
+	siteSayac   map[string][]time.Time
 	olaylar     chan Olay
 	ctx         context.Context
 	dinleyici   net.Listener
@@ -105,7 +105,7 @@ func Yeni(dataDir, surum string, portlar ...int) (*Servis, error) {
 	}
 	return &Servis{dataDir: dataDir, surum: surum, portlar: portlar, saat: time.Now,
 		ayar: ayarOku(dataDir), siteler: sitelerOku(dataDir), bekleyenler: map[string]*bekleyen{},
-		kokenSayac: map[string][]time.Time{}, olaylar: make(chan Olay, 64)}, nil
+		siteSayac: map[string][]time.Time{}, olaylar: make(chan Olay, 64)}, nil
 }
 
 // SaatAyarla, servisin saatini değiştirir: önizleme ve uçtan uca testler

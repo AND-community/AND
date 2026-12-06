@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -207,6 +208,65 @@ func TestKopru_BekleyenVeSinir(t *testing.T) {
 	if r.StatusCode != 429 {
 		t.Errorf("dördüncü köken %d", r.StatusCode)
 	}
+}
+
+// TestKopru_SiteBasinaSinir: bir sitenin (kayıtlı alan adının) alt alanları
+// tek site sayılır: biri onay beklerken diğerinin isteği 409 alır, dakikalık
+// sınır da site başınadır; alt alan değiştirmek onay pencerelerini çoğaltmaz.
+// github.io gibi kamu soneklerinin altındaki siteler ayrı sitelerdir.
+func TestKopru_SiteBasinaSinir(t *testing.T) {
+	s := yeniTestServisi(t, true)
+	ctx, iptal := context.WithCancel(context.Background())
+	defer iptal()
+	onayOlayi := func() Olay {
+		for {
+			if o := s.olayBekle(); o.Onay != nil {
+				return o
+			}
+		}
+	}
+	// kabulEdilir, isteğin onaya düştüğünü denetler ve reddederek yer açar.
+	kabulEdilir := func(koken string) {
+		t.Helper()
+		r, err := s.gonder(ctx, koken, istekOlustur(t, koken, "ad"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.StatusCode != 200 {
+			t.Fatalf("%s: %d %v", koken, r.StatusCode, govdeJSON(t, r))
+		}
+		s.Karar(onayOlayi().Onay.ID, Secim{})
+		govdeJSON(t, r)
+	}
+
+	r, err := s.gonder(ctx, "https://a.ornek.com", istekOlustur(t, "https://a.ornek.com", "ad"))
+	if err != nil || r.StatusCode != 200 {
+		t.Fatalf("ilk istek: %v %v", r, err)
+	}
+	o := onayOlayi()
+	// Beklenmeyen kabulde gövde karar gelene dek gelmez: okumadan dur.
+	r2, _ := s.gonder(ctx, "https://b.ornek.com", istekOlustur(t, "https://b.ornek.com", "ad"))
+	if r2.StatusCode != 409 {
+		t.Fatalf("aynı sitenin başka alt alanı onay beklerken %d (409 beklenirdi)", r2.StatusCode)
+	}
+	if g := govdeJSON(t, r2); g["hata"] != "bekleyen" {
+		t.Errorf("409 gövdesi %v", g)
+	}
+	kabulEdilir("https://ali.github.io")
+	kabulEdilir("https://veli.github.io")
+	s.Karar(o.Onay.ID, Secim{})
+	govdeJSON(t, r)
+
+	// a.ornek.com bir istek saydı; dokuz alt alan daha sınırı doldurur.
+	for i := 1; i < siteDakikaSiniri; i++ {
+		kabulEdilir(fmt.Sprintf("https://x%d.ornek.com", i))
+	}
+	r3, _ := s.gonder(ctx, "https://son.ornek.com", istekOlustur(t, "https://son.ornek.com", "ad"))
+	if r3.StatusCode != 429 {
+		t.Fatalf("dakikalık sınır alt alanla aşıldı: %d", r3.StatusCode)
+	}
+	r3.Body.Close()
+	kabulEdilir("https://ornek.net") // başka site etkilenmez
 }
 
 // TestKopru_Iptal (Review Focus 5): sayfa kapanınca onay penceresi kapanır.

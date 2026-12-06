@@ -151,7 +151,7 @@ func (s *Servis) KodlaGiris(ctx context.Context, adres, kod string) error {
 	if !ok {
 		return errors.New(dil.T("kod geçersiz: 8 karakter olmalı (ör. K7Q4-M2XD)"))
 	}
-	if s.Ayarlar().Acik == false {
+	if !s.Ayarlar().Acik {
 		return errors.New(dil.T("AND ile Giriş kapalı (Ayarlar › Web siteleriyle giriş)"))
 	}
 	return s.yol1(ctx, baglanti{koken: koken, kesif: kesif, kod: k})

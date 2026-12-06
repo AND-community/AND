@@ -23,7 +23,9 @@ Hazır kütüphaneler (Go, Node.js, PHP, Python) bunu zaten uygular; kendi küt�
      /giris/v1` ile gönderir. Tarayıcı `Origin` başlığıyla sayfanın gerçek kökenini bildirir; AND bunu
      isteğin kökeniyle karşılaştırır. AND isteği kabul edince `200` başlıklarını hemen gönderir, kullanıcının
      kararını gövdede bildirir: `{"belge": "…"}` ya da `{"hata": "reddedildi"}`. Kabul edilmeyen istek
-     hemen yanıtlanır: `409 {"hata":"bekleyen"}` (aynı kökenden açık onay var), `429` (sınır), `503
+     hemen yanıtlanır: `409 {"hata":"bekleyen"}` (aynı sitenin, yani kökenin kayıtlı alan adının (ör.
+     `a.ornek.com` ve `b.ornek.com` için `ornek.com`), açık onayı var), `429` (sınır: aynı anda en çok 3
+     açık onay, site başına dakikada 10 istek), `503
      {"hata":"kilitli"}` (AND kilitli), `400` (geçersiz). Belge sayfaya döner; sayfa onu sunucusuna verir.
    - **`and://` bağlantısı / kod:** sayfa `and://giris?site=<köken>&kod=<kod>&kesif=<keşif adresi>`
      açar ya da kullanıcı kodu AND'a yazar. AND keşif belgesini ve isteği siteden alır, belgeyi sitenin

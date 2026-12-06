@@ -6,14 +6,17 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/AND-community/AND/giris"
 	"github.com/lucian95511/and/internal/dosya"
+	"golang.org/x/net/publicsuffix"
 )
 
 // devirDosyasi, and:// bağlantısını çalışan AND'a ileten ikinci sürecin
@@ -240,12 +243,15 @@ func (s *Servis) istekDenetle(ist giris.Istek, koken string) error {
 	return nil
 }
 
-// sinirAsildi, s.mu tutulurken çağrılır: aynı kökenden açık onay
-// ("bekleyen"), toplam açık onay ya da köken başına dakikalık istek sınırı
-// ("sinir"). Sınır aşılmadıysa isteği sayar ve "" döner.
+// sinirAsildi, s.mu tutulurken çağrılır: aynı siteden açık onay
+// ("bekleyen"), toplam açık onay ya da site başına dakikalık istek sınırı
+// ("sinir"). Sınır aşılmadıysa isteği sayar ve "" döner. Site, kökenin
+// kayıtlı alan adıdır (bkz. siteAnahtari): bir sayfa alt alan adları
+// değiştirerek onay pencerelerini çoğaltamaz.
 func (s *Servis) sinirAsildi(koken string) string {
+	site := siteAnahtari(koken)
 	for _, b := range s.bekleyenler {
-		if b.koken == koken {
+		if siteAnahtari(b.koken) == site {
 			return "bekleyen"
 		}
 	}
@@ -254,15 +260,34 @@ func (s *Servis) sinirAsildi(koken string) string {
 	}
 	simdi := s.saat()
 	var son []time.Time
-	for _, t := range s.kokenSayac[koken] {
+	for _, t := range s.siteSayac[site] {
 		if simdi.Sub(t) < time.Minute {
 			son = append(son, t)
 		}
 	}
-	if len(son) >= kokenDakikaSiniri {
-		s.kokenSayac[koken] = son
+	if len(son) >= siteDakikaSiniri {
+		s.siteSayac[site] = son
 		return "sinir"
 	}
-	s.kokenSayac[koken] = append(son, simdi)
+	s.siteSayac[site] = append(son, simdi)
 	return ""
+}
+
+// siteAnahtari, kökenin kayıtlı alan adıdır (eTLD+1): a.ornek.com ve
+// b.ornek.com için ornek.com; kamu soneklerinin altındaki siteler ayrıdır
+// (ali.github.io, veli.github.io). localhost ve IP adresleri için ana
+// bilgisayarın kendisidir.
+func siteAnahtari(koken string) string {
+	u, err := url.Parse(koken)
+	if err != nil || u.Hostname() == "" {
+		return koken
+	}
+	host := strings.ToLower(u.Hostname())
+	if net.ParseIP(host) != nil || !strings.Contains(host, ".") {
+		return host
+	}
+	if site, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return site
+	}
+	return host
 }
