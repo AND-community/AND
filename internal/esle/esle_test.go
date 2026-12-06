@@ -314,3 +314,35 @@ func TestTaahhutTutmazsa(t *testing.T) {
 	default:
 	}
 }
+
+// TestGelenMetinlerTemizlenir: hesabı veren cihazdan gelen ad, kısa kimlik,
+// cihaz adı ve hata metni gösterilmeden ve kaydedilmeden önce denetim
+// karakterlerinden (ör. terminal kaçış dizileri) arındırılır ve kısaltılır.
+func TestGelenMetinlerTemizlenir(t *testing.T) {
+	kotu := Paket{Kimlik: []byte("k"), Ad: "Umut\x1b[2J", KisaKimlik: "12D3\x07Koo", Gonderen: "MASA\x1b]0;x\x07USTU" + string(bytes.Repeat([]byte("A"), 100))}
+	s := testSunucusu(t, SunucuAyar{Paket: func() (Paket, error) { return kotu, nil }})
+	ctx := context.Background()
+	b, err := Baglan(ctx, adresi(s), "Pixel 8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Kapat()
+	ist := olayBekle(t, s, istekOlayi).Istek
+	if err := s.Karar(ist.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	p, err := b.Bekle(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ad, v := range map[string]string{"Ad": p.Ad, "KisaKimlik": p.KisaKimlik, "Gonderen": p.Gonderen} {
+		for _, r := range v {
+			if r < 0x20 || r == 0x7f {
+				t.Fatalf("%s denetim karakteri taşıyor: %q", ad, v)
+			}
+		}
+	}
+	if p.Ad != "Umut[2J" || len([]rune(p.Gonderen)) > 40 {
+		t.Fatalf("paket temizlenmedi: %+v", p)
+	}
+}

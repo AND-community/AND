@@ -17,6 +17,7 @@ import (
 	"github.com/lucian95511/and/dil"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/hesap"
+	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/ui"
 )
 
@@ -107,7 +108,7 @@ func (m appModel) handleHesapFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			ad := id
 			for _, c := range hesap.CihazlarOku(m.dataDir) {
 				if c.ID == id {
-					ad = c.Ad
+					ad = pluginui.Safe(c.Ad)
 				}
 			}
 			if err := hesap.CihazSil(m.dataDir, id); err != nil {
@@ -256,9 +257,9 @@ func (m appModel) hesapSekmesi(w int) (string, int, int) {
 		if c.Yon == hesap.YonBuraya {
 			yon = dil.T("hesap buraya bu cihazdan alındı")
 		}
-		b.WriteString(ui.Row(w, secili, ui.Seg{Text: c.Ad, Bold: true}, ui.M("  "+yon+" · "+dil.Tarih(c.Zaman))) + "\n")
+		b.WriteString(ui.Row(w, secili, ui.Seg{Text: pluginui.Safe(c.Ad), Bold: true}, ui.M("  "+yon+" · "+dil.Tarih(c.Zaman))) + "\n")
 		if m.hsKaldirilacak == c.ID {
-			b.WriteString(wgUyari(ui.KindWarning, dil.F("%s listeden kaldırılsın mı?", c.Ad), olcu))
+			b.WriteString(wgUyari(ui.KindWarning, dil.F("%s listeden kaldırılsın mı?", pluginui.Safe(c.Ad)), olcu))
 			b.WriteString(ui.S.Muted.Render(ui.Wrap(dil.T("Yalnızca bu listedeki kayıt silinir; o cihazdaki hesap açık kalır. Bir cihazdaki hesabı orada kimlik dosyasını silerek kapatabilirsin."), olcu)) + "\n")
 			b.WriteString(ui.S.Key.Render("e") + ui.S.Muted.Render(dil.T(" ile onayla, ")) + ui.S.Key.Render("esc") + ui.S.Muted.Render(dil.T(" ile vazgeç.")) + "\n")
 		}

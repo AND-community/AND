@@ -357,17 +357,24 @@ func (s *Sunucu) karsila(c net.Conn) {
 	}
 }
 
-// temizAd, karşıdan gelen cihaz adını gösterilebilir kılar.
-func temizAd(ad string) string {
-	ad = strings.Map(func(r rune) rune {
+// gosterilebilir, karşıdan gelen bir metni denetim karakterlerinden (ör.
+// terminal kaçış dizileri) arındırır ve en çok azami karaktere kısaltır.
+func gosterilebilir(s string, azami int) string {
+	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return -1
 		}
 		return r
-	}, strings.TrimSpace(ad))
-	if r := []rune(ad); len(r) > 40 {
-		ad = string(r[:40])
+	}, strings.TrimSpace(s))
+	if r := []rune(s); len(r) > azami {
+		s = string(r[:azami])
 	}
+	return s
+}
+
+// temizAd, karşıdan gelen cihaz adını gösterilebilir kılar.
+func temizAd(ad string) string {
+	ad = gosterilebilir(ad, 40)
 	if ad == "" {
 		ad = "?"
 	}
@@ -430,12 +437,16 @@ func (b *Baglanti) Bekle(ctx context.Context) (Paket, error) {
 	switch m.Tur {
 	case "paket":
 		if m.Paket != nil {
-			return *m.Paket, nil
+			// Ad, kısa kimlik ve cihaz adı ekranda gösterilir ve bağlı
+			// cihazlar listesine yazılır (terminal arayüzünde de).
+			p := *m.Paket
+			p.Ad, p.KisaKimlik, p.Gonderen = gosterilebilir(p.Ad, 64), gosterilebilir(p.KisaKimlik, 40), temizAd(p.Gonderen)
+			return p, nil
 		}
 	case "red":
 		return Paket{}, ErrReddedildi
 	case "hata":
-		return Paket{}, &UzakHata{Metin: m.Metin}
+		return Paket{}, &UzakHata{Metin: gosterilebilir(m.Metin, 200)}
 	}
 	return Paket{}, fmt.Errorf("%w: beklenmeyen mesaj", ErrProtokol)
 }

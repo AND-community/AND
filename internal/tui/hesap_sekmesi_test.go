@@ -112,3 +112,16 @@ func TestAyarlar_HesapSifreBekletme(t *testing.T) {
 		t.Fatal("bekletme kaydedilmeli")
 	}
 }
+
+// TestAyarlar_HesapCihazAdiKacisDizisi: listedeki cihaz adı (dosyadan
+// gelir) terminale kaçış dizisi olarak yazılmaz.
+func TestAyarlar_HesapCihazAdiKacisDizisi(t *testing.T) {
+	m := hesapSekmesiAc(t)
+	if err := hesap.CihazEkle(m.dataDir, hesap.Cihaz{ID: "c1", Ad: "Kotu\x1b[2JCihaz", Zaman: time.Now(), Yon: hesap.YonBuraya}); err != nil {
+		t.Fatal(err)
+	}
+	m.syncSettingsVP()
+	if v := m.View(); strings.Contains(v, "\x1b[2J") || !strings.Contains(ansi.Strip(v), "Kotu") {
+		t.Fatalf("cihaz adı arındırılmalı:\n%q", ansi.Strip(v))
+	}
+}
