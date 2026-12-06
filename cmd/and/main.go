@@ -30,6 +30,7 @@ import (
 	"github.com/lucian95511/and/internal/filemgr"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/guvenli"
+	"github.com/lucian95511/and/internal/hesap"
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/peersync"
@@ -656,6 +657,18 @@ func run() error {
 			Harici: tui.HariciBaglanti, WebGiris: webGiris, WebGirisSema: webGirisSema,
 		})
 	} else {
+		// Kurtarma koduyla adsız geri yüklenen kimliğin adı, forum eşlendikçe
+		// kendi konu ve yanıtlarından öğrenilir (masaüstünde de böyle; bkz.
+		// masaustu.adOgren). Dosyaya bir sonraki kilit açmada yazılır.
+		if id.Name() == "" {
+			anahtar := hex.EncodeToString(id.PublicKey())
+			arka.Git("ad öğrenme", func() {
+				adaylar := func() []hesap.AdAdayi { return hesap.ForumAdlari(forumStore, anahtar) }
+				if hesap.AdOgren(ctx, id, adaylar, 15*time.Second) != "" {
+					tui.KimlikOzetiYaz(dir, id)
+				}
+			})
+		}
 		err = tui.Run(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dir, mod, modTopic, updateCh, themeCh)
 	}
 	if m := olumcul.Load(); m != nil {

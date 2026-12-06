@@ -16,6 +16,11 @@ package tui
 // kimliğin genel anahtarı (zaten herkese açıktır) kimlik_ozeti.json'a
 // yazılır; geri yüklenen kimlik ondan farklıysa kullanıcı uyarılır ve
 // ancak ikinci onayla devam edilir.
+//
+// Görünen ad sorulmaz: kod bu cihazda daha önce açılan kimliği üretiyorsa
+// ad özetten alınır; yeni bir cihazda kimlik adsız kaydedilir ve AND
+// açılınca adı ağdaki kendi konu ve yanıtlarından öğrenilir (bkz.
+// hesap.AdOgren).
 
 import (
 	"encoding/hex"
@@ -32,11 +37,18 @@ import (
 	"github.com/lucian95511/and/dil"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/dosya"
+	"github.com/lucian95511/and/internal/hesap"
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/ui"
 )
 
 const kimlikOzetiDosyasi = "kimlik_ozeti.json"
+
+// Geri yükleme formunun alanları.
+const (
+	geriSifre = iota
+	geriTekrar
+)
 
 // kimlikOzeti, bu cihazda en son açılan kimliğin şifresiz özetidir:
 // yalnızca genel anahtar ve görünen ad — ikisi de her konu ve mesajla
@@ -118,26 +130,18 @@ func (m loginModel) updateRestoreCode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// geriYuklemeFormu, kodu çözülen kimlik için ad ve yeni şifre formunu
-// kurar.
+// geriYuklemeFormu, kodu çözülen kimlik için yeni şifre formunu kurar.
 func (m loginModel) geriYuklemeFormu(id *stdcrypto.Identity) loginModel {
 	ozet := kimlikOzetiOku(m.dataDir)
-	m.restoreID, m.restoreConfirmed = id, false
+	m.restoreID, m.restoreConfirmed, m.restoreAd = id, false, ""
 	m.eslesme = eslesmeBilinmiyor
 	if ozet != nil {
 		m.eslesme = eslesmeFarkli
 		if ozet.ayniMi(id) {
-			m.eslesme = eslesmeAyni
+			m.eslesme, m.restoreAd = eslesmeAyni, ozet.Ad
 		}
 	}
 
-	ad := textinput.New()
-	ad.Placeholder = dil.T("görünen adın")
-	ad.CharLimit = 32
-	ad.Width = girisKartW - 4
-	if m.eslesme == eslesmeAyni {
-		ad.SetValue(ozet.Ad)
-	}
 	sifre := textinput.New()
 	sifre.Placeholder = dil.T("şifre")
 	sifre.EchoMode, sifre.EchoCharacter = textinput.EchoPassword, '•'
@@ -146,14 +150,11 @@ func (m loginModel) geriYuklemeFormu(id *stdcrypto.Identity) loginModel {
 	tekrar.Placeholder = dil.T("şifre (tekrar)")
 	tekrar.EchoMode, tekrar.EchoCharacter = textinput.EchoPassword, '•'
 	tekrar.Width = girisKartW - 4
-	m.restoreInputs = []textinput.Model{ad, sifre, tekrar}
+	m.restoreInputs = []textinput.Model{sifre, tekrar}
 	for i := range m.restoreInputs {
 		styleInput(&m.restoreInputs[i])
 	}
-	m.restoreFocus = fieldName
-	if ad.Value() != "" {
-		m.restoreFocus = fieldPass
-	}
+	m.restoreFocus = geriSifre
 	m.err = nil
 	m.stage = stageRestoreForm
 	return m.restoreRefocus()
@@ -198,21 +199,16 @@ func (m loginModel) updateRestoreForm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // kimlik dosyası varsa (şifresi unutulmuş olan) silinmez, önce kenara
 // alınır; kayıt başarısız olursa yerine geri konur.
 func (m loginModel) geriYukle() (tea.Model, tea.Cmd) {
-	ad := strings.TrimSpace(m.restoreInputs[fieldName].Value())
-	sifre := m.restoreInputs[fieldPass].Value()
-	tekrar := m.restoreInputs[fieldConfirm].Value()
-	hata := func(err error, alan int) (tea.Model, tea.Cmd) {
-		m.err, m.restoreFocus = err, alan
+	ad := strings.TrimSpace(m.restoreAd)
+	sifre := m.restoreInputs[geriSifre].Value()
+	tekrar := m.restoreInputs[geriTekrar].Value()
+	if err := hesap.YeniSifreDenetle(sifre, tekrar, ad); err != nil {
+		m.err, m.restoreFocus = err, geriSifre
+		if err == hesap.SifreEslesmiyor {
+			m.restoreInputs[geriTekrar].SetValue("")
+			m.restoreFocus = geriTekrar
+		}
 		return m.restoreRefocus(), nil
-	}
-	switch {
-	case ad == "":
-		return hata(errors.New(dil.T("görünen ad boş olamaz")), fieldName)
-	case len([]rune(sifre)) < 8:
-		return hata(errors.New(dil.T("şifre en az 8 karakter olmalı")), fieldPass)
-	case sifre != tekrar:
-		m.restoreInputs[fieldConfirm].SetValue("")
-		return hata(errors.New(dil.T("şifreler eşleşmiyor")), fieldConfirm)
 	}
 	if m.eslesme == eslesmeFarkli && !m.restoreConfirmed {
 		m.restoreConfirmed = true
@@ -221,7 +217,9 @@ func (m loginModel) geriYukle() (tea.Model, tea.Cmd) {
 	}
 
 	id := m.restoreID
-	id.SetName(ad)
+	if ad != "" {
+		id.SetName(ad)
+	}
 	eski := ""
 	if _, err := os.Stat(m.path); err == nil {
 		k, err := dosya.KenaraAl(m.path, "eski")
@@ -279,11 +277,17 @@ func (m loginModel) viewRestoreForm() string {
 	default:
 		durum = ui.Notice(ui.KindInfo, dil.T("eski Peer ID'nle aynı mı, kontrol et"))
 	}
-	sifre, tekrar := m.restoreInputs[fieldPass].Value(), m.restoreInputs[fieldConfirm].Value()
-	govde := ui.S.Muted.Render(dil.T("Kimlik")+"  ") + ui.S.Bold.Render(kisaKimlik(m.restoreID)) + "\n" + durum + "\n\n" +
-		alan(girisKartW, dil.T("Görünen ad"), ui.S.Muted.Render(fmt.Sprintf("%d/32", len([]rune(m.restoreInputs[fieldName].Value())))), m.restoreInputs[fieldName], m.restoreFocus == fieldName) + "\n\n" +
-		alan(girisKartW, dil.T("Şifre"), sifreGucuGostergesi(sifre), m.restoreInputs[fieldPass], m.restoreFocus == fieldPass) + "\n\n" +
-		alan(girisKartW, dil.T("Şifre (tekrar)"), eslesmeDurumu(sifre, tekrar), m.restoreInputs[fieldConfirm], m.restoreFocus == fieldConfirm)
+	sifre, tekrar := m.restoreInputs[geriSifre].Value(), m.restoreInputs[geriTekrar].Value()
+	// Ad sorulmaz: bu cihazda biliniyorsa gösterilir, yoksa ağdan öğrenilir.
+	ust := ui.S.Muted.Render(dil.T("Kimlik")+"  ") + ui.S.Bold.Render(kisaKimlik(m.restoreID)) + "\n" + durum
+	if m.restoreAd != "" {
+		ust = ui.S.Muted.Render(dil.T("Ad")+"      ") + ui.S.Bold.Render(m.restoreAd) + "\n" + ust
+	} else {
+		ust += "\n" + ui.S.Muted.Render(dil.T("Görünen adın, AND açılınca ağdaki konu ve yanıtlarından alınır."))
+	}
+	govde := ust + "\n\n" +
+		alan(girisKartW, dil.T("Şifre"), sifreGucuGostergesi(sifre), m.restoreInputs[geriSifre], m.restoreFocus == geriSifre) + "\n\n" +
+		alan(girisKartW, dil.T("Şifre (tekrar)"), eslesmeDurumu(sifre, tekrar), m.restoreInputs[geriTekrar], m.restoreFocus == geriTekrar)
 	return m.ekran(-1, dil.T("Yeni şifre belirle"),
 		dil.T("Kimliğin kurtarma kodundan yeniden üretildi; bu cihazda kullanacağın şifreyi belirle."), govde,
 		ui.H("tab ↑↓", dil.T("alanlar arası")), ui.H("enter", dil.T("kaydet")), ui.H("esc", dil.T("koda dön")))

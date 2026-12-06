@@ -356,7 +356,7 @@ doğrudan konan bir `and-plugin-*` binary'si yalnızca yanında aynı adlı bir 
 Sonraki açılışlarda yalnızca parolanı girmen yeterlidir.  
 Parolanı unuttuysan ya da başka bir bilgisayara geçtiysen giriş ekranında `ctrl+r` ile kurtarma kodunu
 yaz (tire ve boşluk önemsiz; eski sürümlerin 12 kelimelik kodu da olur): kimliğin geri üretilir ve yeni
-bir parolayla kaydedilir. Şifresi unutulan eski kimlik dosyası silinmez, `identity.dat.eski-<tarih>` olarak
+bir parolayla kaydedilir; görünen ad sorulmaz (bkz. [Hesap güvenliği](#hesap-güvenliği)). Şifresi unutulan eski kimlik dosyası silinmez, `identity.dat.eski-<tarih>` olarak
 kenara alınır. Kodun sağlama toplamı olmadığından yanlış yazılmış bir hane başka bir kimlik üretir; AND bu
 cihazda son açılan kimliği (`kimlik_ozeti.json`) hatırlar ve kod ondan farklı bir kimlik üretirse uyarır.  
 Kimlik dosyası: `%APPDATA%\and\identity.dat` (Linux: `~/.config/and/identity.dat`, macOS:
@@ -402,8 +402,9 @@ profil, temalar, dil ve eklentiler iki arayüzde de aynı veri dizinini kullanı
 yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda yalnızca bir AND açık olabilir.
 
 - **Ekranlar:** giriş, kayıt (kurtarma kodu ve doğrulamasıyla), kurtarma koduyla geri yükleme,
+  diğer cihazdaki hesabı alma (bkz. [Hesabı başka bir cihaza almak](#hesabı-başka-bir-cihaza-almak)),
   kurallar onayı, sisteme gömülü **Forum** (kategoriler, arama, konu ve yanıtlar, `[code]` blokları,
-  yeni konu, taslaklar, kendi konusunu silme, yazar profilleri), Bildirimler, Ayarlar (profil, görünüm,
+  yeni konu, taslaklar, kendi konusunu silme, yazar profilleri), Bildirimler, Ayarlar (profil, hesap, görünüm,
   dil, eklentiler, web siteleriyle giriş, ağ ve Windows'ta sistem tepsisinde arka planda çalışma),
   AND hakkında ve eklentiler. Ctrl+K hızlı erişim paleti her ekrana, kategoriye, eklentiye ve konuya
   atlar.
@@ -425,6 +426,48 @@ yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda y
   Host'tan ya da başka bir siteden gelen istekler reddedilir. Sayfalar sıkı bir içerik güvenliği
   politikasıyla sunulur ve ağdan gelen içerik hiçbir zaman HTML olarak işlenmez.
 - Masaüstünde konsol olmadığından günlükler veri dizinindeki `and.log`'a yazılır.
+
+### Hesabı başka bir cihaza almak
+
+Aynı Wi-Fi'daki iki cihaz arasında (ör. bilgisayardan telefona) hesap, kurtarma kodu yazmadan
+taşınabilir:
+
+1. Hesabın olduğu cihazda **Ayarlar › Hesap › Cihaz ekle**'yi aç ve şifreni doğrula. AND 5
+   dakika boyunca aynı ağdan bağlantı bekler ve adresini gösterir.
+2. Yeni cihazda giriş ya da kayıt ekranında **"Diğer cihazımdaki hesapla gir"**e dokun. Aynı
+   ağdaki cihazlar kendiliğinden bulunur; bulunamazsa gösterilen adres elle yazılır.
+3. İki ekranda aynı 6 haneli kod görünür. Kodlar aynıysa ilk cihazda **Onayla**'ya dokun;
+   farklıysa (ya da isteği sen başlatmadıysan) reddet.
+4. Yeni cihazda diğer cihazdaki şifreni yaz ve seç: **aynı şifreyi kullan** ya da **bu cihaz
+   için yeni şifre belirle** (diğer cihazdaki şifre değişmez). Görünen ad da gelir, sorulmaz.
+
+Bağlantı X25519 anahtar değişimi ve AES-256-GCM ile şifrelenir. 6 haneli kod iki tarafın
+anahtarlarından türetilir; araya giren biri iki ekranda farklı kod üretir, ve istemci kendi
+anahtarını önceden taahhüt ettiğinden kod deneme yanılmayla eşlenemez. Aktarılan şey şifreli
+kimlik dosyasıdır; şifre ağdan geçmez ve yeni cihazda çözülür. Oturum tek bekleyen istek, en çok
+3 bağlantı ve 5 dakikayla sınırlıdır; reddedilen ya da tamamlanan bağlama kapanır. Keşif UDP
+41740 portunu, aktarım rastgele bir TCP portunu kullanır. Yeni cihazda bir kimlik dosyası varsa
+silinmez, yanına yedek olarak alınır. Terminal arayüzünde bu ekranlar yoktur (orada Ayarlar ›
+Hesap bağlı cihazları gösterir ve masaüstü arayüzüne yönlendirir).
+
+### Hesap güvenliği
+
+- **Güçlü şifre:** yeni bir şifre (kayıt, geri yükleme, şifre değiştirme, Cihaz ekle'de ayrı
+  şifre) en az 8 karakter ve en az "orta" güçte olmalı. Çok yaygın şifreler (harf yerine rakam ya
+  da simge konmuş biçimleri de), klavye ve alfabe dizileri, tekrarlar ve görünen adı içeren
+  şifreler reddedilir.
+- **Deneme bekletmesi:** kilit açma, şifre değiştirme, kurtarma kodunu gösterme ve Cihaz ekle'de
+  ilk 3 yanlış denemeden sonra bekleme 30 saniyeden başlayıp her yanlışta ikiye katlanır (en çok
+  15 dakika); düğme geri sayım gösterir. Sayaç veri dizinindeki `giris_denemeleri.json`'dadır:
+  AND yeniden başlatılınca sıfırlanmaz, doğru şifreyle sıfırlanır. Masaüstü ve terminal arayüzü
+  aynı sayacı kullanır.
+- **Şifre değiştirme:** Ayarlar › Hesap'ta (iki arayüzde de). Şifre yalnızca bu cihazdaki
+  kimlik dosyasını korur; diğer cihazlardaki şifreler değişmez.
+- **Bağlı cihazlar:** Ayarlar › Hesap, hesabın verildiği ve alındığı cihazları listeler
+  (`cihazlar.json`). Listeden kaldırmak o cihazdaki hesabı kapatmaz.
+- **Geri yüklemede ad sorulmaz:** kurtarma kodu bu cihazda daha önce açılan kimliği üretiyorsa
+  ad oradan alınır; yeni bir cihazda ad, AND açılınca ağdaki kendi konu ve yanıtlarından öğrenilir
+  ve bir sonraki kilit açmada kimlik dosyasına yazılır.
 
 ### AND ile giriş
 
@@ -514,7 +557,7 @@ terminallerde ayrıntı paneli ve büyük amblem kendiliğinden gizlenir.
 
 ### Ayarlar ekranı
 
-Altı sekmesi vardır; `←`/`→` (ya da `tab`) ile geçilir, `esc` ana menüye döner.
+Yedi sekmesi vardır; `←`/`→` (ya da `tab`) ile geçilir, `esc` ana menüye döner.
 
 | Sekme | İçerik |
 |---|---|
@@ -524,6 +567,7 @@ Altı sekmesi vardır; `←`/`→` (ya da `tab`) ile geçilir, `esc` ana menüye
 | Dil | Arayüz dili; `enter` seçili dili anında uygular ve kaydeder |
 | Ağ | Öteki düğümlerin sana ulaşıp ulaşamadığı (doğrudan, röle üzerinden ya da hiç), NAT türü, sabit port, bağlı AND düğümleri (adres, taşıyıcı, gecikme, sürüm), bilinen eşler ve keşfin son çalışmaları; 5 saniyede bir yenilenir (bkz. [Ağ](#ağ-öteki-düğümleri-bulmak-ve-onlara-ulaşmak)) |
 | Web siteleriyle giriş | AND ile Giriş'i ve geliştirici kipini aç/kapat (`space`), Kodla giriş (`enter`) ve Bağlı siteler (`u` ile unut) — bkz. [AND ile giriş](#and-ile-giriş) |
+| Hesap | Görünen ad, kimlik ve bu cihaz; şifre değiştirme (`enter`) ve bağlı cihazlar (`u` ile listeden kaldır). Cihaz ekleme ekranı yalnızca masaüstü ve mobil arayüzdedir — bkz. [Hesabı başka bir cihaza almak](#hesabı-başka-bir-cihaza-almak) |
 
 ### Görünüm ve temalar
 

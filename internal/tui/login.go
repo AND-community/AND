@@ -28,7 +28,7 @@ const (
 	stageVerify // kullanıcı sözcük girerek kodu not ettiğini kanıtlar
 	stageName
 	stageRestoreCode // kurtarma koduyla geri yükleme: kod (bkz. geri_yukle.go)
-	stageRestoreForm // kurtarma koduyla geri yükleme: ad ve yeni şifre
+	stageRestoreForm // kurtarma koduyla geri yükleme: yeni şifre
 	stageDone
 )
 
@@ -60,9 +60,10 @@ type loginModel struct {
 	// Kurtarma koduyla geri yükleme (bkz. geri_yukle.go). Alanlar ilk
 	// formunkilerden ayrıdır: esc ile dönüldüğünde o form olduğu gibi kalır.
 	restoreCode      textinput.Model
-	restoreInputs    []textinput.Model // ad, şifre, şifre tekrarı
+	restoreInputs    []textinput.Model // şifre, şifre tekrarı (bkz. geriSifre)
 	restoreFocus     int
 	restoreID        *stdcrypto.Identity
+	restoreAd        string // bu cihazda bilinen ad; yoksa boş (ağdan öğrenilir)
 	eslesme          kimlikEslesmesi
 	restoreConfirmed bool // farklı kimlik uyarısı bir kez gösterildi
 
@@ -227,17 +228,43 @@ func (m loginModel) submitForm() (tea.Model, tea.Cmd) {
 	m.err = nil
 	if !m.register {
 		passphrase := m.inputs[0].Value()
+		// Yanlış denemeler masaüstündeki sayaçla ortaktır (bkz. hesap.Bekletme).
+		bek := m.bekletme()
+		if bek != nil {
+			if err := bek.Denetle(); err != nil {
+				m.err = err
+				m.inputs[0].SetValue("")
+				return m, nil
+			}
+		}
 		id, err := stdcrypto.LoadEncrypted(m.path, passphrase)
 		if err != nil {
 			m.err = fmt.Errorf(dil.T("kimlik dosyası açılamadı: %w"), err)
 			if errors.Is(err, stdcrypto.ErrWrongPassphrase) {
-				m.err = errors.New(dil.T("şifre yanlış, tekrar dene"))
+				mesaj := dil.T("şifre yanlış, tekrar dene")
+				if bek != nil {
+					if k := bek.Hata(); k > 0 {
+						mesaj += " — " + (&hesap.BekleHatasi{Kalan: k}).Error()
+					}
+				}
+				m.err = errors.New(mesaj)
 			}
 			m.inputs[0].SetValue("")
 			return m, nil
 		}
+		if bek != nil {
+			bek.Sifirla()
+		}
 		m.identity = id
 		m.passphrase = passphrase
+		// Kurtarma koduyla adsız geri yüklenmiş kimliğin adı ağdan öğrenilip
+		// özete yazılmışsa şimdi (şifre elimizdeyken) dosyaya da yazılır.
+		if id.Name() == "" {
+			if durum, ad := KimlikKarsilastir(m.dataDir, id); durum == "ayni" && ad != "" {
+				id.SetName(ad)
+				_ = id.SaveEncrypted(m.path, passphrase)
+			}
+		}
 		if id.Name() == "" {
 			nameInput := textinput.New()
 			nameInput.Placeholder = dil.T("görünen adın")
@@ -257,25 +284,17 @@ func (m loginModel) submitForm() (tea.Model, tea.Cmd) {
 	passphrase := m.inputs[fieldPass].Value()
 	confirm := m.inputs[fieldConfirm].Value()
 
-	switch {
-	case name == "":
+	if name == "" {
 		m.err = errors.New(dil.T("görünen ad boş olamaz"))
 		m.focus = fieldName
 		return m.refocus(), nil
-	case passphrase == "":
-		m.err = errors.New(dil.T("şifre boş olamaz"))
-		m.focus = fieldPass
-		return m.refocus(), nil
-	case len([]rune(passphrase)) < 8:
-		m.err = errors.New(dil.T("şifre en az 8 karakter olmalı"))
-		m.inputs[fieldPass].SetValue("")
-		m.inputs[fieldConfirm].SetValue("")
-		m.focus = fieldPass
-		return m.refocus(), nil
-	case passphrase != confirm:
-		m.err = errors.New(dil.T("şifreler eşleşmiyor"))
-		m.inputs[fieldPass].SetValue("")
-		m.inputs[fieldConfirm].SetValue("")
+	}
+	if err := hesap.YeniSifreDenetle(passphrase, confirm, name); err != nil {
+		m.err = err
+		if err != hesap.SifreBos {
+			m.inputs[fieldPass].SetValue("")
+			m.inputs[fieldConfirm].SetValue("")
+		}
 		m.focus = fieldPass
 		return m.refocus(), nil
 	}
@@ -291,6 +310,15 @@ func (m loginModel) submitForm() (tea.Model, tea.Cmd) {
 	m.mnemonic = id.RecoveryCode()
 	m.stage = stageMnemonic
 	return m, nil
+}
+
+// bekletme, yanlış şifre denemelerinin veri dizinindeki sayacıdır (veri
+// dizini bilinmiyorsa nil).
+func (m loginModel) bekletme() *hesap.Bekletme {
+	if m.dataDir == "" {
+		return nil
+	}
+	return hesap.YeniBekletme(m.dataDir)
 }
 
 func (m loginModel) goToVerify() (tea.Model, tea.Cmd) {
@@ -544,10 +572,9 @@ func (m loginModel) yerTutuculariKur() loginModel {
 		m.inputs[0].Placeholder = dil.T("görünen adın")
 	case m.stage == stageVerify && len(strings.Fields(m.mnemonic)) > 1:
 		m.verifyInput.Placeholder = dil.F("%d. kelimeyi yaz…", m.verifyWordIdx+1)
-	case m.stage == stageRestoreForm && len(m.restoreInputs) == 3:
-		m.restoreInputs[fieldName].Placeholder = dil.T("görünen adın")
-		m.restoreInputs[fieldPass].Placeholder = dil.T("şifre")
-		m.restoreInputs[fieldConfirm].Placeholder = dil.T("şifre (tekrar)")
+	case m.stage == stageRestoreForm && len(m.restoreInputs) == 2:
+		m.restoreInputs[geriSifre].Placeholder = dil.T("şifre")
+		m.restoreInputs[geriTekrar].Placeholder = dil.T("şifre (tekrar)")
 	}
 	return m
 }

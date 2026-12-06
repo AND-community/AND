@@ -358,7 +358,8 @@ A new identity is created on the first start:
 On later starts you only need your password.  
 If you forgot your password or moved to another computer, press `ctrl+r` on the login screen and
 type your recovery code (dashes and spaces don't matter; the 12-word codes of older versions work
-too): your identity is regenerated and saved with a new password. The old identity file whose
+too): your identity is regenerated and saved with a new password; your display name is not asked
+for (see [Account security](#account-security)). The old identity file whose
 password was forgotten is not deleted but moved aside as `identity.dat.eski-<date>`. The code has
 no checksum, so a mistyped character produces a different identity; AND remembers the last
 identity opened on this device (`kimlik_ozeti.json`) and warns you if the code produces a
@@ -407,9 +408,10 @@ profile, themes, language and plugins share one data directory between both inte
 a change in one shows up in the other. Only one AND can run on a data directory at a time.
 
 - **Screens:** login, registration (with the recovery code and its check), restoring from a
-  recovery code, the rules consent, built-in **Forum** (categories, search, topics, replies,
+  recovery code, taking over the account from another device (see
+  [Moving your account to another device](#moving-your-account-to-another-device)), the rules consent, built-in **Forum** (categories, search, topics, replies,
   `[code]` blocks, new topics, drafts, deleting your own topics, author profiles), Notifications,
-  Settings (profile, appearance, language, plugins, sign in to websites, network, and Windows
+  Settings (profile, account, appearance, language, plugins, sign in to websites, network, and Windows
   background system tray settings), About AND, and plugins. A Ctrl+K quick-access palette jumps to
   any screen, category, plugin or topic.
 - **Plugins** run inside AND's window, grouped in the sidebar by their category. A plugin whose
@@ -430,6 +432,52 @@ a change in one shows up in the other. Only one AND can run on a data directory 
   the cookie, from another Host or from another site are refused. Pages are served with a strict
   Content Security Policy and content from the network is never treated as HTML.
 - With no console on the desktop, logs go to `and.log` in the data directory.
+
+### Moving your account to another device
+
+Between two devices on the same Wi-Fi (e.g. from your computer to your phone) the account can be
+moved without typing the recovery code:
+
+1. On the device that has the account, open **Settings › Account › Add device** and confirm your
+   password. AND waits for a connection from the same network for 5 minutes and shows its address.
+2. On the new device, tap **"Sign in with the account on my other device"** on the login or
+   registration screen. Devices on the same network are found automatically; otherwise type the
+   address shown.
+3. Both screens show the same 6-digit code. If the codes match, tap **Approve** on the first
+   device; if they don't (or you didn't start the request), reject it.
+4. On the new device, type your password from the other device and choose: **use the same
+   password** or **set a new password for this device** (the password on the other device does not
+   change). Your display name comes along too and is not asked for.
+
+The connection is encrypted with an X25519 key exchange and AES-256-GCM. The 6-digit code is
+derived from both sides' keys, so someone in the middle produces different codes on the two
+screens, and since the client commits to its key first, the code cannot be matched by trial and
+error. What is transferred is the encrypted identity file; the password never crosses the network
+and is checked on the new device. A session allows one pending request, at most 3 connections and
+5 minutes; a rejected or completed linking closes it. Discovery uses UDP port 41740, the transfer
+a random TCP port. An identity file already on the new device is not deleted but kept next to the
+new one as a backup. The terminal interface has no linking screens (its Settings › Account tab
+lists linked devices and points to the desktop interface).
+
+### Account security
+
+- **Strong passwords:** a new password (registration, restore, password change, a separate
+  password in Add device) must be at least 8 characters and at least "fair" in strength. Very
+  common passwords (including versions with digits or symbols in place of letters), keyboard and
+  alphabet runs, repetitions and passwords containing your display name are rejected.
+- **Attempt delay:** for unlocking, changing the password, showing the recovery code and Add
+  device, after the first 3 wrong attempts the delay starts at 30 seconds and doubles with each
+  wrong attempt (up to 15 minutes); the button shows a countdown. The counter lives in
+  `giris_denemeleri.json` in the data directory: it survives restarts and is reset by the correct
+  password. The desktop and terminal interfaces share it.
+- **Changing the password:** in Settings › Account (in both interfaces). The password only
+  protects the identity file on this device; passwords on other devices don't change.
+- **Linked devices:** Settings › Account lists the devices the account was given to or taken from
+  (`cihazlar.json`). Removing one from the list does not sign that device out.
+- **No name prompt when restoring:** if the recovery code produces the identity last opened on
+  this device, the name is taken from there; on a new device the name is learned from your own
+  posts and replies on the network once AND is running, and written to the identity file at the
+  next unlock.
 
 ### Sign in with AND
 
@@ -524,7 +572,7 @@ emblem hide themselves.
 
 ### Settings screen
 
-It has six tabs; switch with `←`/`→` (or `tab`), and `esc` returns to the main menu.
+It has seven tabs; switch with `←`/`→` (or `tab`), and `esc` returns to the main menu.
 
 | Tab | Contents |
 |---|---|
@@ -534,6 +582,7 @@ It has six tabs; switch with `←`/`→` (or `tab`), and `esc` returns to the ma
 | Language | Interface language; `enter` applies and saves the selected language immediately |
 | Network | Whether other nodes can reach you (directly, through a relay, or not at all), NAT type, the fixed port, connected AND nodes (address, transport, latency, version), known peers and the last discovery runs; refreshed every 5 seconds (see [Network](#network-finding-and-reaching-other-nodes)) |
 | Sign in to websites | Turn Sign in with AND and developer mode on/off (`space`), Sign in with a code (`enter`) and Connected sites (`u` forgets one) — see [Sign in with AND](#sign-in-with-and) |
+| Account | Display name, identity and this device; change the password (`enter`) and linked devices (`u` removes one from the list). The Add device screen exists only in the desktop and mobile interfaces — see [Moving your account to another device](#moving-your-account-to-another-device) |
 
 ### Appearance and themes
 

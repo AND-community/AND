@@ -14,7 +14,7 @@ import (
 
 // settingsTabSayisi, Ayarlar'daki sekme sayısıdır (Bilgi, Eklentiler, Temalar,
 // Dil, Ağ, Web siteleriyle giriş).
-const settingsTabSayisi = 6
+const settingsTabSayisi = 7
 
 // dilSirasi, kodun dil.Diller içindeki sırasıdır (bulunamazsa 0).
 func dilSirasi(kod string) int {

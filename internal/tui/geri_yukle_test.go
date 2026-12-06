@@ -48,11 +48,10 @@ func geriYuklemeFormunaGel(t *testing.T, m loginModel, kod string) loginModel {
 
 func harfGir(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
 
-func formuDoldur(m loginModel, ad, sifre, tekrar string) loginModel {
-	m.restoreInputs[fieldName].SetValue(ad)
-	m.restoreInputs[fieldPass].SetValue(sifre)
-	m.restoreInputs[fieldConfirm].SetValue(tekrar)
-	m.restoreFocus = fieldConfirm
+func formuDoldur(m loginModel, sifre, tekrar string) loginModel {
+	m.restoreInputs[geriSifre].SetValue(sifre)
+	m.restoreInputs[geriTekrar].SetValue(tekrar)
+	m.restoreFocus = geriTekrar
 	return m
 }
 
@@ -66,7 +65,7 @@ func TestGeriYukle_YeniCihazdaKodla(t *testing.T) {
 	m.dataDir = dir
 
 	m = geriYuklemeFormunaGel(t, m, strings.ToLower(asil.RecoveryCode()))
-	m = formuDoldur(m, "alice", "yeni-sifre-123", "yeni-sifre-123")
+	m = formuDoldur(m, "yeni-sifre-123", "yeni-sifre-123")
 	m = tusGir(t, m, tusEnter)
 	if m.stage != stageDone || m.identity == nil {
 		t.Fatalf("geri yükleme bitmeli, aşama %v, hata %v", m.stage, m.err)
@@ -78,7 +77,7 @@ func TestGeriYukle_YeniCihazdaKodla(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yeni şifreyle kimlik dosyası açılmalı: %v", err)
 	}
-	if string(acilan.PublicKey()) != string(asil.PublicKey()) || acilan.Name() != "alice" {
+	if string(acilan.PublicKey()) != string(asil.PublicKey()) || acilan.Name() != "" {
 		t.Fatalf("kaydedilen kimlik yanlış: ad %q", acilan.Name())
 	}
 }
@@ -97,7 +96,7 @@ func TestGeriYukle_SifremiUnuttum(t *testing.T) {
 	m.dataDir = dir
 
 	m = geriYuklemeFormunaGel(t, m, asil.RecoveryCode())
-	m = formuDoldur(m, "alice", "yeni-sifre-123", "yeni-sifre-123")
+	m = formuDoldur(m, "yeni-sifre-123", "yeni-sifre-123")
 	m = tusGir(t, m, tusEnter)
 	if m.stage != stageDone {
 		t.Fatalf("geri yükleme bitmeli, aşama %v, hata %v", m.stage, m.err)
@@ -140,7 +139,7 @@ func TestGeriYukle_FarkliKimlikOnaySorar(t *testing.T) {
 	if m.eslesme != eslesmeFarkli {
 		t.Fatalf("farklı kimlik fark edilmeli, eşleşme %v", m.eslesme)
 	}
-	m = formuDoldur(m, "bob", "yeni-sifre-123", "yeni-sifre-123")
+	m = formuDoldur(m, "yeni-sifre-123", "yeni-sifre-123")
 	m = tusGir(t, m, tusEnter)
 	if m.stage != stageRestoreForm || m.err == nil {
 		t.Fatalf("ilk denemede onay istenmeli, aşama %v", m.stage)
@@ -152,7 +151,7 @@ func TestGeriYukle_FarkliKimlikOnaySorar(t *testing.T) {
 }
 
 // TestGeriYukle_AyniKimlikAdiDoldurur: kod bu cihazda son kullanılan
-// kimliği üretiyorsa bu gösterilir ve görünen ad önceden doldurulur.
+// kimliği üretiyorsa bu gösterilir ve görünen ad (sorulmadan) oradan alınır.
 func TestGeriYukle_AyniKimlikAdiDoldurur(t *testing.T) {
 	bilinen, _ := stdcrypto.GenerateIdentity()
 	bilinen.SetName("alice")
@@ -165,8 +164,13 @@ func TestGeriYukle_AyniKimlikAdiDoldurur(t *testing.T) {
 	if m.eslesme != eslesmeAyni {
 		t.Fatalf("aynı kimlik tanınmalı, eşleşme %v", m.eslesme)
 	}
-	if got := m.restoreInputs[fieldName].Value(); got != "alice" {
-		t.Fatalf("görünen ad önceden doldurulmalı, ad %q", got)
+	if !strings.Contains(m.View(), "alice") {
+		t.Fatal("bilinen ad formda gösterilmeli")
+	}
+	m = formuDoldur(m, "yeni-sifre-123", "yeni-sifre-123")
+	m = tusGir(t, m, tusEnter)
+	if m.stage != stageDone || m.identity.Name() != "alice" {
+		t.Fatalf("ad özetten alınmalı, aşama %v, hata %v", m.stage, m.err)
 	}
 }
 

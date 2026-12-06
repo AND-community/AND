@@ -115,7 +115,7 @@ type appModel struct {
 	pluginByIdx []*pluginmgr.Plugin
 
 	settingsIdx  int
-	settingsTab  int // 0=Bilgi 1=Eklentiler 2=Temalar 3=Dil 4=Ağ 5=Web siteleriyle giriş
+	settingsTab  int // 0=Bilgi 1=Eklentiler 2=Temalar 3=Dil 4=Ağ 5=Web siteleriyle giriş 6=Hesap
 	dilIdx       int // Dil sekmesinde seçili dil (dil.Diller içinde)
 	settingsVP   viewport.Model
 	showMnemonic bool
@@ -141,6 +141,15 @@ type appModel struct {
 	wgAdres      textinput.Model
 	wgKod        textinput.Model
 	wgUnutulecek string
+
+	// Ayarlar › Hesap (bkz. hesap_sekmesi.go): şifre değiştirme formu,
+	// sekmenin geri bildirimi ve listeden kaldırılması onay bekleyen cihaz.
+	hsSifreFormu   bool
+	hsOdak         int
+	hsGirdiler     []textinput.Model // mevcut, yeni, yeni (tekrar)
+	hsNot          string
+	hsNotHata      bool
+	hsKaldirilacak string
 
 	// hakkindaTab/hakkindaVP: "AND hakkında" ekranının seçili sekmesi ve
 	// kaydırılan içeriği; kurallarVP açılıştaki onay ekranınınkidir.
@@ -678,6 +687,9 @@ func (m appModel) handleSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.settingsTab == settingsWebGiris && WebGiris != nil && (m.wgKodFormu || m.wgUnutulecek != "") {
 		return m.handleWebGirisFormKey(msg)
 	}
+	if m.settingsTab == settingsHesap && (m.hsSifreFormu || m.hsKaldirilacak != "") {
+		return m.handleHesapFormKey(msg)
+	}
 
 	oncekiTab := m.settingsTab
 	switch msg.String() {
@@ -713,6 +725,10 @@ func (m appModel) handleSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch m.settingsTab {
 	case settingsWebGiris:
 		cmd := m.webGirisSekmeTusu(msg)
+		m.syncSettingsVP()
+		return m, cmd
+	case settingsHesap:
+		cmd := m.hesapSekmeTusu(msg)
 		m.syncSettingsVP()
 		return m, cmd
 	case 3: // Dil
@@ -1162,6 +1178,11 @@ func (m *appModel) syncSettingsVP() {
 		icerik, ilk, son := m.webGirisSekmesi(w)
 		b.WriteString(icerik)
 		defer m.wgGorunurTut(ilk, son)
+
+	case settingsHesap: // ── Hesap ───────────────────────────────
+		icerik, ilk, son := m.hesapSekmesi(w)
+		b.WriteString(icerik)
+		defer m.wgGorunurTut(ilk, son)
 	}
 
 	m.settingsVP.SetContent(b.String())
@@ -1412,7 +1433,7 @@ func (m appModel) viewSettings() string {
 
 	var b strings.Builder
 	b.WriteString(ui.Header(iw, []string{dil.T("Ayarlar")}, ui.S.Muted.Render(dil.F("%s teması", dil.T(ActiveThemeName)))) + "\n")
-	b.WriteString(ui.Tabs(m.settingsTab, dil.T("Bilgi"), dil.T("Eklentiler"), dil.T("Temalar"), dil.T("Dil"), dil.T("Ağ"), dil.T("Web siteleriyle giriş")) + "\n\n")
+	b.WriteString(ui.Tabs(m.settingsTab, dil.T("Bilgi"), dil.T("Eklentiler"), dil.T("Temalar"), dil.T("Dil"), dil.T("Ağ"), dil.T("Web siteleriyle giriş"), dil.T("Hesap")) + "\n\n")
 
 	b.WriteString(m.settingsVP.View())
 	b.WriteString("\n")
@@ -1448,6 +1469,8 @@ func (m appModel) viewSettings() string {
 		hints = []ui.Hint{ui.H("↑↓", dil.T("kaydır")), sekme, geri}
 	case m.settingsTab == settingsWebGiris:
 		hints = m.webGirisIpuclari(sekme, geri)
+	case m.settingsTab == settingsHesap:
+		hints = m.hesapIpuclari(sekme, geri)
 	case m.settingsTab == 3:
 		hints = []ui.Hint{ui.H("↑↓", dil.T("seç")), ui.H("enter", dil.T("uygula")), sekme, geri}
 	default:
