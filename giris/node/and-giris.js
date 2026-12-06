@@ -5,10 +5,13 @@
  * http işleyicisi olarak kullanılır:
  *
  *   const { andGiris } = require('./and-giris');
- *   app.use(andGiris({
- *     koken: 'https://ornek.com',
- *     girisYapildi: async (kullanici, req, res) => { req.session.kullanici = kullanici.kimlik; },
- *   }));
+ *   const giris = andGiris({ koken: 'https://ornek.com', ad: 'Örnek Mağaza' });
+ *   app.use(giris);
+ *   app.get('/hesabim', (req, res) => { const k = giris.kullanici(req); … });
+ *
+ * girisYapildi verilmezse kütüphane ziyaretçiyi kendisi oturumda tutar
+ * (imzalı and_giris_oturum çerezi); sitenin kendi hesapları varsa girisYapildi'de
+ * hesabı bulur ya da açar.
  *
  * Protokol: https://github.com/AND-community/AND/blob/main/giris/PROTOKOL.md
  * Lisans: MIT (giris/LICENSE).
@@ -29,6 +32,9 @@ const GOVDE_SINIRI = 16 * 1024;
 const KOD_DENEME_SINIRI = 5;
 const IP_DAKIKA_SINIRI = 30;
 const CEREZ = 'and_giris';
+const OTURUM_CEREZI = 'and_giris_oturum';
+const OTURUM_OMRU = 30 * 86400;
+const ANAHTAR_SINIRI = 32;
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const PEER_ONEKI = Buffer.from([0x00, 0x24, 0x08, 0x01, 0x12, 0x20]);
@@ -273,15 +279,39 @@ function bellekDepo() {
 
 const ozet = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-function cerezOku(req) {
-  for (const p of String((req.headers && req.headers.cookie) || '').split(';')) {
+function cerezDegeri(req, ad) {
+  for (const p of String((req && req.headers && req.headers.cookie) || '').split(';')) {
     const i = p.indexOf('=');
-    if (i > 0 && p.slice(0, i).trim() === CEREZ) {
-      const v = p.slice(i + 1).trim();
-      return v.length >= 32 && v.length <= 64 ? v : '';
-    }
+    if (i > 0 && p.slice(0, i).trim() === ad) return p.slice(i + 1).trim();
   }
   return '';
+}
+
+function cerezOku(req) {
+  const v = cerezDegeri(req, CEREZ);
+  return v.length >= 32 && v.length <= 64 ? v : '';
+}
+
+/** Yanıta bir Set-Cookie daha ekler (girisYapildi'nin koyduklarını silmeden). */
+function cerezEkle(res, c) {
+  const eski = typeof res.getHeader === 'function' ? res.getHeader('Set-Cookie') : undefined;
+  res.setHeader('Set-Cookie', eski ? [].concat(eski, c) : c);
+}
+
+/** Hazır oturumun anahtarı: ayardan, AND_GIRIS_ANAHTAR'dan ya da bu sürece özel rastgele. */
+function oturumAnahtariSec(verilen) {
+  let kaynak = verilen;
+  let ad = 'oturumAnahtari';
+  if (kaynak === undefined || kaynak === null || kaynak === '') {
+    kaynak = process.env.AND_GIRIS_ANAHTAR;
+    ad = 'AND_GIRIS_ANAHTAR';
+  }
+  if (!kaynak) return { anahtar: crypto.randomBytes(32), durum: 'gecici' };
+  const b = Buffer.isBuffer(kaynak) ? kaynak : Buffer.from(String(kaynak), 'utf8');
+  if (b.length < ANAHTAR_SINIRI) {
+    throw new Error(`${ad} en az ${ANAHTAR_SINIRI} karakter olmalı (rastgele bir dize; üretmek için: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")`);
+  }
+  return { anahtar: b, durum: 'kalici' };
 }
 
 function jsonYaz(res, kod, v, ekBaslik = {}) {
@@ -314,13 +344,21 @@ function govdeOku(req) {
 
 /**
  * AND ile Giriş'in site tarafı: Express ara yazılımı ya da http işleyicisi.
- * Ayar: koken (zorunlu), girisYapildi(kullanici, req, res) (zorunlu; oturumu
- * site açar, yanıtı bitirmemeli), alan, ad, istenenler (['ad']), zorunlu,
- * yalnizYerel, onek ('/and-giris'), depo (bellekDepo()), gelistirici, saat.
+ * Ayar: koken (zorunlu), girisYapildi(kullanici, req, res) (sitenin kendi
+ * hesapları için; hesabı bulur ya da açar, yanıtı bitirmemeli; hata fırlatırsa
+ * giriş reddedilir), oturum (hazır oturum; varsayılanı girisYapildi yoksa
+ * açık), oturumAnahtari (en az 32 karakter; yoksa AND_GIRIS_ANAHTAR, o da
+ * yoksa bu sürece özel), alan, ad, istenenler (['ad']), zorunlu, yalnizYerel,
+ * onek ('/and-giris'), depo (bellekDepo()), gelistirici, saat.
+ * Dönen işlevin kullanici(req)'i hazır oturumdaki kullanıcıyı ya da null verir.
  */
 function andGiris(ayar = {}) {
   const koken = kokenNormalize(ayar.koken, !!ayar.gelistirici);
-  if (typeof ayar.girisYapildi !== 'function') throw new Error('girisYapildi işlevi gerekli (doğrulanan kullanıcıyla oturumu site açar)');
+  const girisVar = typeof ayar.girisYapildi === 'function';
+  if (ayar.girisYapildi !== undefined && ayar.girisYapildi !== null && !girisVar) throw new Error('girisYapildi bir işlev olmalı');
+  const oturumAcik = ayar.oturum === undefined || ayar.oturum === null ? !girisVar : !!ayar.oturum;
+  if (!oturumAcik && !girisVar) throw new Error('girisYapildi işlevi gerekli (oturum: false iken doğrulanan kullanıcıyla oturumu site açar)');
+  const { anahtar, durum: oturumDurumu } = oturumAcik ? oturumAnahtariSec(ayar.oturumAnahtari) : { anahtar: null, durum: 'yok' };
   const onek = ayar.onek === undefined ? '/and-giris' : ayar.onek;
   if (typeof onek !== 'string' || !onek.startsWith('/') || onek.endsWith('/')) throw new Error(`onek "/" ile başlamalı ve onunla bitmemeli: ${JSON.stringify(onek)}`);
   const alan = String(ayar.alan || anaBilgisayar(koken)).toLowerCase();
@@ -373,16 +411,42 @@ function andGiris(ayar = {}) {
     return { belge: g.belge, k };
   }
 
+  // ── Hazır oturum: imzalı and_giris_oturum çerezi ──
+  const oturumImzasi = (yuk) => b64u(crypto.createHmac('sha256', anahtar).update(`AND-GIRIS/oturum/1\0${koken}\0${yuk}`).digest());
+  const oturumNitelikleri = `Path=/; Max-Age=${OTURUM_OMRU}; HttpOnly; SameSite=Lax${guvenli ? '; Secure' : ''}`;
+  function oturumAc(res, kul) {
+    const yuk = b64u(JSON.stringify({ ...kullaniciJSON(kul), bitis: simdi() + OTURUM_OMRU }));
+    cerezEkle(res, `${OTURUM_CEREZI}=${yuk}.${oturumImzasi(yuk)}; ${oturumNitelikleri}`);
+  }
+  function kullanici(req) {
+    if (!anahtar) return null;
+    const c = cerezDegeri(req, OTURUM_CEREZI);
+    const i = c.indexOf('.');
+    if (i <= 0) return null;
+    const gelen = Buffer.from(c.slice(i + 1));
+    const beklenenImza = Buffer.from(oturumImzasi(c.slice(0, i)));
+    if (gelen.length !== beklenenImza.length || !crypto.timingSafeEqual(gelen, beklenenImza)) return null;
+    let o;
+    try { o = JSON.parse(b64uCoz(c.slice(0, i)).toString('utf8')); } catch { return null; }
+    if (!o || typeof o.kimlik !== 'string' || !Number.isInteger(o.bitis) || o.bitis < simdi()) return null;
+    const k = { kimlik: o.kimlik };
+    if (o.ad) k.ad = o.ad;
+    if (o.and_kimligi) k.andKimligi = o.and_kimligi;
+    k.kanal = o.kanal;
+    return k;
+  }
+
   async function girisYap(req, res, k, kul) {
     k.durum = 'kullanildi';
     k.kullanici = kullaniciJSON(kul);
     await depo.guncelle(k);
     try {
-      await ayar.girisYapildi(kul, req, res);
+      if (girisVar) await ayar.girisYapildi(kul, req, res);
     } catch (e) {
       hataYaz(res, 403, 'site', e.message);
       return false;
     }
+    if (anahtar) oturumAc(res, kul);
     return true;
   }
 
@@ -438,12 +502,28 @@ function andGiris(ayar = {}) {
       if (await girisYap(req, res, o.k, kul)) jsonYaz(res, 200, { kullanici: kullaniciJSON(kul) });
     },
     saglik(req, res) {
-      jsonYaz(res, 200, { surum: SURUM, koken, alan, saat: simdi(), kesif: true }, { 'Access-Control-Allow-Origin': '*' });
+      jsonYaz(res, 200, { surum: SURUM, koken, alan, saat: simdi(), kesif: true, oturum: oturumDurumu }, { 'Access-Control-Allow-Origin': '*' });
     },
   };
-  const yontemler = { baslat: 'POST', istek: 'GET', yanit: 'POST', durum: 'GET', dogrula: 'POST', saglik: 'GET' };
+  if (anahtar) {
+    uclar.ben = (req, res) => {
+      const k = kullanici(req);
+      jsonYaz(res, 200, { kullanici: k ? kullaniciJSON(k) : null });
+    };
+    uclar.cikis = (req, res, url) => {
+      const origin = req.headers && req.headers.origin;
+      if (origin && origin !== 'null' && origin !== koken) return hataYaz(res, 403, 'koken', 'çıkış yalnızca bu sitenin sayfasından istenebilir');
+      const sonra = url.searchParams.get('sonra') || '/';
+      res.statusCode = 303;
+      res.setHeader('Location', /^\/(?![/\\])[!-~]*$/.test(sonra) ? sonra : '/');
+      res.setHeader('Cache-Control', 'no-store');
+      cerezEkle(res, `${OTURUM_CEREZI}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${guvenli ? '; Secure' : ''}`);
+      res.end();
+    };
+  }
+  const yontemler = { baslat: 'POST', istek: 'GET', yanit: 'POST', durum: 'GET', dogrula: 'POST', saglik: 'GET', ben: 'GET', cikis: 'POST' };
 
-  return async function andGirisIsleyici(req, res, next) {
+  async function andGirisIsleyici(req, res, next) {
     const url = new URL(req.originalUrl || req.url || '/', 'http://yerel');
     const bulunamadi = () => {
       if (typeof next === 'function') return next();
@@ -467,7 +547,9 @@ function andGiris(ayar = {}) {
     } catch (e) {
       hataYaz(res, 500, 'sunucu', e.message);
     }
-  };
+  }
+  andGirisIsleyici.kullanici = kullanici;
+  return andGirisIsleyici;
 }
 
 module.exports = {

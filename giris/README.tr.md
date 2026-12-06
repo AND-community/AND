@@ -18,16 +18,21 @@ Gerekenler: siten `https://` ile sunulur (geliştirirken `http://localhost` da o
 bilgisayarında AND vardır (Windows, Linux ya da macOS). Telefondan ya da başka bir cihazdan gelen
 ziyaretçi, sitenin adresini ve sayfadaki kodu AND'a yazarak girer.
 
-**İçindekiler:** [15 dakikada kurulum](#15-dakikada-kurulum) · [Düğme](#düğme) ·
-[Ne alırsın](#ne-alırsın) · [Ayarlar](#ayarlar) · [Alan seçimi](#alan-seçimi-alan) ·
+**İçindekiler:** [Kurulum](#kurulum) · [Düğme](#düğme) · [Ne alırsın](#ne-alırsın) ·
+[Oturumdaki ziyaretçi](#oturumdaki-ziyaretçi) · [Kendi hesapların](#kendi-hesapların) ·
+[Ayarlar](#ayarlar) · [Alan seçimi](#alan-seçimi-alan) ·
 [Yalnızca yerel giriş](#yalnızca-yerel-giriş-yalnizyerel) · [Birden çok sunucu](#birden-çok-sunucu) ·
 [Güvenlik notları](#güvenlik-notları) · [Kendi bilgisayarında denemek](#kendi-bilgisayarında-denemek) ·
 [SSS](#sss)
 
-## 15 dakikada kurulum
+## Kurulum
 
 Platformunu seç. Her kütüphane tek, bağımlılıksız bir dosyadır, MIT lisanslıdır ve girişleri aynı yolla
 doğrular (dördü de [`testdata/vektorler.json`](testdata/vektorler.json)'daki test vektörlerinden geçer).
+
+Aşağıdaki adımlar hesap kodu yazmadan eksiksiz bir kurulumdur: kütüphane ziyaretçiyi 30 gün oturumda
+tutar ve sayfalarına kim olduğunu söyler ([Oturumdaki ziyaretçi](#oturumdaki-ziyaretçi)). Sitenin zaten
+kullanıcı hesapları varsa hesabı bulan ya da açan tek bir işlev ekle ([Kendi hesapların](#kendi-hesapların)).
 
 [Kurulum sayfası](https://and-community.vercel.app/tr/gelistiriciler/and-ile-giris/) bu adımları adresin
 ve seçeneklerin yerleştirilmiş olarak yazar, çalışan bir kurulumu da tarayıcından denetler.
@@ -48,19 +53,14 @@ ayrıntılar eklentinin [readme.txt](wordpress/and-giris/readme.txt) dosyasında
 
 1. [`php/and-giris.php`](php/and-giris.php) ve [`js/and-giris.js`](js/and-giris.js) dosyalarını sitenin
    kök klasörüne kopyala.
-2. Yanlarına [`php/and-giris-ayar.ornek.php`](php/and-giris-ayar.ornek.php)'den `and-giris-ayar.php`
-   oluştur ve iki şeyi değiştir:
+2. Yanlarına [`php/and-giris-ayar.ornek.php`](php/and-giris-ayar.ornek.php)'den adresin ve adınla
+   `and-giris-ayar.php` oluştur:
 
    ```php
    <?php
    AndGiris::ayarla([
        'koken' => 'https://ornek.com',
        'ad' => 'Örnek Mağaza',
-       'giris_yapildi' => function (array $kullanici) {
-           // Hesabı $kullanici['kimlik'] ile bul, yoksa aç, sonra oturumu aç.
-           session_start();
-           $_SESSION['kullanici'] = $kullanici['kimlik'];
-       },
    ]);
    ```
 
@@ -70,10 +70,23 @@ ayrıntılar eklentinin [readme.txt](wordpress/and-giris/readme.txt) dosyasında
    <?php require 'and-giris.php'; AndGiris::dugme(['sonra' => '/hesabim.php']); ?>
    ```
 
-Sunucu ayarı gerekmez: `and-giris.php` hem kütüphane hem uç noktadır (`and-giris.php?u=baslat` …).
-PHP 7.4+ ve `sodium` eklentisi (PHP 7.2'den beri yerleşik). Bekleyen girişler 10 dakika boyunca sistemin
-geçici klasöründe dosya olarak tutulur; `depo_klasoru` başka bir klasör seçer (asla web'den erişilebilen
-bir klasör değil).
+4. Ziyaretçiyi bilmesi gereken sayfalara:
+
+   ```php
+   <?php
+   require 'and-giris.php';
+   $kullanici = AndGiris::kullanici(); // null ya da ['kimlik' => …, 'ad' => …, 'kanal' => …]
+   ?>
+   <form method="post" action="<?= htmlspecialchars(AndGiris::cikisAdresi('/')) ?>"><button>Çıkış yap</button></form>
+   ```
+
+[Kurulum sayfası](https://and-community.vercel.app/tr/gelistiriciler/and-ile-giris/) bunların hepsini
+doldurulmuş olarak tek bir zip'te de verir: iki dosya, `and-giris-ayar.php`'n ve düğmeyi, ziyaretçinin
+adını ve bir çıkış düğmesini gösteren hazır bir `hesabim.php` sayfası. Sunucu ayarı gerekmez: `and-giris.php` hem kütüphane hem uç
+noktadır (`and-giris.php?u=baslat` …). PHP 7.4+ ve `sodium` eklentisi (PHP 7.2'den beri yerleşik).
+Bekleyen girişler 10 dakika boyunca sistemin geçici klasöründe, oturum çerezini imzalayan anahtarın
+yanında dosya olarak tutulur; `depo_klasoru` başka bir klasör seçer (asla web'den erişilebilen bir klasör
+değil).
 
 ### Node.js
 
@@ -82,19 +95,21 @@ bir klasör değil).
 ```js
 const { andGiris } = require('./and-giris');
 
-app.use(andGiris({
-  koken: 'https://ornek.com',
-  ad: 'Örnek Mağaza',
-  girisYapildi: async (kullanici, req, res) => {
-    // Hesabı kullanici.kimlik ile bul ya da aç, sonra oturumunu başlat.
-    req.session.kullanici = kullanici.kimlik;
-  },
-}));
+const giris = andGiris({ koken: 'https://ornek.com', ad: 'Örnek Mağaza' });
+app.use(giris);
+
+app.get('/hesabim', (req, res) => {
+  const kullanici = giris.kullanici(req); // null ya da { kimlik, ad, kanal }
+  if (!kullanici) return res.redirect('/');
+  // … kullanici.kimlik'in hesabı
+});
 ```
 
-Express olmadan aynı işlevi `http` işleyicinden çağır: `andGiris(...)(req, res, next)`,
+Express olmadan aynı işlevi `http` işleyicinden çağır: `giris(req, res, next)`,
 `/.well-known/and-giris.json` ve `/and-giris/*` isteklerini yanıtlar, ötekiler için `next()`'i çağırır.
-Eksiksiz bir örnek site [`ornek/`](ornek/)'tedir (`node giris/ornek/sunucu.js`).
+Çıkış: `<form method="post" action="/and-giris/cikis">`. Yayındaki sitede `AND_GIRIS_ANAHTAR`'ı ayarla
+(bkz. [Oturumdaki ziyaretçi](#oturumdaki-ziyaretçi)). Eksiksiz bir örnek site [`ornek/`](ornek/)'tedir
+(`node giris/ornek/sunucu.js`).
 
 ### Python
 
@@ -104,20 +119,17 @@ hız için `cryptography`'yi kullanır).
 ```python
 from and_giris import AndGiris
 
-def giris_yapildi(kullanici, istek):
-    # Hesabı kullanici['kimlik'] ile bul ya da aç, sonra oturumu aç.
-    ...
-
-giris = AndGiris(koken='https://ornek.com', ad='Örnek Mağaza', giris_yapildi=giris_yapildi)
+giris = AndGiris(koken='https://ornek.com', ad='Örnek Mağaza')
 ```
 
-- **Flask:** `app.register_blueprint(giris.flask_blueprint())`; `istek`, `flask.request`'tir ve
-  `giris_yapildi` içinde `flask.session` kullanılabilir.
-- **Django:** `urlpatterns = [*giris.django_urlpatterns(), ...]`; `istek`, `HttpRequest`'tir, yani
-  `django.contrib.auth.login(istek, kullanici)` çalışır.
-- **Herhangi bir WSGI uygulaması:** `application = giris.wsgi_sarmala(application)`; `istek` WSGI
-  `environ`'udur ve `giris_yapildi` yanıta eklenecek `(başlık, değer)` çiftlerinin listesini (ör.
-  `Set-Cookie`) döndürebilir.
+- **Flask:** `app.register_blueprint(giris.flask_blueprint())`; bir görünümde
+  `giris.kullanici(flask.request)`, `None` ya da `{'kimlik': …, 'ad': …, 'kanal': …}`'dır.
+- **Django:** `urlpatterns = [*giris.django_urlpatterns(), ...]`; bir görünümde `giris.kullanici(request)`.
+- **Herhangi bir WSGI uygulaması:** `application = giris.wsgi_sarmala(application)`;
+  `giris.kullanici(environ)`.
+
+Çıkış: `<form method="post" action="/and-giris/cikis">`. Yayındaki sitede `AND_GIRIS_ANAHTAR`'ı ayarla
+(bkz. [Oturumdaki ziyaretçi](#oturumdaki-ziyaretçi)).
 
 ### Go
 
@@ -128,22 +140,25 @@ go get github.com/AND-community/AND/giris
 ```go
 import "github.com/AND-community/AND/giris"
 
-h, err := giris.Isleyici(giris.Ayar{
-	Koken: "https://ornek.com",
-	Ad:    "Örnek Mağaza",
-	GirisYapildi: func(w http.ResponseWriter, r *http.Request, k giris.Kullanici) error {
-		// Hesabı k.Kimlik ile bul ya da aç, sonra oturum çerezini w'ye koy.
-		return nil
-	},
-})
+site, err := giris.Isleyici(giris.Ayar{Koken: "https://ornek.com", Ad: "Örnek Mağaza"})
 if err != nil {
 	log.Fatal(err)
 }
-mux.Handle("/.well-known/and-giris.json", h)
-mux.Handle("/and-giris/", h)
+mux.Handle("/.well-known/and-giris.json", site)
+mux.Handle("/and-giris/", site)
+mux.HandleFunc("/hesabim", func(w http.ResponseWriter, r *http.Request) {
+	k, ok := site.Kullanicisi(r)
+	if !ok {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	_ = k // … k.Kimlik'in hesabı
+})
 ```
 
-Go 1.25+. Modül MIT lisanslıdır ve yalnızca `golang.org/x/net`'e (kamu sonekleri listesi için) bağlıdır. `GirisYapildi`'nin döndürdüğü hata girişi reddeder (bkz. [SSS](#sss)).
+Go 1.25+. Modül MIT lisanslıdır ve yalnızca `golang.org/x/net`'e (kamu sonekleri listesi için)
+bağlıdır. Çıkış: `<form method="post" action="/and-giris/cikis">`. Yayındaki sitede
+`AND_GIRIS_ANAHTAR`'ı ayarla (bkz. [Oturumdaki ziyaretçi](#oturumdaki-ziyaretçi)).
 
 ## Düğme
 
@@ -175,8 +190,9 @@ kullanıcıdır). Betikten: `ANDGiris.dugme(oge, {adres, sonra, metin, ...})` ya
 
 ## Ne alırsın
 
-`girisYapildi` / `giris_yapildi` / `GirisYapildi`, ziyaretçinin kendi isteğinde çalışır; oturum çerezini
-orada koyabilirsin. Aldığı:
+Oturumdaki bir ziyaretçiyi bu alanlar anlatır: `kullanici(req)` (PHP'de `AndGiris::kullanici()`, Go'da
+`Kullanicisi(r)`) bunları döndürür, [kendi hesapların](#kendi-hesapların) için yazdığın giriş işlevi de
+bunları alır:
 
 | Alan | Anlamı |
 |---|---|
@@ -185,15 +201,57 @@ orada koyabilirsin. Aldığı:
 | `and_kimligi` | Ziyaretçinin gerçek AND kimliği (Peer ID, `12D3KooW…`); yalnızca `and_kimligi`'ni istersen ve ziyaretçi kabul ederse. Onu kanıtlayan imzayı kütüphane zaten doğrulamıştır. |
 | `kanal` | `yerel` (tarayıcı sitenin kökenini AND'a doğruladı) ya da `baglanti` (`and://` bağlantısı ya da yazılan kod; ziyaretçi kodu karşılaştırdı). |
 
-Hata fırlatmak (Go'da hata döndürmek) girişi reddeder; iletisi ziyaretçiye gösterilir, bu yüzden kısa
-tut ve iç ayrıntı yazma ("Bu sitede yeni hesap açılamıyor.").
+Node.js'te AND kimliği alanı `andKimligi`'dir (Go'da `AndKimligi`).
+
+## Oturumdaki ziyaretçi
+
+Giriş işlevi verilmezse kütüphane ziyaretçiyi kendisi oturumda tutar:
+
+- Girişten sonra `and_giris_oturum` çerezini koyar: `HttpOnly`, `SameSite=Lax`, `https://`'te `Secure`,
+  30 gün geçerli. İçinde yukarıdaki alanlar vardır ve HMAC-SHA256 ile imzalıdır; değiştirilemez, başka
+  bir siteye taşınamaz.
+- `kullanici(req)` onu her sayfada okur. Sayfadaki betikler `GET /and-giris/ben`'e (PHP:
+  `and-giris.php?u=ben`) sorabilir; yanıt `{"kullanici": {…}}` ya da `{"kullanici": null}`'dır.
+- `/and-giris/cikis`'e gönderilen bir form çıkış yapar (PHP: `AndGiris::cikisAdresi('/')`). Ziyaretçinin
+  sonra nereye gideceğini `?sonra=/sayfa` seçer (yalnızca sitenin yolları). Başka sitelerden gelen
+  istekler reddedilir.
+
+**Anahtar.** Çerez `oturumAnahtari` (PHP ve Python'da `oturum_anahtari`, Go'da `OturumAnahtari`) ile,
+o yoksa `AND_GIRIS_ANAHTAR` ortam değişkeniyle imzalanır: en az 32 rastgele karakter, ör.
+`openssl rand -base64 32`'den. Gizli tut; değişirse herkes çıkış yapmış olur. Anahtar yoksa PHP depo
+klasöründe bir tane oluşturur; Node.js, Python ve Go ise sunucu her başladığında yenisini üretir: çalışır,
+ama ziyaretçiler her yeniden başlatmada çıkış yapmış olur ve birden çok süreç anahtarı paylaşmaz; bu
+yüzden yayındaki sitede değişkeni ayarla. `GET /and-giris/saglik` hangisinin geçerli olduğunu bildirir
+(`"oturum": "kalici"`, `"gecici"` ya da kendi hesaplarınla `"yok"`); kurulum sayfası `gecici` için uyarır.
+
+Çıkış yalnızca o tarayıcıdaki oturumu kapatır ve sunucuda hiçbir şey saklanmaz. Bir ziyaretçinin her
+yerdeki oturumlarını kapatabilmen gerekiyorsa [kendi hesaplarını](#kendi-hesapların) kullan.
+
+## Kendi hesapların
+
+Sitenin kullanıcı hesapları varsa kütüphaneye bir giriş işlevi ver. İmza doğrulandıktan sonra
+ziyaretçinin kendi isteğinde çalışır, yukarıdaki alanları alır, hesabı bulur ya da açar ve sitenin kendi
+oturumunu başlatır:
+
+| | |
+|---|---|
+| PHP | `'giris_yapildi' => function (array $kullanici) { session_start(); $_SESSION['kullanici'] = $kullanici['kimlik']; }` |
+| Node.js | `girisYapildi: async (kullanici, req, res) => { req.session.kullanici = kullanici.kimlik; }` (`express-session` ile) |
+| Python | `giris_yapildi=lambda kullanici, istek: …`: `istek`, `flask.request` (`flask.session` çalışır), Django'nun `HttpRequest`'i (`django.contrib.auth.login(istek, kullanici)` çalışır) ya da WSGI `environ`'udur (yanıta eklenecek `Set-Cookie` gibi `(başlık, değer)` çiftlerinin listesini döndür) |
+| Go | `GirisYapildi: func(w http.ResponseWriter, r *http.Request, k giris.Kullanici) error { … oturum çerezini w'ye koy … }` |
+
+Giriş işlevi verilince hazır oturum kapanır (`oturum: true` ikisini birden tutar). Hata fırlatmak (Go'da
+hata döndürmek) girişi reddeder; iletisi ziyaretçiye gösterilir, bu yüzden kısa tut ve iç ayrıntı yazma
+("Bu sitede yeni hesap açılamıyor.").
 
 ## Ayarlar
 
 | Anlamı | PHP | Node.js | Python | Go |
 |---|---|---|---|---|
 | Sitenin kökeni (zorunlu) | `koken` | `koken` | `koken` | `Koken` |
-| Giriş işlevi (zorunlu) | `giris_yapildi` | `girisYapildi` | `giris_yapildi` | `GirisYapildi` |
+| Giriş işlevi ([kendi hesapların](#kendi-hesapların)) | `giris_yapildi` | `girisYapildi` | `giris_yapildi` | `GirisYapildi` |
+| Hazır oturum (varsayılan: giriş işlevi yoksa açık) | `oturum` | `oturum` | `oturum` | `Oturum` |
+| Hazır oturumun anahtarı (ya da `AND_GIRIS_ANAHTAR`) | `oturum_anahtari` | `oturumAnahtari` | `oturum_anahtari` | `OturumAnahtari` |
 | AND'ın onay penceresindeki ad | `ad` | `ad` | `ad` | `Ad` |
 | Kimlik alanı | `alan` | `alan` | `alan` | `Alan` |
 | İstenenler: `ad`, `and_kimligi` | `istenenler` | `istenenler` | `istenenler` | `Istenenler` |
@@ -233,7 +291,8 @@ dosya klasörü (PHP). İstekler farklı süreçlere ya da sunuculara gidebiliyo
 veritabanın ya da Redis üzerinde dört yöntemli bir nesne — Node.js'te (Promise dönebilir) ve Python'da
 `kaydet`, `id`, `kod`, `guncelle`, Go'da `giris.Depo` arayüzü. Her kayıt JSON'a çevrilebilen küçük bir
 nesnedir; `kod`, kaydı normalleştirilmiş koduyla bulur. PHP'yi birden çok sunucuda çalıştırıyorsan
-`depo_klasoru`'nu ortak bir klasöre yönelt.
+`depo_klasoru`'nu ortak bir klasöre yönelt. Hazır oturumda hepsine aynı anahtarı da ver
+(`AND_GIRIS_ANAHTAR`).
 
 ## Güvenlik notları
 
@@ -252,6 +311,9 @@ nesnedir; `kod`, kaydı normalleştirilmiş koduyla bulur. PHP'yi birden çok su
   gerekmez: düğme gölge kökünü CSP'nin engellemediği kurulabilir bir stil sayfasıyla biçimlendirir
   (2023'ten eski tarayıcılar `<style>` öğesine düşer, onu sıkı bir `style-src` engeller).
   [`ornek/`](ornek/)'teki örnek site böyle bir politikayla çalışır.
+- **Hazır oturumun** çerezi imzalıdır, şifreli değildir: ziyaretçinin kendi kimliğini ve adını taşır;
+  `HttpOnly` sayfadaki betiklerin onu okumasını engeller. Çıkış yalnızca `POST` kabul eder ve `Origin`'i
+  başka bir site olan istekleri reddeder.
 - **Saklanacak bir şey yok.** Kütüphaneler giriş belgesini günlüğe yazmaz ve doğruladıktan sonra
   tutmaz; bekleyen kayıtların süresi kendiliğinden dolar.
 
@@ -259,15 +321,16 @@ nesnedir; `kod`, kaydı normalleştirilmiş koduyla bulur. PHP'yi birden çok su
 
 1. AND'da: Ayarlar › Web siteleriyle giriş'te **Geliştirici kipi**'ni aç (`http://localhost`'a izin verir).
 2. `koken: 'http://localhost:3000'` (kendi portun) ve `gelistirici: true` kullan.
-3. `GET /and-giris/saglik`, `{surum, koken, alan, saat, kesif}` döndürür: kökenin ve saatin doğru
-   olduğuna bak.
+3. `GET /and-giris/saglik`, `{surum, koken, alan, saat, kesif, oturum}` döndürür: kökenin ve saatin
+   doğru olduğuna bak.
 
-Örnek site bunların hepsini yapar: `node giris/ornek/sunucu.js`, sonra <http://localhost:3000>'i aç.
+Örnek site bunların hepsini hazır oturumla yapar: `node giris/ornek/sunucu.js`, sonra
+<http://localhost:3000>'i aç.
 
 ## SSS
 
-**Yeni bir şey saklamam gerekiyor mu?** Yalnızca `kimlik`'ten kendi kullanıcına bir eşleme (bir sütun ya
-da bir tablo).
+**Yeni bir şey saklamam gerekiyor mu?** Hazır oturumda hayır. Kendi hesaplarınla yalnızca `kimlik`'ten
+kendi kullanıcına bir eşleme (bir sütun ya da bir tablo).
 
 **Var olan kullanıcılar AND'ı bağlayabilir mi?** Evet. Hesap sayfalarında `data-metin="bagla"` olan bir
 düğme göster; giriş işlevinde yeni hesap açmak yerine `kimlik`'i zaten oturum açmış kullanıcıya bağla.

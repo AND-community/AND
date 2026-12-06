@@ -30,16 +30,8 @@ function html(res, govde) {
 const kacis = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function siteyiBaslat({ port = 3000, sessiz = false } = {}) {
-  const oturumlar = new Map(); // oturum çerezi → kullanıcı kimliği
-  const kullanicilar = new Map(); // kimlik → { ad, ilk, son, kanal }
   const sunucu = http.createServer();
   let giris = null;
-
-  const oturumKullanicisi = (req) => {
-    const m = /(?:^|;\s*)oturum=([A-Za-z0-9_-]+)/.exec(req.headers.cookie || '');
-    const kimlik = m && oturumlar.get(m[1]);
-    return kimlik ? { kimlik, ...kullanicilar.get(kimlik) } : null;
-  };
 
   sunucu.on('request', async (req, res) => {
     const url = new URL(req.url, 'http://yerel');
@@ -51,7 +43,8 @@ function siteyiBaslat({ port = 3000, sessiz = false } = {}) {
       return res.end(fs.readFileSync(path.join(__dirname, '..', 'js', 'and-giris.js')));
     }
     if (url.pathname === '/hesabim') {
-      const k = oturumKullanicisi(req);
+      // Hazır oturum: kütüphane girişten sonra ziyaretçiyi kendisi tanır.
+      const k = giris.kullanici(req);
       if (!k) {
         res.writeHead(302, { Location: '/' });
         return res.end();
@@ -59,36 +52,19 @@ function siteyiBaslat({ port = 3000, sessiz = false } = {}) {
       return html(res, sayfa('hesabim.html')
         .replace('{{ad}}', kacis(k.ad || 'AND kullanıcısı'))
         .replace('{{kimlik}}', kacis(k.kimlik))
-        .replace('{{kanal}}', kacis(k.kanal === 'yerel' ? 'yerel köprü (tarayıcı doğruladı)' : 'and:// bağlantısı ya da kod'))
-        .replace('{{ilk}}', kacis(k.ilk)));
+        .replace('{{kanal}}', kacis(k.kanal === 'yerel' ? 'yerel köprü (tarayıcı doğruladı)' : 'and:// bağlantısı ya da kod')));
     }
-    if (url.pathname === '/cikis' && req.method === 'POST') {
-      const m = /(?:^|;\s*)oturum=([A-Za-z0-9_-]+)/.exec(req.headers.cookie || '');
-      if (m) oturumlar.delete(m[1]);
-      res.writeHead(303, { Location: '/', 'Set-Cookie': 'oturum=; Path=/; Max-Age=0' });
-      return res.end();
-    }
+    // /.well-known/and-giris.json ve /and-giris/* (çıkış: POST /and-giris/cikis).
     return giris(req, res);
   });
 
   return new Promise((coz) => {
     sunucu.listen(port, '127.0.0.1', () => {
       const koken = `http://localhost:${sunucu.address().port}`;
-      giris = andGiris({
-        koken,
-        ad: 'AND ile Giriş örneği',
-        gelistirici: true,
-        istenenler: ['ad'],
-        // Kullanıcı AND ile giriş yapınca: hesabı bul ya da aç, oturumu aç.
-        girisYapildi: async (k, req, res) => {
-          const simdi = new Date().toISOString();
-          const eski = kullanicilar.get(k.kimlik);
-          kullanicilar.set(k.kimlik, { ad: k.ad, ilk: eski ? eski.ilk : simdi, son: simdi, kanal: k.kanal });
-          const oturum = crypto.randomBytes(24).toString('base64url');
-          oturumlar.set(oturum, k.kimlik);
-          res.setHeader('Set-Cookie', `oturum=${oturum}; Path=/; HttpOnly; SameSite=Lax`);
-        },
-      });
+      // girisYapildi verilmedi: hesap sistemi olmayan bir sitenin en kısa
+      // kurulumu, kütüphane ziyaretçiyi kendisi oturumda tutar. Kendi hesapların
+      // varsa girisYapildi(kullanici, req, res)'te hesabı bul ya da aç.
+      giris = andGiris({ koken, ad: 'AND ile Giriş örneği', gelistirici: true });
       if (!sessiz) console.log(`AND ile Giriş örneği: ${koken}`);
       coz(sunucu);
     });

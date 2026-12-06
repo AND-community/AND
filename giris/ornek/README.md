@@ -13,7 +13,8 @@ Bilgisayarında AND açıkken <http://localhost:3000> adresine git ve düğmeye 
 bir sitede köken `https://` olur ve buna gerek kalmaz.
 
 - `sunucu.js` — Node.js'in `http` modülüyle site; `giris/node/and-giris.js`'i kullanır.
-- `girisYapildi` — AND'ın doğruladığı kullanıcıyla hesabı bulur ya da açar, oturumu açar.
+- Hazır oturum — `girisYapildi` verilmediği için kütüphane ziyaretçiyi kendisi oturumda tutar; hesap sayfası
+  `giris.kullanici(req)` ile kim olduğunu öğrenir, çıkış formu `/and-giris/cikis`'e gider.
 - `sayfalar/` — giriş ve hesap sayfaları.
 
 Kendi sitene eklemek için: [`giris/README.tr.md`](../README.tr.md).

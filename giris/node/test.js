@@ -119,7 +119,7 @@ async function testSitesi(ayar = {}) {
     const h = { ...basliklar };
     if (cerez) h.cookie = `and_giris=${cerez}`;
     if (govde !== undefined) h['content-type'] = 'application/json';
-    const r = await fetch(taban + yol, { method: yontem, headers: h, body: govde === undefined ? undefined : JSON.stringify(govde) });
+    const r = await fetch(taban + yol, { method: yontem, headers: h, redirect: 'manual', body: govde === undefined ? undefined : JSON.stringify(govde) });
     const metin = await r.text();
     let json = null;
     try { json = JSON.parse(metin); } catch { /* düz metin */ }
@@ -136,7 +136,7 @@ async function testSitesi(ayar = {}) {
     assert.match(sc, /Secure/i);
     return { istek: r.json.istek, cerez: m[1], yanit: r.json };
   };
-  return { iste, baslat, girisler, durum, kapat: () => new Promise((r) => sunucu.close(r)) };
+  return { isle, iste, baslat, girisler, durum, kapat: () => new Promise((r) => sunucu.close(r)) };
 }
 
 const belge = (istek, kanal, simdi = T0) => belgeUretTest(TOHUM, PEER, 'Umut', istek, kanal, { ad: true }, simdi);
@@ -215,7 +215,7 @@ test('akış: keşif ve sağlık', async () => {
     assert.deepEqual(r.json, { surum: 1, ad: 'Örnek', istek_adresi: 'https://ornek.com/and-giris/istek', yanit_adresi: 'https://ornek.com/and-giris/yanit' });
     r = await s.iste('GET', '/and-giris/saglik');
     assert.equal(r.basliklar.get('access-control-allow-origin'), '*');
-    assert.deepEqual(r.json, { surum: 1, koken: 'https://ornek.com', alan: 'ornek.com', saat: T0, kesif: true });
+    assert.deepEqual(r.json, { surum: 1, koken: 'https://ornek.com', alan: 'ornek.com', saat: T0, kesif: true, oturum: 'yok' });
     const { yanit } = await s.baslat();
     assert.equal(yanit.kesif, 'https://ornek.com/.well-known/and-giris.json');
     assert.equal(yanit.kesif_yolu, 'ornek.com');
@@ -238,7 +238,7 @@ test('akış: Host başlığı yok sayılır (ters vekil)', async () => {
 test('yanlış ayar açık iletiyle reddedilir', () => {
   const gir = async () => {};
   assert.throws(() => andGiris({ koken: 'http://ornek.com', girisYapildi: gir }), /https/);
-  assert.throws(() => andGiris({ koken: 'https://ornek.com' }), /girisYapildi/);
+  assert.throws(() => andGiris({ koken: 'https://ornek.com', girisYapildi: 'hesap' }), /girisYapildi/);
   assert.throws(() => andGiris({ koken: 'https://ornek.com', alan: 'baska.com', girisYapildi: gir }), /alan/);
   assert.throws(() => andGiris({ koken: 'https://ornek.com', istenenler: ['eposta'], girisYapildi: gir }), /eposta/);
   assert.throws(() => andGiris({ koken: 'https://ornek.com', onek: 'and-giris/', girisYapildi: gir }), /onek/);
@@ -273,4 +273,148 @@ test('Express gibi: eşleşmeyen yol next()\'e gider, ayrıştırılmış gövde
   let sonraki = false;
   await isle({ url: '/baska', method: 'GET', headers: {}, socket: {} }, {}, () => { sonraki = true; });
   assert.ok(sonraki);
+});
+
+// ── Hazır oturum (girisYapildi verilmeyince) ──
+
+const ANAHTAR = 'test-anahtari-test-anahtari-test-anahtari';
+const oturumCerezi = (r) => {
+  const m = /and_giris_oturum=([^;,]*)/.exec(r.basliklar.get('set-cookie') || '');
+  return m ? m[1] : null;
+};
+
+test('hazır oturum: giriş çerezi, kullanici(req), ben ve cikis', async () => {
+  const s = await testSitesi({ girisYapildi: undefined, oturumAnahtari: ANAHTAR });
+  try {
+    const { istek, cerez } = await s.baslat();
+    let r = await s.iste('POST', '/and-giris/dogrula', { govde: { belge: belge(istek, 'yerel') }, cerez });
+    assert.equal(r.kod, 200, r.metin);
+    const sc = r.basliklar.get('set-cookie') || '';
+    assert.match(sc, /and_giris_oturum=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+; Path=\/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure/);
+    const oturum = oturumCerezi(r);
+    const beklenen = { kimlik: vektorler.alan_vektorleri[0].sub, ad: 'Umut', kanal: 'yerel' };
+
+    r = await s.iste('GET', '/and-giris/ben', { basliklar: { cookie: 'x=1; and_giris_oturum=' + oturum } });
+    assert.equal(r.kod, 200, r.metin);
+    assert.deepEqual(r.json, { kullanici: beklenen });
+    assert.equal(r.basliklar.get('cache-control'), 'no-store');
+    assert.equal(r.basliklar.get('access-control-allow-origin'), null);
+    assert.deepEqual(s.isle.kullanici({ headers: { cookie: 'and_giris_oturum=' + oturum } }), { kimlik: beklenen.kimlik, ad: 'Umut', kanal: 'yerel' });
+
+    // Değiştirilmiş, eksik ya da süresi geçmiş çerez kimseyi tanıtmaz.
+    const [yuk, imza] = oturum.split('.');
+    const sahte = b64u(JSON.stringify({ ...JSON.parse(Buffer.from(yuk, 'base64url')), kimlik: 'A'.repeat(43) })) + '.' + imza;
+    for (const c of [sahte, yuk, yuk + '.', 'bozuk', '']) {
+      assert.equal(s.isle.kullanici({ headers: { cookie: 'and_giris_oturum=' + c } }), null, c);
+    }
+    r = await s.iste('GET', '/and-giris/ben', { basliklar: { cookie: 'and_giris_oturum=' + sahte } });
+    assert.deepEqual(r.json, { kullanici: null });
+    assert.equal(s.isle.kullanici({ headers: {} }), null);
+    s.durum.simdi = T0 + 30 * 86400 - 1;
+    assert.ok(s.isle.kullanici({ headers: { cookie: 'and_giris_oturum=' + oturum } }));
+    s.durum.simdi = T0 + 30 * 86400 + 1;
+    assert.equal(s.isle.kullanici({ headers: { cookie: 'and_giris_oturum=' + oturum } }), null);
+    s.durum.simdi = T0;
+
+    // Çıkış: yalnızca POST, başka kökenden değil; ?sonra yalnızca bu sitenin yolu.
+    r = await s.iste('GET', '/and-giris/cikis');
+    assert.equal(r.kod, 405);
+    r = await s.iste('POST', '/and-giris/cikis', { basliklar: { origin: 'https://kotu.com', cookie: 'and_giris_oturum=' + oturum } });
+    assert.equal(r.kod, 403);
+    assert.equal(oturumCerezi(r), null);
+    r = await s.iste('POST', '/and-giris/cikis?sonra=%2Fhesap%3Fa%3D1', { basliklar: { origin: 'https://ornek.com', cookie: 'and_giris_oturum=' + oturum } });
+    assert.equal(r.kod, 303);
+    assert.equal(r.basliklar.get('location'), '/hesap?a=1');
+    assert.match(r.basliklar.get('set-cookie') || '', /and_giris_oturum=; Path=\/; Max-Age=0; HttpOnly; SameSite=Lax; Secure/);
+    for (const sonra of ['//kotu.com', '/\\kotu.com', 'https://kotu.com', 'hesap']) {
+      r = await s.iste('POST', '/and-giris/cikis?sonra=' + encodeURIComponent(sonra));
+      assert.equal(r.kod, 303, sonra);
+      assert.equal(r.basliklar.get('location'), '/', sonra);
+    }
+  } finally { await s.kapat(); }
+});
+
+test('hazır oturum: kodla girişte çerez tarayıcının durum isteğinde verilir', async () => {
+  const s = await testSitesi({ girisYapildi: undefined, oturumAnahtari: ANAHTAR });
+  try {
+    const { istek, cerez } = await s.baslat();
+    let r = await s.iste('POST', '/and-giris/yanit', { govde: { belge: belge(istek, 'baglanti') } });
+    assert.equal(r.kod, 200, r.metin);
+    assert.equal(oturumCerezi(r), null, 'AND\'ın isteğine oturum çerezi verilmez');
+    r = await s.iste('GET', '/and-giris/durum?id=' + istek.id, { cerez });
+    assert.equal(r.json.durum, 'tamam', r.metin);
+    const k = s.isle.kullanici({ headers: { cookie: 'and_giris_oturum=' + oturumCerezi(r) } });
+    assert.equal(k.kanal, 'baglanti');
+  } finally { await s.kapat(); }
+});
+
+test('hazır oturum: girisYapildi varken kapalı, oturum: true ile ikisi birden', async () => {
+  const s = await testSitesi();
+  try {
+    let r = await s.iste('GET', '/and-giris/ben');
+    assert.equal(r.kod, 404);
+    r = await s.iste('POST', '/and-giris/cikis');
+    assert.equal(r.kod, 404);
+    assert.equal(s.isle.kullanici({ headers: {} }), null);
+  } finally { await s.kapat(); }
+  const s2 = await testSitesi({ oturum: true, oturumAnahtari: ANAHTAR });
+  try {
+    const { istek, cerez } = await s2.baslat();
+    const r = await s2.iste('POST', '/and-giris/dogrula', { govde: { belge: belge(istek, 'yerel') }, cerez });
+    assert.equal(r.kod, 200, r.metin);
+    assert.match(r.basliklar.get('set-cookie') || '', /oturum=acik/);
+    assert.ok(oturumCerezi(r), 'and_giris_oturum da verilir');
+    assert.equal(s2.girisler.length, 1);
+  } finally { await s2.kapat(); }
+  // girisYapildi girişi reddederse oturum açılmaz.
+  const s3 = await testSitesi({ oturum: true, oturumAnahtari: ANAHTAR, girisYapildi: async () => { throw new Error('Kayıt kapalı.'); } });
+  try {
+    const { istek, cerez } = await s3.baslat();
+    const r = await s3.iste('POST', '/and-giris/dogrula', { govde: { belge: belge(istek, 'yerel') }, cerez });
+    assert.equal(r.kod, 403);
+    assert.equal(r.json.ileti, 'Kayıt kapalı.');
+    assert.equal(oturumCerezi(r), null);
+  } finally { await s3.kapat(); }
+});
+
+test('hazır oturum: anahtar ayardan, AND_GIRIS_ANAHTAR\'dan ya da geçici', async () => {
+  const eski = process.env.AND_GIRIS_ANAHTAR;
+  const kur = (ayar) => andGiris({ koken: 'https://ornek.com', ...ayar });
+  try {
+    delete process.env.AND_GIRIS_ANAHTAR;
+    assert.throws(() => kur({ oturumAnahtari: 'kisa' }), /oturumAnahtari/);
+    assert.throws(() => kur({ oturum: false }), /girisYapildi/);
+    process.env.AND_GIRIS_ANAHTAR = 'kisa';
+    assert.throws(() => kur({}), /AND_GIRIS_ANAHTAR/);
+
+    // Aynı anahtarlı iki süreç birbirinin çerezini tanır; geçici anahtarlılar tanımaz.
+    const cerezle = async (ayar) => {
+      const s = await testSitesi({ girisYapildi: undefined, ...ayar });
+      try {
+        const { istek, cerez } = await s.baslat();
+        const r = await s.iste('POST', '/and-giris/dogrula', { govde: { belge: belge(istek, 'yerel') }, cerez });
+        const saglik = await s.iste('GET', '/and-giris/saglik');
+        return { oturum: oturumCerezi(r), durum: saglik.json.oturum, isle: s.isle };
+      } finally { await s.kapat(); }
+    };
+    process.env.AND_GIRIS_ANAHTAR = ANAHTAR;
+    const a = await cerezle({});
+    const b = await cerezle({});
+    assert.equal(a.durum, 'kalici');
+    assert.ok(b.isle.kullanici({ headers: { cookie: 'and_giris_oturum=' + a.oturum } }), 'AND_GIRIS_ANAHTAR paylaşılır');
+    const c = await cerezle({ oturumAnahtari: ANAHTAR + 'x' });
+    assert.equal(b.isle.kullanici({ headers: { cookie: 'and_giris_oturum=' + c.oturum } }), null, 'ayardaki anahtar ortamdakinden önce gelir');
+    delete process.env.AND_GIRIS_ANAHTAR;
+    const g1 = await cerezle({});
+    const g2 = await cerezle({});
+    assert.equal(g1.durum, 'gecici');
+    assert.ok(g1.isle.kullanici({ headers: { cookie: 'and_giris_oturum=' + g1.oturum } }));
+    assert.equal(g2.isle.kullanici({ headers: { cookie: 'and_giris_oturum=' + g1.oturum } }), null);
+    // Aynı anahtar başka bir kökende geçmez.
+    process.env.AND_GIRIS_ANAHTAR = ANAHTAR;
+    const baska = andGiris({ koken: 'https://baska.com' });
+    assert.equal(baska.kullanici({ headers: { cookie: 'and_giris_oturum=' + a.oturum } }), null);
+  } finally {
+    if (eski === undefined) delete process.env.AND_GIRIS_ANAHTAR; else process.env.AND_GIRIS_ANAHTAR = eski;
+  }
 });

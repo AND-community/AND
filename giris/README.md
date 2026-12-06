@@ -18,8 +18,9 @@ Requirements: your site is served over `https://` (`http://localhost` works whil
 visitors have AND on their computer (Windows, Linux or macOS). Visitors on a phone or another device sign
 in by typing your address and the code shown on the page into AND.
 
-**Contents:** [15-minute setup](#15-minute-setup) · [The button](#the-button) ·
-[What you get](#what-you-get) · [Options](#options) · [Choosing the domain](#choosing-the-domain-alan) ·
+**Contents:** [Setup](#setup) · [The button](#the-button) · [What you get](#what-you-get) ·
+[Signed-in visitors](#signed-in-visitors) · [Your own accounts](#your-own-accounts) ·
+[Options](#options) · [Choosing the domain](#choosing-the-domain-alan) ·
 [Local-only sign-in](#local-only-sign-in-yalnizyerel) · [More than one server](#more-than-one-server) ·
 [Security notes](#security-notes) · [Trying it on your computer](#trying-it-on-your-computer) ·
 [FAQ](#faq)
@@ -28,10 +29,14 @@ The libraries' names are Turkish, like the rest of AND: *koken* = origin, *alan*
 *kimlik* = identity, *kanal* = channel, *istenenler* = requested, *zorunlu* = required, *yalnız yerel* =
 local only, *önek* = prefix, *depo* = store, *geliştirici* = developer, *sonra* = afterwards.
 
-## 15-minute setup
+## Setup
 
 Pick your platform. Each library is one dependency-free file, MIT-licensed, and verifies sign-ins the
 same way (all four pass the test vectors in [`testdata/vektorler.json`](testdata/vektorler.json)).
+
+The steps below are a complete setup with no account code: the library keeps visitors signed in for 30
+days and tells your pages who they are ([Signed-in visitors](#signed-in-visitors)). If your site already
+has user accounts, add one function that finds or creates the account ([Your own accounts](#your-own-accounts)).
 
 The [setup page](https://and-community.vercel.app/gelistiriciler/and-ile-giris/) writes these steps with
 your address and options filled in, and checks a running setup from your browser.
@@ -53,18 +58,13 @@ AND has the few options there are, and `[and_giris]` puts the button on any page
 1. Copy [`php/and-giris.php`](php/and-giris.php) and [`js/and-giris.js`](js/and-giris.js) to your
    site's root folder.
 2. Next to them, create `and-giris-ayar.php` from
-   [`php/and-giris-ayar.ornek.php`](php/and-giris-ayar.ornek.php) and change two things:
+   [`php/and-giris-ayar.ornek.php`](php/and-giris-ayar.ornek.php) with your address and name:
 
    ```php
    <?php
    AndGiris::ayarla([
        'koken' => 'https://example.com',
        'ad' => 'Example Shop',
-       'giris_yapildi' => function (array $kullanici) {
-           // Find the account by $kullanici['kimlik'], create it if there is none, then sign it in.
-           session_start();
-           $_SESSION['user'] = $kullanici['kimlik'];
-       },
    ]);
    ```
 
@@ -74,10 +74,23 @@ AND has the few options there are, and `[and_giris]` puts the button on any page
    <?php require 'and-giris.php'; AndGiris::dugme(['sonra' => '/account.php']); ?>
    ```
 
-No server configuration is needed: `and-giris.php` is both the library and the endpoint
-(`and-giris.php?u=baslat` …). PHP 7.4+ with the `sodium` extension (built in since PHP 7.2). Pending
-sign-ins are kept for 10 minutes as files in the system temporary folder; `depo_klasoru` picks another
-folder (never a publicly reachable one).
+4. On the pages that need the visitor:
+
+   ```php
+   <?php
+   require 'and-giris.php';
+   $kullanici = AndGiris::kullanici(); // null, or ['kimlik' => …, 'ad' => …, 'kanal' => …]
+   ?>
+   <form method="post" action="<?= htmlspecialchars(AndGiris::cikisAdresi('/')) ?>"><button>Sign out</button></form>
+   ```
+
+The [setup page](https://and-community.vercel.app/gelistiriciler/and-ile-giris/) also gives you all of
+this in one zip, filled in: the two files, your `and-giris-ayar.php` and a ready `account.php` page with
+the button, the visitor's name and a sign-out button. No server configuration is needed: `and-giris.php` is both the
+library and the endpoint (`and-giris.php?u=baslat` …). PHP 7.4+ with the `sodium` extension (built in
+since PHP 7.2). Pending sign-ins are kept for 10 minutes as files in the system temporary folder, next to
+the key that signs the session cookie; `depo_klasoru` picks another folder (never a publicly reachable
+one).
 
 ### Node.js
 
@@ -86,19 +99,21 @@ Copy [`node/and-giris.js`](node/and-giris.js) into your project (Node.js 18+). W
 ```js
 const { andGiris } = require('./and-giris');
 
-app.use(andGiris({
-  koken: 'https://example.com',
-  ad: 'Example Shop',
-  girisYapildi: async (kullanici, req, res) => {
-    // Find or create the account by kullanici.kimlik, then start your session.
-    req.session.user = kullanici.kimlik;
-  },
-}));
+const giris = andGiris({ koken: 'https://example.com', ad: 'Example Shop' });
+app.use(giris);
+
+app.get('/account', (req, res) => {
+  const kullanici = giris.kullanici(req); // null, or { kimlik, ad, kanal }
+  if (!kullanici) return res.redirect('/');
+  // … the account of kullanici.kimlik
+});
 ```
 
-Without Express, call the same function from your `http` handler: `andGiris(...)(req, res, next)` answers
-`/.well-known/and-giris.json` and `/and-giris/*` and calls `next()` for everything else. A complete
-example site is in [`ornek/`](ornek/) (`node giris/ornek/sunucu.js`).
+Without Express, call the same function from your `http` handler: `giris(req, res, next)` answers
+`/.well-known/and-giris.json` and `/and-giris/*` and calls `next()` for everything else. Sign out with
+`<form method="post" action="/and-giris/cikis">`. In production set `AND_GIRIS_ANAHTAR` (see
+[Signed-in visitors](#signed-in-visitors)). A complete example site is in [`ornek/`](ornek/)
+(`node giris/ornek/sunucu.js`).
 
 ### Python
 
@@ -108,19 +123,16 @@ Copy [`python/and_giris.py`](python/and_giris.py) into your project (Python 3.9+
 ```python
 from and_giris import AndGiris
 
-def giris_yapildi(kullanici, istek):
-    # Find or create the account by kullanici['kimlik'], then sign it in.
-    ...
-
-giris = AndGiris(koken='https://example.com', ad='Example Shop', giris_yapildi=giris_yapildi)
+giris = AndGiris(koken='https://example.com', ad='Example Shop')
 ```
 
-- **Flask:** `app.register_blueprint(giris.flask_blueprint())`; `istek` is `flask.request`, and
-  `flask.session` works inside `giris_yapildi`.
-- **Django:** `urlpatterns = [*giris.django_urlpatterns(), ...]`; `istek` is the `HttpRequest`, so
-  `django.contrib.auth.login(istek, user)` works.
-- **Any WSGI app:** `application = giris.wsgi_sarmala(application)`; `istek` is the WSGI `environ`, and
-  `giris_yapildi` may return a list of `(header, value)` pairs (e.g. `Set-Cookie`) to add to the response.
+- **Flask:** `app.register_blueprint(giris.flask_blueprint())`; in a view,
+  `giris.kullanici(flask.request)` is `None` or `{'kimlik': …, 'ad': …, 'kanal': …}`.
+- **Django:** `urlpatterns = [*giris.django_urlpatterns(), ...]`; in a view, `giris.kullanici(request)`.
+- **Any WSGI app:** `application = giris.wsgi_sarmala(application)`; `giris.kullanici(environ)`.
+
+Sign out with `<form method="post" action="/and-giris/cikis">`. In production set `AND_GIRIS_ANAHTAR`
+(see [Signed-in visitors](#signed-in-visitors)).
 
 ### Go
 
@@ -131,22 +143,25 @@ go get github.com/AND-community/AND/giris
 ```go
 import "github.com/AND-community/AND/giris"
 
-h, err := giris.Isleyici(giris.Ayar{
-	Koken: "https://example.com",
-	Ad:    "Example Shop",
-	GirisYapildi: func(w http.ResponseWriter, r *http.Request, k giris.Kullanici) error {
-		// Find or create the account by k.Kimlik, then set your session cookie on w.
-		return nil
-	},
-})
+site, err := giris.Isleyici(giris.Ayar{Koken: "https://example.com", Ad: "Example Shop"})
 if err != nil {
 	log.Fatal(err)
 }
-mux.Handle("/.well-known/and-giris.json", h)
-mux.Handle("/and-giris/", h)
+mux.Handle("/.well-known/and-giris.json", site)
+mux.Handle("/and-giris/", site)
+mux.HandleFunc("/account", func(w http.ResponseWriter, r *http.Request) {
+	k, ok := site.Kullanicisi(r)
+	if !ok {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	_ = k // … the account of k.Kimlik
+})
 ```
 
-Go 1.25+. The module is MIT licensed and depends only on `golang.org/x/net` (for the public suffix list). Returning an error from `GirisYapildi` refuses the sign-in (see [FAQ](#faq)).
+Go 1.25+. The module is MIT licensed and depends only on `golang.org/x/net` (for the public suffix
+list). Sign out with `<form method="post" action="/and-giris/cikis">`. In production set
+`AND_GIRIS_ANAHTAR` (see [Signed-in visitors](#signed-in-visitors)).
 
 ## The button
 
@@ -178,8 +193,8 @@ accepted). From script: `ANDGiris.dugme(element, {adres, sonra, metin, ...})` or
 
 ## What you get
 
-`girisYapildi` / `giris_yapildi` / `GirisYapildi` runs on the visitor's own request, so you can set your
-session cookie there. It receives:
+A signed-in visitor is described by these fields: `kullanici(req)` (PHP `AndGiris::kullanici()`, Go
+`Kullanicisi(r)`) returns them, and so does the sign-in function of [your own accounts](#your-own-accounts):
 
 | Field | Meaning |
 |---|---|
@@ -188,15 +203,58 @@ session cookie there. It receives:
 | `and_kimligi` | The visitor's real AND identity (Peer ID, `12D3KooW…`), only if you ask for `and_kimligi` and the visitor agrees. The library has already verified the signature proving it. |
 | `kanal` | `yerel` (the browser confirmed your site's origin to AND) or `baglanti` (`and://` link or typed code; the visitor compared the code). |
 
-Throwing an exception (returning an error in Go) refuses the sign-in; its message is shown to the visitor,
-so keep it short and free of internals ("New accounts cannot be created on this site.").
+In Node.js the AND identity field is `andKimligi` (Go: `AndKimligi`).
+
+## Signed-in visitors
+
+Without a sign-in function the library keeps the visitor signed in itself:
+
+- After a sign-in it sets the `and_giris_oturum` cookie: `HttpOnly`, `SameSite=Lax`, `Secure` on
+  `https://`, valid for 30 days. It holds the fields above, signed with HMAC-SHA256, so it cannot be
+  changed or moved to another site.
+- `kullanici(req)` reads it on any page. Page scripts can ask `GET /and-giris/ben` (PHP:
+  `and-giris.php?u=ben`), which answers `{"kullanici": {…}}` or `{"kullanici": null}`.
+- A form that posts to `/and-giris/cikis` signs out (PHP: `AndGiris::cikisAdresi('/')`). Add
+  `?sonra=/page` to choose where the visitor goes next (only paths on your site). Requests from other
+  sites are refused.
+
+**The key.** The cookie is signed with `oturumAnahtari` (PHP and Python `oturum_anahtari`, Go
+`OturumAnahtari`) or, if that is not set, the `AND_GIRIS_ANAHTAR` environment variable: at least 32
+random characters, e.g. from `openssl rand -base64 32`. Keep it secret; changing it signs everyone out.
+Without a key, PHP creates one in its store folder, and Node.js, Python and Go create a new one each
+time the server starts: that works, but visitors are signed out on every restart and several processes
+do not share it, so set the variable in production. `GET /and-giris/saglik` reports which applies
+(`"oturum": "kalici"`, `"gecici"`, or `"yok"` with your own accounts), and the setup page warns about
+`gecici`.
+
+Signing out ends the session on that browser only, and nothing is stored on the server. If you need to
+end a visitor's sessions everywhere, use [your own accounts](#your-own-accounts).
+
+## Your own accounts
+
+If your site has user accounts, give the library a sign-in function. It runs on the visitor's own request
+after the signature is verified, receives the fields above, finds or creates the account and starts your
+own session:
+
+| | |
+|---|---|
+| PHP | `'giris_yapildi' => function (array $kullanici) { session_start(); $_SESSION['user'] = $kullanici['kimlik']; }` |
+| Node.js | `girisYapildi: async (kullanici, req, res) => { req.session.user = kullanici.kimlik; }` (with `express-session`) |
+| Python | `giris_yapildi=lambda kullanici, istek: …`: `istek` is `flask.request` (`flask.session` works), Django's `HttpRequest` (`django.contrib.auth.login(istek, user)` works) or the WSGI `environ` (return a list of `(header, value)` pairs such as `Set-Cookie` to add to the response) |
+| Go | `GirisYapildi: func(w http.ResponseWriter, r *http.Request, k giris.Kullanici) error { … set your session cookie on w … }` |
+
+With a sign-in function the built-in session is off (`oturum: true` keeps both). Throwing an exception
+(returning an error in Go) refuses the sign-in; its message is shown to the visitor, so keep it short and
+free of internals ("New accounts cannot be created on this site.").
 
 ## Options
 
 | Meaning | PHP | Node.js | Python | Go |
 |---|---|---|---|---|
 | Site origin (required) | `koken` | `koken` | `koken` | `Koken` |
-| Sign-in callback (required) | `giris_yapildi` | `girisYapildi` | `giris_yapildi` | `GirisYapildi` |
+| Sign-in function ([your own accounts](#your-own-accounts)) | `giris_yapildi` | `girisYapildi` | `giris_yapildi` | `GirisYapildi` |
+| Built-in session (default: on without a sign-in function) | `oturum` | `oturum` | `oturum` | `Oturum` |
+| Key of the built-in session (or `AND_GIRIS_ANAHTAR`) | `oturum_anahtari` | `oturumAnahtari` | `oturum_anahtari` | `OturumAnahtari` |
 | Name shown in AND's dialog | `ad` | `ad` | `ad` | `Ad` |
 | Identity domain | `alan` | `alan` | `alan` | `Alan` |
 | Requested: `ad`, `and_kimligi` | `istenenler` | `istenenler` | `istenenler` | `Istenenler` |
@@ -235,7 +293,8 @@ a folder of files (PHP). If requests can reach different processes or servers, g
 same store: an object with four methods — `kaydet`, `id`, `kod`, `guncelle` in Node.js (may return
 Promises) and Python, the `giris.Depo` interface in Go — backed by your database or Redis. Each record is
 a small JSON-able object; `kod` looks a record up by its normalised code. With PHP on several servers,
-point `depo_klasoru` at a shared folder.
+point `depo_klasoru` at a shared folder. With the built-in session, give them all the same key
+(`AND_GIRIS_ANAHTAR`).
 
 ## Security notes
 
@@ -254,6 +313,9 @@ point `depo_klasoru` at a shared folder.
   button styles its shadow root with a constructable stylesheet, which CSP does not block (browsers
   older than 2023 fall back to a `<style>` element, which a strict `style-src` blocks). The example site
   in [`ornek/`](ornek/) runs with such a policy.
+- **The built-in session** cookie is signed, not encrypted: it carries the visitor's own identity and
+  name, and `HttpOnly` keeps page scripts from reading it. Sign-out accepts only `POST` and refuses
+  requests whose `Origin` is another site.
 - **Nothing to keep.** The libraries do not log the sign-in document or keep it after verifying it;
   pending records expire on their own.
 
@@ -261,14 +323,16 @@ point `depo_klasoru` at a shared folder.
 
 1. In AND: Settings › Sign in to websites, turn on **Developer mode** (it allows `http://localhost`).
 2. Use `koken: 'http://localhost:3000'` (your port) and `gelistirici: true`.
-3. `GET /and-giris/saglik` returns `{surum, koken, alan, saat, kesif}`: check that the origin and the
-   clock are right.
+3. `GET /and-giris/saglik` returns `{surum, koken, alan, saat, kesif, oturum}`: check that the origin and
+   the clock are right.
 
-The example site does all of this: `node giris/ornek/sunucu.js`, then open <http://localhost:3000>.
+The example site does all of this with the built-in session: `node giris/ornek/sunucu.js`, then open
+<http://localhost:3000>.
 
 ## FAQ
 
-**Do I have to store anything new?** Only a mapping from `kimlik` to your user (a column or a table).
+**Do I have to store anything new?** Not with the built-in session. With your own accounts, only a
+mapping from `kimlik` to your user (a column or a table).
 
 **Can existing users link AND?** Yes. Show a button with `data-metin="bagla"` on their account page, and
 in your callback link `kimlik` to the user who is already signed in instead of creating an account.

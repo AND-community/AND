@@ -6,9 +6,13 @@ Bağımlılıksız, tek dosya, Python 3.9+. Ed25519 doğrulaması saf Python'dur
 WSGI::
 
     from and_giris import AndGiris
-    giris = AndGiris(koken='https://ornek.com',
-                     giris_yapildi=lambda kullanici, istek: oturum_ac(kullanici['kimlik']))
+    giris = AndGiris(koken='https://ornek.com', ad='Örnek Mağaza')
     application = giris.wsgi_sarmala(sitenin_uygulamasi)
+    # Sayfada: kullanici = giris.kullanici(environ)  → None ya da {'kimlik', 'ad', …}
+
+giris_yapildi verilmezse kütüphane ziyaretçiyi kendisi oturumda tutar (imzalı
+and_giris_oturum çerezi); sitenin kendi hesapları varsa giris_yapildi(kullanici,
+istek) hesabı bulur ya da açar.
 
 Flask::
 
@@ -48,6 +52,9 @@ GOVDE_SINIRI = 16 * 1024
 KOD_DENEME_SINIRI = 5
 IP_DAKIKA_SINIRI = 30
 CEREZ = 'and_giris'
+OTURUM_CEREZI = 'and_giris_oturum'
+OTURUM_OMRU = 30 * 86400
+ANAHTAR_SINIRI = 32
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 PEER_ONEKI = bytes([0x00, 0x24, 0x08, 0x01, 0x12, 0x20])
@@ -455,23 +462,69 @@ def _hata(kod, hata, ileti):
     return _json(kod, {'hata': hata, 'ileti': ileti})
 
 
+def _cerez_degeri(baslik, ad):
+    """Cookie başlığından bir çerezin değeri ('' yoksa). Bozuk başka çerezler engel olmaz."""
+    for p in (baslik or '').split(';'):
+        k, esit, v = p.partition('=')
+        if esit and k.strip() == ad:
+            return v.strip()
+    return ''
+
+
+def _istek_cerezleri(istek):
+    """Çerçevenin istek nesnesinden (WSGI environ, Django HttpRequest, Flask request) Cookie başlığı."""
+    if isinstance(istek, dict):
+        return istek.get('HTTP_COOKIE') or ''
+    meta = getattr(istek, 'META', None)
+    if isinstance(meta, dict):
+        return meta.get('HTTP_COOKIE') or ''
+    basliklar = getattr(istek, 'headers', None)
+    if basliklar is not None:
+        return basliklar.get('Cookie') or ''
+    return ''
+
+
+def _oturum_anahtari_sec(verilen):
+    """Hazır oturumun anahtarı: ayardan, AND_GIRIS_ANAHTAR'dan ya da bu sürece özel rastgele."""
+    kaynak, ad = verilen, 'oturum_anahtari'
+    if not kaynak:
+        kaynak, ad = os.environ.get('AND_GIRIS_ANAHTAR'), 'AND_GIRIS_ANAHTAR'
+    if not kaynak:
+        return os.urandom(32), 'gecici'
+    b = kaynak if isinstance(kaynak, bytes) else str(kaynak).encode('utf-8')
+    if len(b) < ANAHTAR_SINIRI:
+        raise ValueError('%s en az %d karakter olmalı (rastgele bir dize; üretmek için: '
+                         'python -c "import secrets; print(secrets.token_urlsafe(32))")' % (ad, ANAHTAR_SINIRI))
+    return b, 'kalici'
+
+
 class AndGiris:
     """AND ile Giriş'in site tarafı.
 
-    koken (zorunlu), giris_yapildi(kullanici, istek) (zorunlu; doğrulanan
-    kullanıcıyla oturumu site açar; istek, çerçevenin istek nesnesidir —
-    WSGI'de environ. Yanıta eklenecek (başlık, değer) listesi dönebilir),
-    alan, ad, istenenler (['ad']), zorunlu, yalniz_yerel, onek ('/and-giris'),
-    depo (bellek_depo()), gelistirici, saat (Unix saniyesi döndüren işlev).
+    koken (zorunlu), giris_yapildi(kullanici, istek) (sitenin kendi hesapları
+    için: hesabı bulur ya da açar; istek, çerçevenin istek nesnesidir — WSGI'de
+    environ. Yanıta eklenecek (başlık, değer) listesi dönebilir; hata
+    fırlatırsa giriş reddedilir), oturum (hazır oturum; varsayılanı
+    giris_yapildi yoksa açık), oturum_anahtari (en az 32 karakter; yoksa
+    AND_GIRIS_ANAHTAR, o da yoksa bu sürece özel), alan, ad, istenenler
+    (['ad']), zorunlu, yalniz_yerel, onek ('/and-giris'), depo (bellek_depo()),
+    gelistirici, saat (Unix saniyesi döndüren işlev).
+
+    kullanici(istek) hazır oturumdaki kullanıcıyı ya da None verir.
     """
 
-    _YONTEMLER = {'baslat': 'POST', 'istek': 'GET', 'yanit': 'POST', 'durum': 'GET', 'dogrula': 'POST', 'saglik': 'GET'}
+    _YONTEMLER = {'baslat': 'POST', 'istek': 'GET', 'yanit': 'POST', 'durum': 'GET', 'dogrula': 'POST', 'saglik': 'GET',
+                  'ben': 'GET', 'cikis': 'POST'}
 
     def __init__(self, koken, giris_yapildi=None, alan=None, ad='', istenenler=('ad',), zorunlu=(), yalniz_yerel=False,
-                 onek='/and-giris', depo=None, gelistirici=False, saat=None):
+                 onek='/and-giris', depo=None, gelistirici=False, saat=None, oturum=None, oturum_anahtari=None):
         self.koken = _koken_normalize(koken, gelistirici)
-        if not callable(giris_yapildi):
-            raise ValueError('giris_yapildi işlevi gerekli (doğrulanan kullanıcıyla oturumu site açar)')
+        if giris_yapildi is not None and not callable(giris_yapildi):
+            raise ValueError('giris_yapildi bir işlev olmalı')
+        oturum = giris_yapildi is None if oturum is None else bool(oturum)
+        if not oturum and giris_yapildi is None:
+            raise ValueError('giris_yapildi işlevi gerekli (oturum=False iken doğrulanan kullanıcıyla oturumu site açar)')
+        self._anahtar, self.oturum_durumu = _oturum_anahtari_sec(oturum_anahtari) if oturum else (None, 'yok')
         if not isinstance(onek, str) or not onek.startswith('/') or onek.endswith('/'):
             raise ValueError('onek "/" ile başlamalı ve onunla bitmemeli: %r' % onek)
         self.alan = str(alan or _ana_bilgisayar(self.koken)).lower()
@@ -503,9 +556,9 @@ class AndGiris:
     def _simdi(self):
         return int(self.saat())
 
-    # İsteği çerçeveden bağımsız işler; giris_yapildi(kullanici) çağrılması
-    # gerekiyorsa 'giris' alanında kullanıcıyı döndürür.
-    def _isle(self, yontem, yol, sorgu, govde, cerez, ip):
+    # İsteği çerçeveden bağımsız işler; giriş yapılacaksa (yanıt, kullanıcı)
+    # döndürür, kullanıcıyı _girisi_tamamla siteye verir.
+    def _isle(self, yontem, yol, sorgu, govde, cerez_basligi, ip, origin=''):
         if yol == '/.well-known/and-giris.json':
             if yontem not in ('GET', 'HEAD'):
                 return _hata(405, 'bicim', 'yalnızca GET'), None
@@ -515,11 +568,65 @@ class AndGiris:
         if not yol.startswith(self.onek + '/'):
             return None, None
         uc = yol[len(self.onek) + 1:]
-        if uc not in self._YONTEMLER:
+        if uc not in self._YONTEMLER or (uc in ('ben', 'cikis') and self._anahtar is None):
             return None, None
         if yontem != self._YONTEMLER[uc] and not (self._YONTEMLER[uc] == 'GET' and yontem == 'HEAD'):
             return _hata(405, 'bicim', 'yalnızca ' + self._YONTEMLER[uc]), None
-        return getattr(self, '_' + uc)(sorgu, govde, cerez, ip)
+        if uc == 'ben':
+            return _json(200, {'kullanici': self._oturum_coz(_cerez_degeri(cerez_basligi, OTURUM_CEREZI))}), None
+        if uc == 'cikis':
+            return self._cikis(sorgu, origin), None
+        return getattr(self, '_' + uc)(sorgu, govde, self._cerez_oku(cerez_basligi), ip)
+
+    # ── Hazır oturum: imzalı and_giris_oturum çerezi ──
+
+    def _oturum_imzasi(self, yuk):
+        veri = ('AND-GIRIS/oturum/1\x00%s\x00%s' % (self.koken, yuk)).encode('utf-8')
+        return _b64u(hmac.new(self._anahtar, veri, hashlib.sha256).digest())
+
+    def _oturum_nitelikleri(self, omur):
+        return 'Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s' % (omur, '; Secure' if self._guvenli else '')
+
+    def _oturum_cerezi(self, kul):
+        v = dict(kul)
+        v['bitis'] = self._simdi() + OTURUM_OMRU
+        yuk = _b64u(json.dumps(v, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+        return '%s=%s.%s; %s' % (OTURUM_CEREZI, yuk, self._oturum_imzasi(yuk), self._oturum_nitelikleri(OTURUM_OMRU))
+
+    def _oturum_coz(self, deger):
+        if self._anahtar is None:
+            return None
+        yuk, nokta, imza = deger.partition('.')
+        if not yuk or not nokta or not hmac.compare_digest(imza.encode('ascii', 'replace'), self._oturum_imzasi(yuk).encode('ascii')):
+            return None
+        try:
+            v = json.loads((_b64u_coz(yuk) or b'').decode('utf-8'))
+        except ValueError:
+            return None
+        if not isinstance(v, dict) or not isinstance(v.get('kimlik'), str) or type(v.get('bitis')) is not int \
+                or v['bitis'] < self._simdi():
+            return None
+        k = {'kimlik': v['kimlik']}
+        for a in ('ad', 'and_kimligi'):
+            if v.get(a):
+                k[a] = v[a]
+        k['kanal'] = v.get('kanal')
+        return k
+
+    def kullanici(self, istek):
+        """Hazır oturumdaki kullanıcı ({'kimlik', 'ad'?, 'and_kimligi'?, 'kanal'}) ya da None.
+
+        istek: WSGI environ, Flask request ya da Django HttpRequest.
+        """
+        return self._oturum_coz(_cerez_degeri(_istek_cerezleri(istek), OTURUM_CEREZI))
+
+    def _cikis(self, sorgu, origin):
+        if origin and origin != 'null' and origin != self.koken:
+            return _hata(403, 'koken', 'çıkış yalnızca bu sitenin sayfasından istenebilir')
+        sonra = (sorgu.get('sonra') or ['/'])[0]
+        gecerli = sonra.startswith('/') and sonra[1:2] not in ('/', '\\') and all('!' <= c <= '~' for c in sonra)
+        return _Yanit(303, b'', [('Location', sonra if gecerli else '/'), ('Cache-Control', 'no-store'),
+                                 ('Set-Cookie', '%s=; %s' % (OTURUM_CEREZI, self._oturum_nitelikleri(0)))])
 
     def _acik_mi(self, k):
         return k['durum'] == 'bekliyor' and self._simdi() <= _iso_coz(k['istek']['bitis'])
@@ -624,28 +731,25 @@ class AndGiris:
         return _json(200, {'kullanici': kul}), kul
 
     def _saglik(self, sorgu, govde, cerez, ip):
-        return _json(200, {'surum': SURUM, 'koken': self.koken, 'alan': self.alan, 'saat': self._simdi(), 'kesif': True},
-                     [('Access-Control-Allow-Origin', '*')]), None
+        return _json(200, {'surum': SURUM, 'koken': self.koken, 'alan': self.alan, 'saat': self._simdi(), 'kesif': True,
+                           'oturum': self.oturum_durumu}, [('Access-Control-Allow-Origin', '*')]), None
 
     def _girisi_tamamla(self, y, kul, istek):
         if kul is None:
             return y
         try:
-            ek = self.giris_yapildi(kul, istek)
+            ek = self.giris_yapildi(kul, istek) if self.giris_yapildi else None
         except Exception as e:  # site girişi reddetti
             return _hata(403, 'site', str(e))
         y.basliklar.extend(ek or [])
+        if self._anahtar is not None:
+            y.basliklar.append(('Set-Cookie', self._oturum_cerezi(kul)))
         return y
 
     @staticmethod
     def _cerez_oku(baslik):
-        try:
-            c = SimpleCookie()
-            c.load(baslik or '')
-            v = c[CEREZ].value if CEREZ in c else ''
-        except Exception:
-            v = ''
-        return v if 32 <= len(v) <= 64 else ''
+        v = _cerez_degeri(baslik, CEREZ)
+        return v if 32 <= len(v) <= 64 and v.isascii() and v.replace('-', '').replace('_', '').isalnum() else ''
 
     # ── WSGI ──
 
@@ -679,7 +783,8 @@ class AndGiris:
                 return _hata(413, 'bicim', 'gövde çok büyük')
             govde = environ['wsgi.input'].read(uzunluk) if uzunluk else b''
         y, kul = self._isle(yontem, environ.get('PATH_INFO', '/'), parse_qs(environ.get('QUERY_STRING', '')), govde,
-                            self._cerez_oku(environ.get('HTTP_COOKIE')), environ.get('REMOTE_ADDR', ''))
+                            environ.get('HTTP_COOKIE') or '', environ.get('REMOTE_ADDR', ''),
+                            environ.get('HTTP_ORIGIN', ''))
         if y is None:
             return None
         return self._girisi_tamamla(y, kul, environ)
@@ -698,7 +803,8 @@ class AndGiris:
                 y = _hata(413, 'bicim', 'gövde çok büyük')
             else:
                 y, kul = self._isle(request.method, yol, parse_qs(request.query_string.decode('latin-1')), govde,
-                                    self._cerez_oku(request.headers.get('Cookie')), request.remote_addr or '')
+                                    request.headers.get('Cookie') or '', request.remote_addr or '',
+                                    request.headers.get('Origin') or '')
                 if y is None:
                     return Response('404', status=404)
                 y = self._girisi_tamamla(y, kul, request)
@@ -721,7 +827,8 @@ class AndGiris:
             yol = request.path
             govde = request.body if request.method == 'POST' else b''
             y, kul = self._isle(request.method, yol, parse_qs(request.META.get('QUERY_STRING', '')), govde,
-                                self._cerez_oku(request.META.get('HTTP_COOKIE')), request.META.get('REMOTE_ADDR', ''))
+                                request.META.get('HTTP_COOKIE') or '', request.META.get('REMOTE_ADDR', ''),
+                                request.META.get('HTTP_ORIGIN', ''))
             if y is None:
                 return HttpResponse('404', status=404)
             y = self._girisi_tamamla(y, kul, request)

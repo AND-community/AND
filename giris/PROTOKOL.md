@@ -147,7 +147,12 @@ söylenmelidir.
 | `POST <önek>/yanit` | AND | Belgeyi doğrula (`{belge}`), isteği "tamam" yap |
 | `GET <önek>/durum?id=` | Sayfa | `bekliyor` / `tamam` / `suresi_doldu`; `tamam`'da giriş yapılır |
 | `POST <önek>/dogrula` | Sayfa | Yerel köprüden gelen belgeyi doğrula (`{belge}`), giriş yap |
-| `GET <önek>/saglik` | Herkes | `{surum, koken, alan, saat, kesif}`; kurulum denetleyicisi için |
+| `GET <önek>/saglik` | Herkes | `{surum, koken, alan, saat, kesif, oturum}`; kurulum denetleyicisi için (`oturum`: `kalici`, `gecici` ya da `yok`) |
+| `GET <önek>/ben` | Sayfa | Hazır oturumdaki kullanıcı: `{kullanici}` ya da `{kullanici: null}` (yalnızca hazır oturumda) |
+| `POST <önek>/cikis?sonra=` | Sayfa | Hazır oturumu kapatır, `sonra`'daki yola (`303`) gider; başka kökenden gelen istek `403` (yalnızca hazır oturumda) |
+
+Hazır oturum protokolün parçası değildir, kütüphanelerin kolaylığıdır: site kendi hesaplarını
+kullanmıyorsa kütüphane girişten sonra imzalı bir `and_giris_oturum` çerezi (30 gün) koyar.
 
 Hata yanıtları `{"hata": "<kod>", "ileti": "…"}` biçimindedir; kodlar yukarıdakilere ek olarak `sinir`
 (deneme sınırı), `bulunamadi`, `cerez` (istek bu tarayıcıda başlatılmamış) ve `site` (belge geçerli ama

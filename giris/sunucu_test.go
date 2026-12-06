@@ -15,7 +15,7 @@ import (
 // girisler'e yazılır.
 type testSitesi struct {
 	t        *testing.T
-	h        http.Handler
+	h        *Site
 	girisler []Kullanici
 	simdi    time.Time
 }
@@ -225,15 +225,16 @@ func TestIsleyici_KesifVeSaglik(t *testing.T) {
 	}
 	w = s.istek("GET", "/and-giris/saglik", "", nil)
 	var sg struct {
-		Surum int    `json:"surum"`
-		Koken string `json:"koken"`
-		Alan  string `json:"alan"`
-		Saat  int64  `json:"saat"`
-		Kesif bool   `json:"kesif"`
+		Surum  int    `json:"surum"`
+		Koken  string `json:"koken"`
+		Alan   string `json:"alan"`
+		Saat   int64  `json:"saat"`
+		Kesif  bool   `json:"kesif"`
+		Oturum string `json:"oturum"`
 	}
 	json.Unmarshal(w.Body.Bytes(), &sg)
 	if w.Code != 200 || w.Header().Get("Access-Control-Allow-Origin") != "*" || sg.Surum != 1 || sg.Koken != "https://ornek.com" ||
-		sg.Alan != "ornek.com" || sg.Saat != t0.Unix() || !sg.Kesif {
+		sg.Alan != "ornek.com" || sg.Saat != t0.Unix() || !sg.Kesif || sg.Oturum != "yok" {
 		t.Errorf("sağlık %d %s", w.Code, w.Body)
 	}
 	_, _, by := s.baslat()
@@ -266,7 +267,7 @@ func TestIsleyici_YanlisAyar(t *testing.T) {
 		ileti string
 	}{
 		{Ayar{Koken: "http://ornek.com", GirisYapildi: gir}, "https"},
-		{Ayar{Koken: "https://ornek.com"}, "GirisYapildi"},
+		{Ayar{Koken: "https://ornek.com", OturumAnahtari: "kisa"}, "OturumAnahtari"},
 		{Ayar{Koken: "https://ornek.com", Alan: "baska.com", GirisYapildi: gir}, "alan"},
 		{Ayar{Koken: "https://ornek.com", Istenenler: []string{"eposta"}, GirisYapildi: gir}, "eposta"},
 		{Ayar{Koken: "https://ornek.com", Onek: "and-giris/", GirisYapildi: gir}, "Onek"},

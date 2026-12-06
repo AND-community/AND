@@ -6,17 +6,16 @@
  * yönlendirme ayarı gerekmez: bu dosya hem kütüphane hem uç noktadır
  * (and-giris.php?u=baslat …).
  *
- * Kurulum (üç adım):
+ * Kurulum:
  *   1. and-giris.php ve and-giris.js'i sitenin köküne koy.
  *   2. Yanına and-giris-ayar.php yaz (and-giris-ayar.ornek.php'den kopyala):
- *        AndGiris::ayarla([
- *            'koken' => 'https://ornek.com',
- *            'giris_yapildi' => function (array $kullanici) {
- *                session_start();
- *                $_SESSION['kullanici'] = $kullanici['kimlik'];
- *            },
- *        ]);
+ *        AndGiris::ayarla(['koken' => 'https://ornek.com', 'ad' => 'Örnek Mağaza']);
  *   3. Giriş sayfana:  <?php require 'and-giris.php'; AndGiris::dugme(['sonra' => '/hesabim.php']); ?>
+ *   4. Sayfalarında:   $kullanici = AndGiris::kullanici();  // null ya da ['kimlik' => …, 'ad' => …]
+ *      Çıkış formu:    <form method="post" action="<?= htmlspecialchars(AndGiris::cikisAdresi('/')) ?>">
+ *
+ * Sitenin kendi hesapları varsa 'giris_yapildi' => function (array $kullanici)
+ * hesabı bulur ya da açar (o zaman hazır oturum kapanır).
  *
  * Protokol: https://github.com/AND-community/AND/blob/main/giris/PROTOKOL.md
  * Lisans: MIT (giris/LICENSE).
@@ -62,18 +61,27 @@ final class AndGiris
     const KOD_DENEME_SINIRI = 5;
     const IP_DAKIKA_SINIRI = 30;
     const CEREZ = 'and_giris';
+    const OTURUM_CEREZI = 'and_giris_oturum';
+    const OTURUM_OMRU = 2592000; // 30 gün
+    const ANAHTAR_SINIRI = 32;
     const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
     const PEER_ONEKI = "\x00\x24\x08\x01\x12\x20";
 
     /** @var array|null */
     private static $ayar = null;
+    /** @var string|null depo klasöründeki oturum anahtarı (istek boyunca) */
+    private static $dosyaAnahtari = null;
 
     // ── Ayar ──
 
     /**
      * Ayarları denetleyip saklar. Anahtarlar: koken (zorunlu), giris_yapildi
-     * (zorunlu; function (array $kullanici)), alan, ad, istenenler (['ad']),
+     * (sitenin kendi hesapları için: function (array $kullanici); hesabı bulur ya
+     * da açar, istisna fırlatırsa giriş reddedilir), oturum (hazır oturum;
+     * varsayılanı giris_yapildi yoksa açık), oturum_anahtari (en az 32 karakter;
+     * yoksa AND_GIRIS_ANAHTAR, o da yoksa depo klasöründe üretilir), alan, ad,
+     * istenenler (['ad']),
      * zorunlu, yalniz_yerel, depo_klasoru, gelistirici, saat (function (): int),
      * adres (bu dosyanın URL yolu), js (and-giris.js'in adresi), well_known
      * (site /.well-known/and-giris.json'u sunuyorsa true), uc_adresi (uçların
@@ -85,8 +93,25 @@ final class AndGiris
     {
         $gel = !empty($a['gelistirici']);
         $koken = self::kokenNormalize((string)($a['koken'] ?? ''), $gel);
-        if (!isset($a['giris_yapildi']) || !is_callable($a['giris_yapildi'])) {
-            throw new InvalidArgumentException('giris_yapildi işlevi gerekli (doğrulanan kullanıcıyla oturumu site açar)');
+        $giris = $a['giris_yapildi'] ?? null;
+        if ($giris !== null && !is_callable($giris)) {
+            throw new InvalidArgumentException('giris_yapildi bir işlev olmalı');
+        }
+        $oturum = isset($a['oturum']) ? (bool)$a['oturum'] : $giris === null;
+        if (!$oturum && $giris === null) {
+            throw new InvalidArgumentException("giris_yapildi işlevi gerekli ('oturum' => false iken doğrulanan kullanıcıyla oturumu site açar)");
+        }
+        $anahtar = '';
+        if ($oturum) {
+            $anahtar = (string)($a['oturum_anahtari'] ?? '');
+            $kaynak = 'oturum_anahtari';
+            if ($anahtar === '') {
+                $anahtar = (string)getenv('AND_GIRIS_ANAHTAR');
+                $kaynak = 'AND_GIRIS_ANAHTAR';
+            }
+            if ($anahtar !== '' && strlen($anahtar) < self::ANAHTAR_SINIRI) {
+                throw new InvalidArgumentException($kaynak . ' en az ' . self::ANAHTAR_SINIRI . ' karakter olmalı (rastgele bir dize; üretmek için: php -r "echo bin2hex(random_bytes(32));")');
+            }
         }
         $alan = strtolower((string)($a['alan'] ?? self::anaBilgisayar($koken)));
         self::alanDenetle($koken, $alan);
@@ -124,7 +149,10 @@ final class AndGiris
             'zorunlu' => $zorunlu,
             'yalniz_yerel' => !empty($a['yalniz_yerel']),
             'depo' => (string)($a['depo_klasoru'] ?? (sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'and-giris-' . substr(sha1($koken), 0, 12))),
-            'giris_yapildi' => $a['giris_yapildi'],
+            'depo_varsayilan' => !isset($a['depo_klasoru']),
+            'giris_yapildi' => $giris,
+            'oturum' => $oturum,
+            'oturum_anahtari' => $anahtar,
             'saat' => $a['saat'] ?? null,
             'adres' => $adres,
             'js' => (string)($a['js'] ?? (rtrim(dirname($adres), '/\\') . '/and-giris.js')),
@@ -132,6 +160,7 @@ final class AndGiris
             'uc_adresi' => $uc,
             'kesif_yolu' => (string)($a['kesif_yolu'] ?? ''),
         ];
+        self::$dosyaAnahtari = null;
     }
 
     /** Uç noktanın kökene göre adresi (ör. /and-giris.php?u=istek). */
@@ -215,6 +244,115 @@ final class AndGiris
             }
         }
         echo '<script src="' . $h($a['js']) . '" defer></script><div data-and-giris' . $nit . '></div>';
+    }
+
+    // ── Hazır oturum ──
+
+    /**
+     * Hazır oturumdaki kullanıcı (['kimlik', 'ad'?, 'and_kimligi'?, 'kanal']) ya
+     * da null. Sayfanın herhangi bir yerinde çağrılabilir (çerezi yalnızca okur).
+     */
+    public static function kullanici(): ?array
+    {
+        $a = self::ayar();
+        if (!$a['oturum']) {
+            return null;
+        }
+        $c = (string)($_COOKIE[self::OTURUM_CEREZI] ?? '');
+        $i = strpos($c, '.');
+        if ($i === false || $i === 0) {
+            return null;
+        }
+        $yuk = substr($c, 0, $i);
+        if (!hash_equals(self::oturumImzasi($yuk), substr($c, $i + 1))) {
+            return null;
+        }
+        $ham = self::b64uCoz($yuk);
+        $v = $ham === null ? null : json_decode($ham, true);
+        if (!is_array($v) || !is_string($v['kimlik'] ?? null) || !is_int($v['bitis'] ?? null) || $v['bitis'] < self::simdi()) {
+            return null;
+        }
+        $k = ['kimlik' => $v['kimlik']];
+        foreach (['ad', 'and_kimligi'] as $x) {
+            if (isset($v[$x]) && is_string($v[$x]) && $v[$x] !== '') {
+                $k[$x] = $v[$x];
+            }
+        }
+        $k['kanal'] = (string)($v['kanal'] ?? '');
+        return $k;
+    }
+
+    /** Çıkış formunun adresi (method="post"); çıkıştan sonra $sonra'ya (bu sitenin bir yolu) gidilir. */
+    public static function cikisAdresi(string $sonra = '/'): string
+    {
+        $u = self::uc('cikis');
+        return $u . (strpos($u, '?') === false ? '?' : '&') . 'sonra=' . rawurlencode($sonra);
+    }
+
+    /** Hazır oturumun anahtarı: ayardan, AND_GIRIS_ANAHTAR'dan ya da depo klasöründe bir kez üretilen. */
+    private static function oturumAnahtari(): string
+    {
+        $a = self::ayar();
+        if ($a['oturum_anahtari'] !== '') {
+            return $a['oturum_anahtari'];
+        }
+        if (self::$dosyaAnahtari === null) {
+            $d = self::depoKlasoru() . DIRECTORY_SEPARATOR;
+            // Kendi kilidi: depo kilidi tutulurken de (girisYap) çağrılabilir.
+            $kilit = fopen($d . 'anahtar-kilit', 'c');
+            flock($kilit, LOCK_EX);
+            try {
+                $k = is_file($d . 'oturum-anahtari') ? trim((string)file_get_contents($d . 'oturum-anahtari')) : '';
+                if (strlen($k) < self::ANAHTAR_SINIRI) {
+                    $k = self::b64u(random_bytes(32));
+                    file_put_contents($d . 'oturum-anahtari', $k);
+                    @chmod($d . 'oturum-anahtari', 0600);
+                }
+            } finally {
+                flock($kilit, LOCK_UN);
+                fclose($kilit);
+            }
+            self::$dosyaAnahtari = $k;
+        }
+        return self::$dosyaAnahtari;
+    }
+
+    private static function oturumImzasi(string $yuk): string
+    {
+        return self::b64u(hash_hmac('sha256', "AND-GIRIS/oturum/1\x00" . self::ayar()['koken'] . "\x00" . $yuk, self::oturumAnahtari(), true));
+    }
+
+    private static function oturumCereziYaz(string $deger, int $omur): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+        setcookie(self::OTURUM_CEREZI, $deger, ['expires' => $omur > 0 ? time() + $omur : 1, 'path' => '/',
+            'secure' => strpos(self::ayar()['koken'], 'https://') === 0, 'httponly' => true, 'samesite' => 'Lax']);
+    }
+
+    private static function oturumAc(array $kul): void
+    {
+        $yuk = self::b64u(self::json($kul + ['bitis' => self::simdi() + self::OTURUM_OMRU]));
+        self::oturumCereziYaz($yuk . '.' . self::oturumImzasi($yuk), self::OTURUM_OMRU);
+    }
+
+    private static function cikis(): void
+    {
+        $o = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+        if ($o !== '' && $o !== 'null' && $o !== self::ayar()['koken']) {
+            self::hata(403, 'koken', 'çıkış yalnızca bu sitenin sayfasından istenebilir');
+            return;
+        }
+        $sonra = (string)($_GET['sonra'] ?? '/');
+        if (!preg_match('#^/(?![/\\\\])[!-~]*$#', $sonra)) {
+            $sonra = '/';
+        }
+        self::oturumCereziYaz('', 0);
+        if (!headers_sent()) {
+            header('Cache-Control: no-store');
+            header('Location: ' . $sonra, true, 303);
+        }
     }
 
     /** Keşif belgesi (site .well-known/and-giris.json'u kendisi sunacaksa içeriği budur). */
@@ -512,7 +650,24 @@ final class AndGiris
         if (!is_dir($d) && !@mkdir($d, 0700, true) && !is_dir($d)) {
             throw new RuntimeException("depo klasörü oluşturulamadı: $d");
         }
+        // Varsayılan klasör ortak geçici klasördedir: başka bir kullanıcı onu
+        // önceden herkese açık oluşturduysa bekleyen girişlere ve oturum
+        // anahtarına dokunabilir. Yalnızca bu sürecin kullanıcısına aitse kullanılır.
+        if (self::ayar()['depo_varsayilan'] && DIRECTORY_SEPARATOR === '/' && !self::klasorOzelMi($d)) {
+            throw new RuntimeException("depo klasörü ($d) başka kullanıcılara açık ya da başkasına ait; onu silin ya da 'depo_klasoru' ile yalnızca sitenin okuyabildiği bir klasör verin");
+        }
         return $d;
+    }
+
+    /** Klasör yalnızca bu sürecin kullanıcısına mı açık (grup ve diğerleri hiçbir izne sahip değil). */
+    private static function klasorOzelMi(string $d): bool
+    {
+        clearstatcache(true, $d);
+        $izin = @fileperms($d);
+        if ($izin === false || ($izin & 0077) !== 0) {
+            return false;
+        }
+        return !function_exists('posix_geteuid') || @fileowner($d) === posix_geteuid();
     }
 
     /** İşlemi depo kilidiyle çalıştırır. */
@@ -595,6 +750,9 @@ final class AndGiris
             $a = self::ayar();
             $u = $u ?? (string)($_GET['u'] ?? '');
             $yontemler = ['kesif' => 'GET', 'baslat' => 'POST', 'istek' => 'GET', 'yanit' => 'POST', 'durum' => 'GET', 'dogrula' => 'POST', 'saglik' => 'GET'];
+            if ($a['oturum']) {
+                $yontemler += ['ben' => 'GET', 'cikis' => 'POST'];
+            }
             if (!isset($yontemler[$u])) {
                 http_response_code(404);
                 echo '404';
@@ -622,7 +780,7 @@ final class AndGiris
                     return;
                 case 'saglik':
                     self::yanit(200, ['surum' => self::SURUM, 'koken' => $a['koken'], 'alan' => $a['alan'], 'saat' => self::simdi(), 'kesif' => true,
-                        'sodium' => function_exists('sodium_crypto_sign_verify_detached')], ['Access-Control-Allow-Origin: *']);
+                        'oturum' => $a['oturum'] ? 'kalici' : 'yok', 'sodium' => function_exists('sodium_crypto_sign_verify_detached')], ['Access-Control-Allow-Origin: *']);
                     return;
                 case 'baslat':
                     self::baslat();
@@ -638,6 +796,12 @@ final class AndGiris
                     return;
                 case 'dogrula':
                     self::dogrula($govde);
+                    return;
+                case 'ben':
+                    self::yanit(200, ['kullanici' => self::kullanici()]);
+                    return;
+                case 'cikis':
+                    self::cikis();
                     return;
             }
         } catch (Throwable $e) {
@@ -762,11 +926,17 @@ final class AndGiris
         $k['durum'] = 'kullanildi';
         $k['kullanici'] = $kul;
         self::kayitYaz($d, $k);
+        $a = self::ayar();
         try {
-            (self::ayar()['giris_yapildi'])($kul);
+            if ($a['giris_yapildi'] !== null) {
+                ($a['giris_yapildi'])($kul);
+            }
         } catch (Throwable $e) {
             self::hata(403, 'site', $e->getMessage());
             return false;
+        }
+        if ($a['oturum']) {
+            self::oturumAc($kul);
         }
         return true;
     }

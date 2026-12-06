@@ -15,7 +15,17 @@
 // (KanitUret).
 //
 // Bu paket hem AND'ın kendisince (belge üretmek için) hem de Go ile yazılmış
-// siteler için (Isleyici, Dogrula) kullanılır. Protokolün sitelere yönelik
+// siteler için (Isleyici, Dogrula) kullanılır. Bir sitenin en kısa kurulumu:
+//
+//	site, err := giris.Isleyici(giris.Ayar{Koken: "https://ornek.com", Ad: "Örnek Mağaza"})
+//	…
+//	mux.Handle("/.well-known/and-giris.json", site)
+//	mux.Handle("/and-giris/", site)
+//	// Sayfada: k, ok := site.Kullanicisi(r)
+//
+// Ayar.GirisYapildi verilmezse Site ziyaretçiyi kendisi oturumda tutar (imzalı
+// and_giris_oturum çerezi); sitenin kendi hesapları varsa GirisYapildi hesabı
+// bulur ya da açar. Protokolün sitelere yönelik
 // tanımı PROTOKOL.md'dedir; diğer dillerdeki kütüphaneler testdata/
 // vektorler.json'daki test vektörleriyle aynı sonucu verir.
 package giris

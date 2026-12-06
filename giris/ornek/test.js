@@ -19,7 +19,11 @@ test('örnek site: sayfalar, keşif, sağlık, kitaplık', async () => {
     assert.equal(r.status, 200);
     assert.equal((await r.json()).yanit_adresi, koken + '/and-giris/yanit');
     r = await fetch(taban + '/and-giris/saglik');
-    assert.equal((await r.json()).surum, 1);
+    const saglik = await r.json();
+    assert.equal(saglik.surum, 1);
+    assert.equal(saglik.oturum, process.env.AND_GIRIS_ANAHTAR ? 'kalici' : 'gecici', 'hazır oturum açık');
+    r = await fetch(taban + '/and-giris/ben');
+    assert.deepEqual(await r.json(), { kullanici: null });
     r = await fetch(taban + '/and-giris.js');
     assert.equal(r.status, 200);
     assert.match(r.headers.get('content-type'), /javascript/);

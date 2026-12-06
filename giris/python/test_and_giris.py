@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import unittest
+from urllib.parse import quote
 from wsgiref.util import setup_testing_defaults
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -261,7 +262,8 @@ class AkisTestleri(unittest.TestCase):
         self.assertEqual(r['json'], {'surum': 1, 'ad': 'Örnek', 'istek_adresi': 'https://ornek.com/and-giris/istek',
                                      'yanit_adresi': 'https://ornek.com/and-giris/yanit'})
         r = s.iste('GET', '/and-giris/saglik')
-        self.assertEqual(r['json'], {'surum': 1, 'koken': 'https://ornek.com', 'alan': 'ornek.com', 'saat': T0, 'kesif': True})
+        self.assertEqual(r['json'], {'surum': 1, 'koken': 'https://ornek.com', 'alan': 'ornek.com', 'saat': T0, 'kesif': True,
+                                     'oturum': 'yok'})
         _, _, y = s.baslat()
         self.assertEqual((y['kesif'], y['kesif_yolu']), ('https://ornek.com/.well-known/and-giris.json', 'ornek.com'))
         self.assertEqual(s.iste('GET', '/baska')['kod'], 404)
@@ -275,7 +277,8 @@ class AkisTestleri(unittest.TestCase):
     def test_yanlis_ayar(self):
         gir = lambda k, i: None  # noqa: E731
         for ayar, ileti in ((dict(koken='http://ornek.com', giris_yapildi=gir), 'https'),
-                            (dict(koken='https://ornek.com'), 'giris_yapildi'),
+                            (dict(koken='https://ornek.com', oturum=False), 'giris_yapildi'),
+                            (dict(koken='https://ornek.com', giris_yapildi='hesap'), 'giris_yapildi'),
                             (dict(koken='https://ornek.com', alan='baska.com', giris_yapildi=gir), 'alan'),
                             (dict(koken='https://ornek.com', istenenler=['eposta'], giris_yapildi=gir), 'eposta'),
                             (dict(koken='https://ornek.com', onek='and-giris/', giris_yapildi=gir), 'onek')):
@@ -297,6 +300,156 @@ class AkisTestleri(unittest.TestCase):
         self.assertEqual(cerez2, cerez)
         for ist in (istek1, istek2):
             self.assertEqual(s.iste('POST', '/and-giris/dogrula', cerez=cerez, govde={'belge': belge(ist, 'yerel')})['kod'], 200)
+
+
+ANAHTAR = 'test-anahtari-test-anahtari-test-anahtari'
+
+
+def oturum_cerezi(r):
+    for k, v in r['basliklar']:
+        if k.lower() == 'set-cookie' and v.startswith('and_giris_oturum='):
+            return v
+    return None
+
+
+def oturum_degeri(r):
+    sc = oturum_cerezi(r)
+    return sc.split(';')[0].split('=', 1)[1] if sc else None
+
+
+class _Ortam:
+    """AND_GIRIS_ANAHTAR'ı test süresince değiştirir."""
+
+    def __init__(self, deger):
+        self.deger = deger
+
+    def __enter__(self):
+        self.eski = os.environ.pop('AND_GIRIS_ANAHTAR', None)
+        if self.deger is not None:
+            os.environ['AND_GIRIS_ANAHTAR'] = self.deger
+
+    def __exit__(self, *a):
+        os.environ.pop('AND_GIRIS_ANAHTAR', None)
+        if self.eski is not None:
+            os.environ['AND_GIRIS_ANAHTAR'] = self.eski
+
+
+class OturumTestleri(unittest.TestCase):
+    def test_hazir_oturum(self):
+        s = TestSitesi(giris_yapildi=None, oturum_anahtari=ANAHTAR)
+        istek, cerez, _ = s.baslat()
+        r = s.iste('POST', '/and-giris/dogrula', cerez=cerez, govde={'belge': belge(istek, 'yerel')})
+        self.assertEqual(r['kod'], 200, r)
+        self.assertRegex(oturum_cerezi(r), r'^and_giris_oturum=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure$')
+        deger = oturum_degeri(r)
+        beklenen = {'kimlik': VEKTORLER['alan_vektorleri'][0]['sub'], 'ad': 'Umut', 'kanal': 'yerel'}
+
+        r = s.iste('GET', '/and-giris/ben', basliklar={'Cookie': 'x=1; and_giris_oturum=' + deger})
+        self.assertEqual(r['kod'], 200, r)
+        self.assertEqual(r['json'], {'kullanici': beklenen})
+        self.assertIn(('Cache-Control', 'no-store'), r['basliklar'])
+        self.assertFalse([k for k, _ in r['basliklar'] if k == 'Access-Control-Allow-Origin'])
+        self.assertEqual(s.uyg.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + deger}), beklenen)
+
+        class Flaskvari:
+            headers = {'Cookie': 'and_giris_oturum=' + deger}
+
+        class Djangovari:
+            META = {'HTTP_COOKIE': 'bozuk="a;b"; and_giris_oturum=' + deger}
+
+        self.assertEqual(s.uyg.kullanici(Flaskvari()), beklenen)
+        self.assertEqual(s.uyg.kullanici(Djangovari()), beklenen)
+
+        # Değiştirilmiş, eksik ya da süresi geçmiş çerez kimseyi tanıtmaz.
+        yuk, imza = deger.split('.')
+        y = json.loads(base64.urlsafe_b64decode(yuk + '=' * (-len(yuk) % 4)))
+        y['kimlik'] = 'A' * 43
+        sahte = b64u(json.dumps(y).encode()) + '.' + imza
+        for c in (sahte, yuk, yuk + '.', 'bozuk', ''):
+            self.assertIsNone(s.uyg.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + c}), c)
+        self.assertEqual(s.iste('GET', '/and-giris/ben', basliklar={'Cookie': 'and_giris_oturum=' + sahte})['json'], {'kullanici': None})
+        self.assertIsNone(s.uyg.kullanici({}))
+        s.simdi = T0 + 30 * 86400 - 1
+        self.assertIsNotNone(s.uyg.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + deger}))
+        s.simdi = T0 + 30 * 86400 + 1
+        self.assertIsNone(s.uyg.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + deger}))
+        s.simdi = T0
+
+        # Çıkış: yalnızca POST, başka kökenden değil; ?sonra yalnızca bu sitenin yolu.
+        self.assertEqual(s.iste('GET', '/and-giris/cikis')['kod'], 405)
+        r = s.iste('POST', '/and-giris/cikis', basliklar={'Origin': 'https://kotu.com', 'Cookie': 'and_giris_oturum=' + deger})
+        self.assertEqual(r['kod'], 403)
+        self.assertIsNone(oturum_cerezi(r))
+        r = s.iste('POST', '/and-giris/cikis?sonra=%2Fhesap%3Fa%3D1', basliklar={'Origin': 'https://ornek.com'})
+        self.assertEqual(r['kod'], 303)
+        self.assertIn(('Location', '/hesap?a=1'), r['basliklar'])
+        self.assertEqual(oturum_cerezi(r), 'and_giris_oturum=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure')
+        for sonra in ('//kotu.com', '/\\kotu.com', 'https://kotu.com', 'hesap', '/a\r\nX: y'):
+            r = s.iste('POST', '/and-giris/cikis?sonra=' + quote(sonra, safe=''))
+            self.assertEqual(r['kod'], 303, sonra)
+            self.assertIn(('Location', '/'), r['basliklar'])
+
+    def test_kodla_giriste_cerez_durumda(self):
+        s = TestSitesi(giris_yapildi=None, oturum_anahtari=ANAHTAR)
+        istek, cerez, _ = s.baslat()
+        r = s.iste('POST', '/and-giris/yanit', govde={'belge': belge(istek, 'baglanti')})
+        self.assertEqual(r['kod'], 200, r)
+        self.assertIsNone(oturum_cerezi(r), "AND'ın isteğine oturum çerezi verilmez")
+        r = s.iste('GET', '/and-giris/durum?id=' + istek['id'], cerez=cerez)
+        self.assertEqual(r['json']['durum'], 'tamam', r)
+        self.assertEqual(s.uyg.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + oturum_degeri(r)})['kanal'], 'baglanti')
+
+    def test_giris_yapildi_ile(self):
+        s = TestSitesi()
+        self.assertEqual(s.iste('GET', '/and-giris/ben')['kod'], 404)
+        self.assertEqual(s.iste('POST', '/and-giris/cikis')['kod'], 404)
+        self.assertIsNone(s.uyg.kullanici({}))
+        s2 = TestSitesi(oturum=True, oturum_anahtari=ANAHTAR)
+        istek, cerez, _ = s2.baslat()
+        r = s2.iste('POST', '/and-giris/dogrula', cerez=cerez, govde={'belge': belge(istek, 'yerel')})
+        self.assertEqual(r['kod'], 200, r)
+        self.assertIn(('Set-Cookie', 'oturum=acik; Path=/'), r['basliklar'])
+        self.assertIsNotNone(oturum_cerezi(r))
+
+        def reddet(kullanici, istek):
+            raise ValueError('Kayıt kapalı.')
+
+        s3 = TestSitesi(oturum=True, oturum_anahtari=ANAHTAR, giris_yapildi=reddet)
+        istek, cerez, _ = s3.baslat()
+        r = s3.iste('POST', '/and-giris/dogrula', cerez=cerez, govde={'belge': belge(istek, 'yerel')})
+        self.assertEqual((r['kod'], r['json']['ileti']), (403, 'Kayıt kapalı.'))
+        self.assertIsNone(oturum_cerezi(r))
+
+    def test_anahtar(self):
+        def cerezle(**ayar):
+            s = TestSitesi(giris_yapildi=None, **ayar)
+            istek, cerez, _ = s.baslat()
+            r = s.iste('POST', '/and-giris/dogrula', cerez=cerez, govde={'belge': belge(istek, 'yerel')})
+            return oturum_degeri(r), s.iste('GET', '/and-giris/saglik')['json']['oturum'], s.uyg
+
+        with _Ortam(None):
+            with self.assertRaises(ValueError) as c:
+                and_giris.AndGiris(koken='https://ornek.com', oturum_anahtari='kisa')
+            self.assertIn('oturum_anahtari', str(c.exception))
+        with _Ortam('kisa'):
+            with self.assertRaises(ValueError) as c:
+                and_giris.AndGiris(koken='https://ornek.com')
+            self.assertIn('AND_GIRIS_ANAHTAR', str(c.exception))
+        with _Ortam(ANAHTAR):
+            a, durum, _ = cerezle()
+            _, _, b = cerezle()
+            self.assertEqual(durum, 'kalici')
+            self.assertIsNotNone(b.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + a}), 'AND_GIRIS_ANAHTAR paylaşılır')
+            c_, _, _ = cerezle(oturum_anahtari=ANAHTAR + 'x')
+            self.assertIsNone(b.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + c_}), 'ayardaki anahtar ortamdakinden önce gelir')
+            baska = and_giris.AndGiris(koken='https://baska.com')
+            self.assertIsNone(baska.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + a}), 'anahtar başka kökende geçmez')
+        with _Ortam(None):
+            g1, durum, u1 = cerezle()
+            _, _, u2 = cerezle()
+            self.assertEqual(durum, 'gecici')
+            self.assertIsNotNone(u1.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + g1}))
+            self.assertIsNone(u2.kullanici({'HTTP_COOKIE': 'and_giris_oturum=' + g1}))
 
 
 def _var_mi(modul):
@@ -331,6 +484,28 @@ class FlaskTestleri(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         self.assertEqual(len(girisler), 1)
 
+    def test_flask_hazir_oturum(self):
+        import flask
+        giris = and_giris.AndGiris(koken='https://ornek.com', saat=lambda: T0, oturum_anahtari=ANAHTAR)
+        app = flask.Flask(__name__)
+        app.register_blueprint(giris.flask_blueprint())
+
+        @app.route('/hesap')
+        def hesap():
+            k = giris.kullanici(flask.request)
+            return k['ad'] if k else 'misafir'
+
+        c = app.test_client()
+        r = c.post('/and-giris/baslat', json={}, base_url='https://ornek.com')
+        istek = r.get_json()['istek']
+        r = c.post('/and-giris/dogrula', json={'belge': belge(istek, 'yerel')}, base_url='https://ornek.com')
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(c.get('/hesap', base_url='https://ornek.com').get_data(as_text=True), 'Umut')
+        self.assertEqual(c.get('/and-giris/ben', base_url='https://ornek.com').get_json()['kullanici']['ad'], 'Umut')
+        r = c.post('/and-giris/cikis?sonra=/hesap', base_url='https://ornek.com', headers={'Origin': 'https://ornek.com'})
+        self.assertEqual((r.status_code, r.headers['Location']), (303, '/hesap'))
+        self.assertEqual(c.get('/hesap', base_url='https://ornek.com').get_data(as_text=True), 'misafir')
+
 
 @unittest.skipUnless(_var_mi('django'), 'django kurulu değil (CI kurar)')
 class DjangoTestleri(unittest.TestCase):
@@ -354,6 +529,34 @@ class DjangoTestleri(unittest.TestCase):
         r = c.post('/and-giris/dogrula', data=json.dumps({'belge': belge(istek, 'yerel')}), content_type='application/json', secure=True)
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(len(girisler), 1)
+
+    def test_django_hazir_oturum(self):
+        import django
+        from django.conf import settings
+        from django.http import HttpResponse
+        from django.urls import clear_url_caches, path
+        giris = and_giris.AndGiris(koken='https://ornek.com', saat=lambda: T0, oturum_anahtari=ANAHTAR)
+        if not settings.configured:
+            settings.configure(DEBUG=True, ALLOWED_HOSTS=['*'], ROOT_URLCONF=__name__, SECRET_KEY='test',
+                               MIDDLEWARE=[], INSTALLED_APPS=[])
+            django.setup()
+
+        def hesap(request):
+            k = giris.kullanici(request)
+            return HttpResponse(k['ad'] if k else 'misafir')
+
+        global urlpatterns
+        urlpatterns = [*giris.django_urlpatterns(), path('hesap', hesap)]
+        clear_url_caches()
+        from django.test import Client
+        c = Client(HTTP_HOST='ornek.com')
+        istek = c.post('/and-giris/baslat', data='{}', content_type='application/json', secure=True).json()['istek']
+        r = c.post('/and-giris/dogrula', data=json.dumps({'belge': belge(istek, 'yerel')}), content_type='application/json', secure=True)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(c.get('/hesap', secure=True).content, 'Umut'.encode())
+        r = c.post('/and-giris/cikis?sonra=/hesap', secure=True, HTTP_ORIGIN='https://ornek.com')
+        self.assertEqual((r.status_code, r['Location']), (303, '/hesap'))
+        self.assertEqual(c.get('/hesap', secure=True).content, b'misafir')
 
 
 if __name__ == '__main__':

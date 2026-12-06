@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -23,7 +22,7 @@ const (
 	varsayilanOnek  = "/and-giris"
 )
 
-// Ayar, Isleyici'nin ayarlarıdır. Yalnızca Koken ve GirisYapildi zorunludur.
+// Ayar, Isleyici'nin ayarlarıdır. Yalnızca Koken zorunludur.
 type Ayar struct {
 	// Koken, sitenin adresidir (ör. https://ornek.com). Ters vekil arkasında
 	// da yalnızca bu kullanılır; isteğin Host başlığına bakılmaz.
@@ -44,38 +43,54 @@ type Ayar struct {
 	Onek string
 	// Depo, istekleri saklar; varsayılan BellekDepo (tek süreç).
 	Depo Depo
-	// GirisYapildi, doğrulanmış kullanıcıyı siteye verir; her zaman
-	// kullanıcının kendi tarayıcısından gelen istekte çağrılır, böylece site
-	// burada kendi oturum çerezini koyabilir. Hata dönerse giriş olmaz.
+	// GirisYapildi, doğrulanmış kullanıcıyı sitenin kendi hesaplarına verir
+	// (hesabı bulur ya da açar); her zaman kullanıcının kendi tarayıcısından
+	// gelen istekte çağrılır, böylece site burada kendi oturum çerezini
+	// koyabilir. Hata dönerse giriş olmaz ve hatanın metni ziyaretçiye
+	// gösterilir. Nil ise hazır oturum kullanılır (bkz. Site.Kullanicisi).
 	GirisYapildi func(w http.ResponseWriter, r *http.Request, k Kullanici) error
+	// Oturum, GirisYapildi verildiğinde de hazır oturumu açar.
+	Oturum bool
+	// OturumAnahtari, hazır oturum çerezini imzalar (en az 32 karakter);
+	// boşsa AND_GIRIS_ANAHTAR ortam değişkeni, o da boşsa bu sürece özel
+	// rastgele bir anahtar (süreç yeniden başlayınca oturumlar kapanır).
+	OturumAnahtari string
 	// Saat, şimdiki zamandır (test için); varsayılan time.Now.
 	Saat func() time.Time
 	// Gelistirici, http://localhost kökenlerine izin verir.
 	Gelistirici bool
 }
 
-type isleyici struct {
+// Site, AND ile Giriş'in site tarafıdır: uç noktaları sunan bir
+// http.Handler ve hazır oturumdaki kullanıcıyı veren Kullanicisi.
+type Site struct {
 	a      Ayar
 	kesif  string // keşif belgesinin adresi
 	yol    string // AND'a elle yazılacak adres (kesif_yolu)
 	ipMu   sync.Mutex
 	ipler  map[string][]time.Time
 	beklen Beklenen
+	// anahtar, hazır oturumun imza anahtarıdır; nil ise hazır oturum kapalı.
+	anahtar      []byte
+	oturumDurumu string // saglik için: yok, gecici ya da kalici
 }
 
-// Isleyici, AND ile Giriş'in site tarafını sunan http.Handler'dır. Sitenin
-// köküne bağlanır: "/.well-known/and-giris.json" ve Onek altındaki baslat,
-// istek, yanit, durum, dogrula ve saglik uçlarını sunar; diğer yollar 404'tür
-// (bir yönlendiriciye "/.well-known/and-giris.json" ve Onek+"/" olarak da
-// bağlanabilir).
-func Isleyici(a Ayar) (http.Handler, error) {
+// Isleyici, AND ile Giriş'in site tarafını kurar. Site sitenin köküne
+// bağlanır: "/.well-known/and-giris.json" ve Onek altındaki baslat, istek,
+// yanit, durum, dogrula, saglik (hazır oturumda ayrıca ben ve cikis)
+// uçlarını sunar; diğer yollar 404'tür (bir yönlendiriciye
+// "/.well-known/and-giris.json" ve Onek+"/" olarak da bağlanabilir).
+func Isleyici(a Ayar) (*Site, error) {
 	koken, err := KokenNormalize(a.Koken, a.Gelistirici)
 	if err != nil {
 		return nil, fmt.Errorf("giris: Koken: %w", err)
 	}
 	a.Koken = koken
-	if a.GirisYapildi == nil {
-		return nil, errors.New("giris: GirisYapildi işlevi gerekli (doğrulanan kullanıcıyla oturumu site açar)")
+	anahtar, oturumDurumu := []byte(nil), "yok"
+	if a.GirisYapildi == nil || a.Oturum {
+		if anahtar, oturumDurumu, err = oturumAnahtariSec(a.OturumAnahtari); err != nil {
+			return nil, fmt.Errorf("giris: %w", err)
+		}
 	}
 	if a.Onek == "" {
 		a.Onek = varsayilanOnek
@@ -97,13 +112,14 @@ func Isleyici(a Ayar) (http.Handler, error) {
 		return nil, fmt.Errorf("giris: %w", err)
 	}
 	a.Alan = ornek.Alan
-	h := &isleyici{a: a, kesif: a.Koken + "/.well-known/and-giris.json", ipler: map[string][]time.Time{},
-		yol:    strings.TrimPrefix(strings.TrimPrefix(a.Koken, "https://"), "http://"),
-		beklen: Beklenen{Koken: a.Koken, Alan: a.Alan, YalnizYerel: a.YalnizYerel, Zorunlu: a.Zorunlu}}
+	h := &Site{a: a, kesif: a.Koken + "/.well-known/and-giris.json", ipler: map[string][]time.Time{},
+		yol:     strings.TrimPrefix(strings.TrimPrefix(a.Koken, "https://"), "http://"),
+		beklen:  Beklenen{Koken: a.Koken, Alan: a.Alan, YalnizYerel: a.YalnizYerel, Zorunlu: a.Zorunlu},
+		anahtar: anahtar, oturumDurumu: oturumDurumu}
 	return h, nil
 }
 
-func (h *isleyici) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	yol := r.URL.Path
 	if yol == "/.well-known/and-giris.json" {
 		h.yalnizGet(w, r, h.kesifBelgesi)
@@ -127,12 +143,24 @@ func (h *isleyici) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.yalnizPost(w, r, h.dogrula)
 	case "saglik":
 		h.yalnizGet(w, r, h.saglik)
+	case "ben":
+		if h.anahtar == nil {
+			http.NotFound(w, r)
+			return
+		}
+		h.yalnizGet(w, r, h.ben)
+	case "cikis":
+		if h.anahtar == nil {
+			http.NotFound(w, r)
+			return
+		}
+		h.yalnizPost(w, r, h.cikis)
 	default:
 		http.NotFound(w, r)
 	}
 }
 
-func (h *isleyici) yalnizGet(w http.ResponseWriter, r *http.Request, f http.HandlerFunc) {
+func (h *Site) yalnizGet(w http.ResponseWriter, r *http.Request, f http.HandlerFunc) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		hataYaz(w, http.StatusMethodNotAllowed, "bicim", "yalnızca GET")
 		return
@@ -140,7 +168,7 @@ func (h *isleyici) yalnizGet(w http.ResponseWriter, r *http.Request, f http.Hand
 	f(w, r)
 }
 
-func (h *isleyici) yalnizPost(w http.ResponseWriter, r *http.Request, f http.HandlerFunc) {
+func (h *Site) yalnizPost(w http.ResponseWriter, r *http.Request, f http.HandlerFunc) {
 	if r.Method != http.MethodPost {
 		hataYaz(w, http.StatusMethodNotAllowed, "bicim", "yalnızca POST")
 		return
@@ -171,16 +199,16 @@ func dogrulamaHatasi(w http.ResponseWriter, err error) {
 	hataYaz(w, http.StatusBadRequest, kod, err.Error())
 }
 
-func (h *isleyici) kesifBelgesi(w http.ResponseWriter, _ *http.Request) {
+func (h *Site) kesifBelgesi(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	jsonYaz(w, http.StatusOK, map[string]any{"surum": Surum, "ad": h.a.Ad,
 		"istek_adresi": h.a.Koken + h.a.Onek + "/istek", "yanit_adresi": h.a.Koken + h.a.Onek + "/yanit"})
 }
 
-func (h *isleyici) saglik(w http.ResponseWriter, _ *http.Request) {
+func (h *Site) saglik(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	jsonYaz(w, http.StatusOK, map[string]any{"surum": Surum, "koken": h.a.Koken, "alan": h.a.Alan,
-		"saat": h.a.Saat().Unix(), "kesif": true})
+		"saat": h.a.Saat().Unix(), "kesif": true, "oturum": h.oturumDurumu})
 }
 
 func ozet(s string) string {
@@ -197,7 +225,7 @@ func tarayiciCerezi(r *http.Request) string {
 	return c.Value
 }
 
-func (h *isleyici) baslat(w http.ResponseWriter, r *http.Request) {
+func (h *Site) baslat(w http.ResponseWriter, r *http.Request) {
 	ist, err := IstekUret(h.a.Koken, h.a.Alan, h.a.Ad, h.a.Istenenler, h.a.Zorunlu, h.a.Saat())
 	if err != nil {
 		hataYaz(w, http.StatusInternalServerError, "bicim", err.Error())
@@ -221,7 +249,7 @@ func (h *isleyici) baslat(w http.ResponseWriter, r *http.Request) {
 // aşıldıysa false döner. IP, bağlantının adresidir (X-Forwarded-For'a
 // güvenilmez: ters vekil arkasında bütün istemciler tek IP'den gelir ve
 // sınır onların toplamına uygulanır).
-func (h *isleyici) ipSiniri(r *http.Request) bool {
+func (h *Site) ipSiniri(r *http.Request) bool {
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		ip = r.RemoteAddr
@@ -244,11 +272,11 @@ func (h *isleyici) ipSiniri(r *http.Request) bool {
 }
 
 // acikMi, kaydın hâlâ belge bekleyip beklemediğidir.
-func (h *isleyici) acikMi(k Kayit) bool {
+func (h *Site) acikMi(k Kayit) bool {
 	return k.Durum == DurumBekliyor && !h.a.Saat().After(k.Istek.Bitis)
 }
 
-func (h *isleyici) istekGetir(w http.ResponseWriter, r *http.Request) {
+func (h *Site) istekGetir(w http.ResponseWriter, r *http.Request) {
 	if !h.ipSiniri(r) {
 		hataYaz(w, http.StatusTooManyRequests, "sinir", "çok fazla kod denemesi; bir dakika sonra yeniden dene")
 		return
@@ -276,7 +304,7 @@ func (h *isleyici) istekGetir(w http.ResponseWriter, r *http.Request) {
 }
 
 // belgeOku, gövdedeki {"belge": …}'yi ve ait olduğu kaydı bulur.
-func (h *isleyici) belgeOku(w http.ResponseWriter, r *http.Request) (string, Kayit, bool) {
+func (h *Site) belgeOku(w http.ResponseWriter, r *http.Request) (string, Kayit, bool) {
 	var g struct {
 		Belge string `json:"belge"`
 	}
@@ -304,7 +332,7 @@ func cerezTutar(r *http.Request, k Kayit) bool {
 
 // yanit, AND'ın yol 1'de gönderdiği belgeyi doğrular; giriş tarayıcının
 // durum yoklamasında yapılır.
-func (h *isleyici) yanit(w http.ResponseWriter, r *http.Request) {
+func (h *Site) yanit(w http.ResponseWriter, r *http.Request) {
 	belge, k, ok := h.belgeOku(w, r)
 	if !ok {
 		return
@@ -327,20 +355,25 @@ func (h *isleyici) yanit(w http.ResponseWriter, r *http.Request) {
 }
 
 // girisYap, kullanıcıyı siteye verir ve isteği kapatır.
-func (h *isleyici) girisYap(w http.ResponseWriter, r *http.Request, k Kayit, kul Kullanici) bool {
+func (h *Site) girisYap(w http.ResponseWriter, r *http.Request, k Kayit, kul Kullanici) bool {
 	k.Durum, k.Kullanici = DurumKullanildi, &kul
 	if err := h.a.Depo.Guncelle(k); err != nil {
 		hataYaz(w, http.StatusInternalServerError, "depo", err.Error())
 		return false
 	}
-	if err := h.a.GirisYapildi(w, r, kul); err != nil {
-		hataYaz(w, http.StatusForbidden, "site", err.Error())
-		return false
+	if h.a.GirisYapildi != nil {
+		if err := h.a.GirisYapildi(w, r, kul); err != nil {
+			hataYaz(w, http.StatusForbidden, "site", err.Error())
+			return false
+		}
+	}
+	if h.anahtar != nil {
+		h.oturumAc(w, kul)
 	}
 	return true
 }
 
-func (h *isleyici) durum(w http.ResponseWriter, r *http.Request) {
+func (h *Site) durum(w http.ResponseWriter, r *http.Request) {
 	k, ok := h.a.Depo.ID(r.URL.Query().Get("id"))
 	if !ok {
 		hataYaz(w, http.StatusNotFound, "bulunamadi", "istek bulunamadı")
@@ -363,7 +396,7 @@ func (h *isleyici) durum(w http.ResponseWriter, r *http.Request) {
 }
 
 // dogrula, yerel köprüden sayfaya dönen belgeyi doğrular ve giriş yapar.
-func (h *isleyici) dogrula(w http.ResponseWriter, r *http.Request) {
+func (h *Site) dogrula(w http.ResponseWriter, r *http.Request) {
 	belge, k, ok := h.belgeOku(w, r)
 	if !ok {
 		return
