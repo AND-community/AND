@@ -115,6 +115,11 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
 
     fun adres(): String? = dugum?.adres()
 
+    /** and://giris bağlantısını AND ile Giriş'e verir (kimlik kilitliyse sırada bekler). */
+    fun girisBaglantisi(baglanti: String) {
+        dugum?.girisBaglantisi(baglanti)
+    }
+
     private fun dugumuBaslat() {
         if (dugum != null) return
         val veriDizini = File(filesDir, "and_veri").apply { mkdirs() }

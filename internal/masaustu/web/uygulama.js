@@ -2312,6 +2312,8 @@
         await api("/api/webgiris/karar", { id: o.id, onay, ad: !!(ad && ad.kutu.checked), and_kimligi: !!(kimlik && kimlik.kutu.checked),
           hatirla: !!(hatirla && hatirla.kutu.checked), adres: !!(adres && adres.kutu.checked) });
         if (onay && o.kanal === "yerel") bildir(tf("%s sitesine giriş yapılıyor…", ist.alan), "iyi");
+        // Android: AND bu giriş için açıldıysa kullanıcı tarayıcıya döner.
+        if (window.AndKopru && typeof window.AndKopru.girisTamam === "function") window.AndKopru.girisTamam();
       } catch (e) { bildir(e.message, "hata"); }
     };
     // Site, AND'ın penceresini kullanıcı tarayıcıda yazarken öne getirebilir:

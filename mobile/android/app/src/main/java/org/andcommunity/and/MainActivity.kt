@@ -95,7 +95,25 @@ class MainActivity : AppCompatActivity() {
                 finishAffinity()
             }
         }
+
+        /** Web sitesi girişine karar verildi: AND bu giriş için açıldıysa tarayıcıya dön. */
+        @JavascriptInterface
+        fun girisTamam() {
+            if (!yerelSayfa) return
+            runOnUiThread {
+                if (girisIcinAcildi) {
+                    girisIcinAcildi = false
+                    moveTaskToBack(true)
+                }
+            }
+        }
     }
+
+    // Tarayıcının açtığı and://giris bağlantısı, servis bağlanana dek burada bekler.
+    private var bekleyenGiris: String? = null
+    // Etkinlik bir web sitesi girişi için açıldıysa (and:// ya da giriş onayı
+    // bildirimi) karardan sonra kullanıcı tarayıcıya döndürülür.
+    private var girisIcinAcildi = false
 
     private val bildirimIzniIste = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -107,6 +125,7 @@ class MainActivity : AppCompatActivity() {
             servis = s
             bagli = true
             arayuzuYukle(s)
+            bekleyenGirisiIlet()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -208,6 +227,9 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(kokKap)
         ViewCompat.requestApplyInsets(kokKap)
+
+        // Sistem etkinliği yeniden kurarsa bağlantı ikinci kez işlenmez.
+        if (savedInstanceState == null) girisHedefiniOku(intent)
         bildirimHedefiniOku(intent)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -228,8 +250,36 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        girisHedefiniOku(intent)
         bildirimHedefiniOku(intent)
         bekleyenBildirimiAc()
+    }
+
+    /**
+     * and://giris bağlantısını servise iletir ve etkinliğin bir web sitesi
+     * girişi için açılıp açılmadığını işaretler. Son kullanılanlardan yeniden
+     * açılışta eski bağlantı yeniden işlenmez.
+     */
+    private fun girisHedefiniOku(intent: Intent?) {
+        if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        val uri = intent.data
+        when {
+            intent.action == Intent.ACTION_VIEW && uri?.scheme == "and" && uri.host == "giris" -> {
+                intent.data = null
+                bekleyenGiris = uri.toString()
+                girisIcinAcildi = true
+                bekleyenGirisiIlet()
+            }
+            intent.getStringExtra(AndService.EXTRA_HEDEF) == "ayarlar/webgiris" -> girisIcinAcildi = true
+            intent.action == Intent.ACTION_MAIN -> girisIcinAcildi = false
+        }
+    }
+
+    private fun bekleyenGirisiIlet() {
+        val baglanti = bekleyenGiris ?: return
+        val s = servis ?: return
+        bekleyenGiris = null
+        s.girisBaglantisi(baglanti)
     }
 
     private fun bildirimHedefiniOku(intent: Intent?) {
