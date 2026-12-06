@@ -310,8 +310,14 @@ func TestWebGiris_GomuluKipteBildirim(t *testing.T) {
 		t.Fatalf("bekleyen = %d", len(bekleyen))
 	}
 	b := bs[0]
-	if b.Hedef != "ayarlar/webgiris" || b.Grup != "webgiris:"+bekleyen[0].ID || !strings.Contains(b.Metin, "Örnek Mağaza") || b.Baslik == "" {
+	if b.Hedef != "ayarlar/webgiris" || b.Grup != "webgiris:"+bekleyen[0].ID || b.Baslik == "" {
 		t.Fatalf("bildirim = %+v", b)
+	}
+	// Bildirim, tarayıcının doğruladığı alanı gösterir; sitenin kendi
+	// verdiği adı değil (taklit site "PayPal" diyebilir). Onay penceresinin
+	// başlığı da alanı kullanır.
+	if !strings.Contains(b.Metin, "ornek.com") || strings.Contains(b.Metin, "Örnek Mağaza") {
+		t.Fatalf("bildirim metni doğrulanmış alanı göstermeli: %q", b.Metin)
 	}
 	w := d.gonder("/api/webgiris/karar", map[string]any{"id": bekleyen[0].ID, "onay": false})
 	if w.Code != http.StatusOK {

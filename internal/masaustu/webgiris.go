@@ -143,14 +143,12 @@ func (u *Uygulama) webGirisBildir(d *cekirdek, o webgiris.Onay) {
 	if u.pen != nil || d == nil || d.Bildirim == nil || o.Kanal != agiris.KanalYerel {
 		return
 	}
-	site := o.Istek.Ad
-	if site == "" {
-		site = o.Istek.Alan
-	}
+	// Metin, tarayıcının doğruladığı alanı gösterir; sitenin kendi verdiği adı
+	// değil (taklit site başka bir adla gelebilir). Onay penceresi de böyle.
 	_, _, _ = d.Bildirim.Ekle(bildirim.Girdi{
 		Kaynak: bildirim.KaynakAND,
 		Baslik: dil.T("Giriş onayı"),
-		Metin:  dil.F("%s AND ile giriş yapmak istiyor", site),
+		Metin:  dil.F("%s AND ile giriş yapmak istiyor", o.Istek.Alan),
 		Tur:    bildirim.TurUyari,
 		Hedef:  "ayarlar/webgiris",
 		Grup:   "webgiris:" + o.ID,
