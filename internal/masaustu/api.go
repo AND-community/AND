@@ -47,6 +47,11 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/geri-yukleme/kod", u.geriYuklemeKodu)
 	m.HandleFunc("GET /api/geri-yukleme/bilgi", u.geriYuklemeBilgisi)
 	m.HandleFunc("POST /api/geri-yukleme/kaydet", u.geriYukle)
+	m.HandleFunc("POST /api/esle", u.esleyeGec)
+	m.HandleFunc("POST /api/esle/ara", u.esleAra)
+	m.HandleFunc("POST /api/esle/baglan", u.esleBaglan)
+	m.HandleFunc("GET /api/esle/durum", u.esleDurum)
+	m.HandleFunc("POST /api/esle/kaydet", u.esleKaydet)
 	// Uygulama (çekirdek hazırken)
 	m.HandleFunc("GET /api/oturum", u.cekirdekle(u.oturum))
 	m.HandleFunc("GET /api/kurallar", u.kurallar)
@@ -60,6 +65,13 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("GET /api/profil", u.cekirdekle(u.profilGetir))
 	m.HandleFunc("POST /api/profil", u.cekirdekle(u.profilKaydet))
 	m.HandleFunc("POST /api/profil/kurtarma-kodu", u.cekirdekle(u.profilKurtarmaKodu))
+	m.HandleFunc("GET /api/hesap", u.cekirdekle(u.hesapGetir))
+	m.HandleFunc("POST /api/hesap/sifre", u.cekirdekle(u.hesapSifre))
+	m.HandleFunc("POST /api/hesap/cihaz-sil", u.cekirdekle(u.hesapCihazSil))
+	m.HandleFunc("GET /api/cihaz-ekle", u.cekirdekle(u.cihazEkleDurumu))
+	m.HandleFunc("POST /api/cihaz-ekle", u.cekirdekle(u.cihazEkle))
+	m.HandleFunc("POST /api/cihaz-ekle/karar", u.cekirdekle(u.cihazEkleKarar))
+	m.HandleFunc("POST /api/cihaz-ekle/kapat", u.cekirdekle(u.cihazEkleKapat))
 	m.HandleFunc("GET /api/temalar", u.temalar)
 	m.HandleFunc("POST /api/tema", u.temaSec)
 	m.HandleFunc("GET /api/tema/ozel", u.temaOzelOnizle)
@@ -546,15 +558,19 @@ func (u *Uygulama) profilKurtarmaKodu(w http.ResponseWriter, r *http.Request, _ 
 		hataYaz(w, http.StatusServiceUnavailable, dil.T("Bir şeyler ters gitti."))
 		return
 	}
+	if u.bekletmede(w) {
+		return
+	}
 	id, err := stdcrypto.LoadEncrypted(u.giris.dosya, istek.Sifre)
 	if err != nil {
 		if errors.Is(err, stdcrypto.ErrWrongPassphrase) {
-			hataYaz(w, http.StatusUnauthorized, dil.T("şifre yanlış, tekrar dene"))
+			u.yanlisSifre(w, dil.T("şifre yanlış, tekrar dene"))
 			return
 		}
 		hataYaz(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	u.bekletme.Sifirla()
 	jsonYaz(w, map[string]string{"kod": id.RecoveryCode()})
 }
 

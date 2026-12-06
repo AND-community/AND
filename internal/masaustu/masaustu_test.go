@@ -21,6 +21,7 @@ import (
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/pluginmgr"
+	"github.com/lucian95511/and/internal/tui"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/ui"
 )
@@ -274,6 +275,7 @@ func TestGiris_SifreIle(t *testing.T) {
 
 func TestGeriYukleme(t *testing.T) {
 	d, id := kayitliDeneme(t, "Eski", "unutulan-sifre")
+	tui.KimlikOzetiYaz(d.u.dir, id) // bu cihazda daha önce açılmış
 	kod := id.RecoveryCode()
 	if w := d.gonder("/api/geri-yukleme", map[string]bool{"geri": false}); jsonCoz(t, w)["asama"] != asamaGeriKod {
 		t.Fatalf("geri yüklemeye geçilemedi: %s", w.Body.String())
@@ -285,12 +287,12 @@ func TestGeriYukleme(t *testing.T) {
 	if w.Code != http.StatusOK || jsonCoz(t, w)["asama"] != asamaGeriForm {
 		t.Fatalf("kod = %d %s", w.Code, w.Body.String())
 	}
-	if w := d.gonder("/api/geri-yukleme/kaydet", map[string]string{"ad": "Yeni", "sifre": "yeni-sifre-123", "tekrar": "yeni-sifre-123"}); w.Code != http.StatusOK {
+	if w := d.gonder("/api/geri-yukleme/kaydet", map[string]string{"sifre": "yeni-sifre-123", "tekrar": "yeni-sifre-123"}); w.Code != http.StatusOK {
 		t.Fatalf("kaydet = %d %s", w.Code, w.Body.String())
 	}
 	acilan, err := d.u.Giris()
-	if err != nil || !bytes.Equal(acilan.PublicKey(), id.PublicKey()) || acilan.Name() != "Yeni" {
-		t.Fatalf("geri yüklenen kimlik yanlış: %v", err)
+	if err != nil || !bytes.Equal(acilan.PublicKey(), id.PublicKey()) || acilan.Name() != "Eski" {
+		t.Fatalf("geri yüklenen kimlik yanlış (ad özetten gelmeli): %v", err)
 	}
 	if _, err := stdcrypto.LoadEncrypted(d.u.giris.dosya, "yeni-sifre-123"); err != nil {
 		t.Fatalf("yeni şifreyle açılmadı: %v", err)

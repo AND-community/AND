@@ -186,6 +186,9 @@ func (d *Dugum) YerelYayinAyarla(adresler string) {
 	if y != nil {
 		y.YayinAdresleriAyarla(temiz)
 	}
+	// "Bilgisayardan bağla" araması da (giriş ekranında, düğüm kurulmadan
+	// önce) aynı adreslere sorar.
+	d.ui.YayinAdresleriAyarla(temiz)
 }
 
 // AgDegisti, telefonun ağı değiştiğinde (Wi-Fi ↔ hücresel veri) keşif ve

@@ -68,7 +68,7 @@ func adresCoz(adres string, gelistirici bool) (koken, kesif string, err error) {
 		}
 		switch {
 		case yerelAd(h) && !gelistirici:
-			return "", "", errors.New(dil.T("localhost adresleri yalnızca geliştirici kipinde kullanılabilir"))
+			return "", "", errors.New(dil.T("localhost bu cihazın kendisidir; başka bir cihazdaki siteye girmek için o cihazın ağdaki adresini (ör. 192.168.1.20:3000) ya da sitenin alan adını yaz. localhost yalnızca geliştirici kipinde kullanılabilir."))
 		case yerelAd(h):
 			adres = "http://" + adres
 		default:

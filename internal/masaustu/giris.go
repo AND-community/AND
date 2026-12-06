@@ -14,14 +14,18 @@ package masaustu
 // tutulur.
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
 
 	"github.com/lucian95511/and/dil"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/esle"
+	"github.com/lucian95511/and/internal/hesap"
 	"github.com/lucian95511/and/internal/tui"
 )
 
@@ -32,7 +36,8 @@ const (
 	asamaKod      = "kod"       // yeni kimlik: kurtarma kodunu göster ve doğrulat
 	asamaAd       = "ad"        // açılan kimliğin adı yok: ad iste
 	asamaGeriKod  = "geri-kod"  // kurtarma koduyla geri yükleme: kod
-	asamaGeriForm = "geri-form" // kurtarma koduyla geri yükleme: ad ve yeni şifre
+	asamaGeriForm = "geri-form" // kurtarma koduyla geri yükleme: yeni şifre
+	asamaEsle     = "esle"      // hesabı aynı ağdaki başka bir cihazdan al (bkz. esle.go)
 	asamaBasliyor = "basliyor"  // kimlik açıldı, çekirdek kuruluyor
 )
 
@@ -50,6 +55,14 @@ type giris struct {
 	onceki   string
 	eslesme  string
 	uyarildi bool
+
+	// Bilgisayardan bağla (bu cihaz hesabı alıyor; bkz. esle.go).
+	esleB     *esle.Baglanti
+	esleKod   string
+	esleDurum string // "" | bekliyor | geldi | red | hata
+	eslePaket *esle.Paket
+	esleMetin string
+	esleIptal context.CancelFunc
 }
 
 func yeniGiris(dosya string) *giris {
@@ -89,16 +102,30 @@ func (u *Uygulama) girisAc(w http.ResponseWriter, r *http.Request) {
 		hataYaz(w, http.StatusConflict, "")
 		return
 	}
+	if u.bekletmede(w) {
+		return
+	}
 	id, err := stdcrypto.LoadEncrypted(g.dosya, istek.Sifre)
 	if err != nil {
 		if errors.Is(err, stdcrypto.ErrWrongPassphrase) {
-			hataYaz(w, http.StatusUnauthorized, dil.T("şifre yanlış, tekrar dene"))
+			u.yanlisSifre(w, dil.T("şifre yanlış, tekrar dene"))
 			return
 		}
 		hataYaz(w, http.StatusInternalServerError, fmt.Errorf(dil.T("kimlik dosyası açılamadı: %w"), err).Error())
 		return
 	}
+	u.bekletme.Sifirla()
 	g.kimlik, g.sifre = id, istek.Sifre
+	// Kurtarma koduyla adsız geri yüklenmiş kimliğin adı ağdan öğrenilip
+	// özete yazılmışsa şimdi (şifre elimizdeyken) dosyaya da yazılır.
+	if id.Name() == "" {
+		if durum, ad := tui.KimlikKarsilastir(u.dir, id); durum == "ayni" && ad != "" {
+			id.SetName(ad)
+			if err := id.SaveEncrypted(g.dosya, istek.Sifre); err != nil {
+				log.Printf("masaüstü: öğrenilen ad kimlik dosyasına yazılamadı: %v", err)
+			}
+		}
+	}
 	if id.Name() == "" {
 		g.asama = asamaAd
 	} else {
@@ -132,14 +159,9 @@ func (u *Uygulama) kayitOl(w http.ResponseWriter, r *http.Request) {
 	case len([]rune(ad)) > 32:
 		hataYaz(w, http.StatusBadRequest, dil.T("görünen ad en çok 32 karakter olabilir"))
 		return
-	case istek.Sifre == "":
-		hataYaz(w, http.StatusBadRequest, dil.T("şifre boş olamaz"))
-		return
-	case len([]rune(istek.Sifre)) < 8:
-		hataYaz(w, http.StatusBadRequest, dil.T("şifre en az 8 karakter olmalı"))
-		return
-	case istek.Sifre != istek.Tekrar:
-		hataYaz(w, http.StatusBadRequest, dil.T("şifreler eşleşmiyor"))
+	}
+	if err := hesap.YeniSifreDenetle(istek.Sifre, istek.Tekrar, ad); err != nil {
+		hataYaz(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	id, err := stdcrypto.GenerateIdentity()

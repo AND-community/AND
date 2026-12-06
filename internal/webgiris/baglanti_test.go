@@ -320,8 +320,10 @@ func TestKodlaGiris_Adresler(t *testing.T) {
 			t.Errorf("%s → %s %s %v", v.adres, koken, kesif, err)
 		}
 	}
-	if _, _, err := adresCoz("localhost:3000", false); err == nil {
-		t.Error("geliştirici kapalıyken localhost kabul edildi")
+	// Telefondan bilgisayardaki siteye "localhost" yazan kullanıcıya neden
+	// olmadığı söylenir: localhost o cihazın kendisidir.
+	if _, _, err := adresCoz("localhost:3000", false); err == nil || !strings.Contains(err.Error(), "bu cihazın kendisi") {
+		t.Errorf("geliştirici kapalıyken localhost: %v", err)
 	}
 }
 

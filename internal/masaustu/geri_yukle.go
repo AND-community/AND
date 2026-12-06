@@ -12,6 +12,7 @@ import (
 	"github.com/lucian95511/and/dil"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/dosya"
+	"github.com/lucian95511/and/internal/hesap"
 	"github.com/lucian95511/and/internal/tui"
 )
 
@@ -98,9 +99,13 @@ func (u *Uygulama) geriYuklemeBilgisi(w http.ResponseWriter, _ *http.Request) {
 // geriYukle, geri üretilen kimliği yeni şifreyle kaydeder. Bu cihazda bir
 // kimlik dosyası varsa silinmez, önce kenara alınır; kayıt başarısız olursa
 // yerine geri konur.
+//
+// Görünen ad sorulmaz: kimlik bu cihazda daha önce açıldıysa adı özetten
+// gelir; yeni bir cihazda boş kalır ve çekirdek çalışınca ağdaki kendi konu
+// ve yanıtlarından öğrenilir (bkz. adOgren). Hiç bulunamazsa sonraki kilit
+// açmada sorulur.
 func (u *Uygulama) geriYukle(w http.ResponseWriter, r *http.Request) {
 	var istek struct {
-		Ad     string `json:"ad"`
 		Sifre  string `json:"sifre"`
 		Tekrar string `json:"tekrar"`
 	}
@@ -115,17 +120,12 @@ func (u *Uygulama) geriYukle(w http.ResponseWriter, r *http.Request) {
 		hataYaz(w, http.StatusConflict, "")
 		return
 	}
-	ad := temiz(istek.Ad)
-	if h := adDenetle(ad); h != "" {
-		hataYaz(w, http.StatusBadRequest, h)
-		return
+	ad := ""
+	if durum, ozetAdi := tui.KimlikKarsilastir(u.dir, g.kimlik); durum == "ayni" {
+		ad = ozetAdi
 	}
-	switch {
-	case len([]rune(istek.Sifre)) < 8:
-		hataYaz(w, http.StatusBadRequest, dil.T("şifre en az 8 karakter olmalı"))
-		return
-	case istek.Sifre != istek.Tekrar:
-		hataYaz(w, http.StatusBadRequest, dil.T("şifreler eşleşmiyor"))
+	if err := hesap.YeniSifreDenetle(istek.Sifre, istek.Tekrar, ad); err != nil {
+		hataYaz(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if g.eslesme == "farkli" && !g.uyarildi {
@@ -135,7 +135,9 @@ func (u *Uygulama) geriYukle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := g.kimlik
-	id.SetName(ad)
+	if ad != "" {
+		id.SetName(ad)
+	}
 	eski := ""
 	if kimlikVar(g.dosya) {
 		k, err := dosya.KenaraAl(g.dosya, "eski")

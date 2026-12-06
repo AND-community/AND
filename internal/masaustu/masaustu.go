@@ -24,6 +24,7 @@ import (
 	"time"
 
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/hesap"
 	"github.com/lucian95511/and/internal/tui"
 )
 
@@ -75,6 +76,33 @@ type Uygulama struct {
 	baslangicHata atomic.Pointer[string]
 	// baslangicAdim, çekirdek kurulurken hangi aşamada olunduğunu gösterir.
 	baslangicAdim atomic.Pointer[string]
+
+	// bekletme, yanlış şifre denemelerinin sayacıdır (kilit açma, şifre
+	// değiştirme, cihaz ekleme; bkz. hesap.Bekletme).
+	bekletme *hesap.Bekletme
+	// esle, Ayarlar › Hesap › Cihaz ekle ile açılan bağlama oturumudur.
+	esle esleSunucusu
+	// yayinlar, sistemin bildirdiği yerel ağ yayın adresleridir (Android;
+	// bkz. YayinAdresleriAyarla).
+	yayinlar atomic.Pointer[[]string]
+}
+
+// YayinAdresleriAyarla, "Bilgisayardan bağla" aramasında kullanılacak ek
+// yerel ağ yayın adreslerini bildirir (Android'de Wi-Fi alt ağının yayını;
+// orada arayüzler Go'dan okunamaz).
+func (u *Uygulama) YayinAdresleriAyarla(adresler []string) {
+	if u == nil {
+		return
+	}
+	l := append([]string(nil), adresler...)
+	u.yayinlar.Store(&l)
+}
+
+func (u *Uygulama) yayinAdresleri() []string {
+	if p := u.yayinlar.Load(); p != nil {
+		return *p
+	}
+	return nil
 }
 
 // Ac, arayüzün sunucusunu başlatır ve pencereyi açar. kimlikDosyasi,
@@ -131,13 +159,14 @@ func yeniUygulama(dir, kimlikDosyasi string) (*Uygulama, error) {
 		return nil, err
 	}
 	u := &Uygulama{
-		dir:    dir,
-		sv:     sv,
-		yayin:  yeniYayin(),
-		bitti:  make(chan struct{}),
-		giris:  yeniGiris(kimlikDosyasi),
-		term:   yeniTerminaller(),
-		arayuz: yeniArayuzler(),
+		dir:      dir,
+		sv:       sv,
+		yayin:    yeniYayin(),
+		bitti:    make(chan struct{}),
+		giris:    yeniGiris(kimlikDosyasi),
+		term:     yeniTerminaller(),
+		arayuz:   yeniArayuzler(),
+		bekletme: hesap.YeniBekletme(dir),
 	}
 	u.rotalar()
 	return u, nil
@@ -189,6 +218,7 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	u.yayin.gonder("hazir", true)
 	go u.olaylariIlet(ctx, d)
 	go u.webGirisIlet(ctx, d)
+	go u.adOgren(ctx, d)
 	// İzinleri onaylı eklentiler AND açılınca arka planda başlar (bkz.
 	// eklentileriBaslat).
 	go u.eklentileriBaslat(d)
@@ -204,6 +234,7 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 // kapanır (ekranları bu pencereydi). Ayrı pencerede açılanlar sürer.
 func (u *Uygulama) Kapat() {
 	u.bitir()
+	u.esleKapat()
 	u.yayin.kapat()
 	u.term.yayin.kapat()
 	u.arayuz.yayin.kapat()
