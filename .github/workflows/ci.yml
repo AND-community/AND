@@ -176,7 +176,9 @@ jobs:
 
   giris-python:
     name: AND ile Giriş (Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
+    # ubuntu-latest artık 26.04: setup-python'da Python 3.9'un (desteklenen en
+    # eski sürüm) 26.04 derlemesi yok; 3.9 da 3.14 de 24.04'te var.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
