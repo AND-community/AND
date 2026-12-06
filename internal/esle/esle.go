@@ -139,7 +139,11 @@ func Baslat(ctx context.Context, ayar SunucuAyar) (*Sunucu, error) {
 			go s.kesifDinle()
 		}
 	}
+	// Süre çok kısaysa zamanlayıcı atamadan önce çalışabilir: alan kilitle
+	// yazılır ve Kapat'ta kilitle okunur.
+	s.mu.Lock()
 	s.zaman = time.AfterFunc(ayar.Sure, s.Kapat)
+	s.mu.Unlock()
 	context.AfterFunc(s.ctx, s.Kapat)
 	go s.kabulEt()
 	return s, nil
@@ -187,8 +191,11 @@ func (s *Sunucu) Kapat() {
 	for c := range s.baglantilar {
 		_ = c.Close()
 	}
+	zaman := s.zaman
 	s.mu.Unlock()
-	s.zaman.Stop()
+	if zaman != nil {
+		zaman.Stop()
+	}
 	s.iptal()
 	_ = s.ln.Close()
 	if s.udp != nil {

@@ -109,8 +109,11 @@ func Ara(ctx context.Context, ek []string, port int, sure time.Duration) []Bulun
 	defer dur()
 
 	soru, _ := json.Marshal(kesifMesaji{P: Protokol, S: "ara"})
+	// Hedefler bir kez hesaplanır: tekrar soran zamanlayıcı paket
+	// değişkenlerini (varsayilanYayinlar) ayrı bir goroutine'den okumaz.
+	ipler := hedefler(ek)
 	sor := func() {
-		for _, ip := range hedefler(ek) {
+		for _, ip := range ipler {
 			_, _ = conn.WriteTo(soru, &net.UDPAddr{IP: ip, Port: port})
 		}
 	}
