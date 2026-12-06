@@ -16,7 +16,9 @@ package masaustu
 // başlatır. AND ile Giriş: ONIZLEME_WEBGIRIS=1 örnek bir giriş isteği getirir;
 // ONIZLEME_WEBGIRIS_PORTLAR=standart köprüyü gerçek AND'ın portlarında
 // (47391-47393) dinletir (tarayıcıdaki düğme bulsun diye; giris/e2e);
-// ONIZLEME_SAAT_KAYMASI=-5m AND'ın saatini kaydırır.
+// ONIZLEME_SAAT_KAYMASI=-5m AND'ın saatini kaydırır. ONIZLEME_ESLE=1 örnek
+// bir "Cihaz ekle" oturumu açar (adresi "ESLE <adres>" satırında yazılır; gelen
+// istek 4 sn sonra kendiliğinden onaylanır, şifre "onizleme-sifre").
 
 import (
 	"bytes"
@@ -40,6 +42,7 @@ import (
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/bildirim"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/esle"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/profile"
@@ -318,6 +321,9 @@ func TestOnizleme(t *testing.T) {
 			}()
 		}
 	}
+	if os.Getenv("ONIZLEME_ESLE") != "" {
+		defer onizlemeEsle(t, ben)()
+	}
 	u.sv.baslat()
 	defer u.sv.kapat()
 	go func() {
@@ -331,6 +337,37 @@ func TestOnizleme(t *testing.T) {
 	t.Logf("ADRES http://%s/ac?kod=onizleme", u.sv.adres)
 	fmt.Printf("ADRES http://%s/ac?kod=onizleme\n", u.sv.adres)
 	time.Sleep(sure)
+}
+
+// onizlemeEsle, ben'i "onizleme-sifre" ile gönderen örnek bir "Cihaz ekle"
+// oturumu açar; gelen her istek 4 sn sonra onaylanır. Kapatan işlevi döner.
+func onizlemeEsle(t *testing.T, ben *stdcrypto.Identity) func() {
+	t.Helper()
+	yol := filepath.Join(t.TempDir(), "identity.dat")
+	if err := ben.SaveEncrypted(yol, "onizleme-sifre"); err != nil {
+		t.Fatal(err)
+	}
+	blob, err := os.ReadFile(yol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := esle.Baslat(context.Background(), esle.SunucuAyar{CihazAdi: "Masaüstü", Dinle: "127.0.0.1",
+		Paket: func() (esle.Paket, error) {
+			return esle.Paket{Kimlik: blob, Ad: ben.Name(), KisaKimlik: tui.KisaKimlik(ben), Gonderen: "Masaüstü"}, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for o := range s.Olaylar() {
+			if o.Istek != nil {
+				id := o.Istek.ID
+				time.AfterFunc(4*time.Second, func() { _ = s.Karar(id, true) })
+			}
+		}
+	}()
+	fmt.Printf("ESLE 127.0.0.1:%d\n", s.Port())
+	return s.Kapat
 }
 
 // onizlemeWebGiris, iki bağlı sitesi olan bir AND ile Giriş servisi kurar.

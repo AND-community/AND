@@ -154,6 +154,7 @@
     if (!r.ok) {
       const e = new Error((veri && veri.hata) || t("Bir şeyler ters gitti."));
       e.durum = r.status;
+      e.bekle = (veri && veri.bekle) || 0; // yanlış şifre bekletmesi (saniye)
       throw e;
     }
     return veri;
@@ -501,6 +502,18 @@
     k.addEventListener("bildirim", (e) => bildirimOlayi(JSON.parse(e.data)));
     // Bir web sitesinden "AND ile Giriş" isteği, iptali ya da sonucu.
     k.addEventListener("webgiris", (e) => webGirisOlayi(JSON.parse(e.data)));
+    // Bilgisayardan bağla: bu cihazda (hesabı alan) diğer cihazın kararı;
+    // Ayarlar › Hesap › Cihaz ekle'de (hesabı veren) istek ve sonuç.
+    k.addEventListener("esle", () => { if (D.asama === "esle") esleCiz(); });
+    k.addEventListener("cihaz-ekle", (e) => { if (cihazEkleDinleyici) cihazEkleDinleyici(JSON.parse(e.data)); });
+    // Kurtarma koduyla adsız geri yüklenen kimliğin adı ağdan öğrenildi.
+    k.addEventListener("ad", (e) => {
+      const ad = JSON.parse(e.data);
+      if (!D.oturum) return;
+      D.oturum.ad = ad;
+      bildir(tf("Görünen adın ağdaki konularından bulundu: %s", ad), "iyi");
+      if (D.gorunum === "ayarlar" && D.ayarSekmesi === "hesap") sayfaCiz();
+    });
     // Açılışta arka planda başlayan eklentiler (kenar çubuğunda yeşil nokta).
     k.addEventListener("terminaller", () => { if (D.asama === "uygulama") oturumlariYukle(); });
   }
@@ -610,8 +623,33 @@
       e.preventDefault();
       if (dugme.disabled) return;
       dugme.disabled = true;
-      try { await f(); } finally { dugme.disabled = false; }
+      try { await f(); } finally { dugme.disabled = !!dugme.dataset.bekle; }
     });
+  }
+
+  // bekletmeUygula: çok fazla yanlış şifreden sonra düğme süre bitene dek
+  // kapalı kalır ve üzerinde geri sayım görünür.
+  function bekletmeUygula(dugme, saniye) {
+    if (!dugme || !(saniye > 0)) return;
+    const bitis = Date.now() + saniye * 1000;
+    let sayac = dugme.querySelector(".geri-sayim");
+    if (!sayac) { sayac = el("span", { class: "geri-sayim" }); dugme.append(sayac); }
+    dugme.dataset.bekle = "1";
+    dugme.disabled = true;
+    let zaman = null;
+    const tik = () => {
+      const kalan = Math.ceil((bitis - Date.now()) / 1000);
+      if (kalan <= 0 || !dugme.isConnected) {
+        clearInterval(zaman);
+        delete dugme.dataset.bekle;
+        sayac.remove();
+        dugme.disabled = false;
+        return;
+      }
+      sayac.textContent = Math.floor(kalan / 60) + ":" + String(kalan % 60).padStart(2, "0");
+    };
+    zaman = setInterval(tik, 500);
+    tik();
   }
 
   function girisSayfasi(kart) {
@@ -679,6 +717,7 @@
       case "ad": return adFormu();
       case "geri-kod": return geriKodFormu();
       case "geri-form": return geriYuklemeFormu(D.geriBilgi || {});
+      case "esle": return esleCiz();
       default: return baslatiliyorCiz();
     }
   }
@@ -691,13 +730,17 @@
       el("h2", null, t("Kimliğinin kilidini aç")),
       el("p", { class: "aciklama" }, t("Kimliğin bu cihazda, şifrenle şifrelenmiş olarak saklanıyor.")),
       hata, alan(t("Şifre"), sifre), dugme,
-      el("div", { class: "kart-alt" }, el("button", { class: "baglanti-dugme", type: "button", on: { click: () => geriYuklemeyeGec() } }, tb("şifremi unuttum"))));
+      el("div", { class: "kart-alt" },
+        el("button", { class: "baglanti-dugme", type: "button", on: { click: () => geriYuklemeyeGec() } }, tb("şifremi unuttum")),
+        el("span", { class: "ayrac", "aria-hidden": "true" }, "·"),
+        el("button", { class: "baglanti-dugme", type: "button", on: { click: () => esleyeGec() } }, t("Diğer cihazımdaki hesabı al"))));
     gonderilebilir(form, dugme, async () => {
       try {
         await asamaIste("/api/giris", { sifre: sifre.value });
         ciz();
       } catch (e) {
         hata.goster(e.message);
+        bekletmeUygula(dugme, e.bekle);
         sifre.value = "";
         sifre.focus();
       }
@@ -722,9 +765,13 @@
       adimlar(0),
       el("h2", null, t("Kimliğini oluştur")),
       el("p", { class: "aciklama" }, t("Hesap ya da sunucu yok: kimliğin bu cihazda üretilir ve şifrenle korunur.")),
+      el("div", { class: "esle-oneri" },
+        el("div", null, el("b", null, t("Başka bir cihazda AND kimliğin var mı?")),
+          el("span", null, t("Aynı Wi-Fi'daki bilgisayarından ya da telefonundan, adın ve şifrenle birlikte al."))),
+        el("button", { class: "dugme", type: "button", on: { click: () => esleyeGec() } }, ikon("ag"), t("Diğer cihazımdaki hesapla gir"))),
       hata,
       alan(t("Görünen ad"), ad, null, t("Adın sohbette ve forumda diğer kullanıcılara gösterilir; imzalarını etkilemez.")),
-      sifreAlani(sifre, guc, t("Şifre en az 8 karakter olmalı ve yalnızca bu cihazda kullanılır.")),
+      sifreAlani(sifre, guc, t("En az 8 karakter; uzun bir cümle ya da harf, rakam ve simge karışımı seç. Yalnızca bu cihazda kullanılır.")),
       alan(t("Şifre (tekrar)"), tekrar, eslesme),
       dugme,
       el("div", { class: "kart-alt" }, t("Kurtarma kodun var mı?"),
@@ -855,21 +902,25 @@
       }
       if (D.asama !== "geri-form") return;
     }
-    const ad = el("input", { class: "girdi", maxlength: "32", placeholder: t("görünen adın"), value: bilgi.ad || "" });
     const sifre = sifreGirdisi(t("şifre"));
     const tekrar = sifreGirdisi(t("şifre (tekrar)"));
     const guc = gucGostergesi(sifre);
     const hata = hataAlani();
     const uyari = el("div", { class: "uyari-kutusu gizli" });
     const dugme = el("button", { class: "dugme birincil", type: "submit" }, t("Geri yükle"));
+    // Ad sorulmaz: bu cihazda daha önce açıldıysa bilinir, yoksa AND ağdaki
+    // kendi konu ve yanıtlarından öğrenir.
     const form = el("form", { class: "kart" },
       el("h2", null, t("Yeni şifre belirle")),
       el("p", { class: "aciklama" }, t("Kimliğin kurtarma kodundan yeniden üretildi; bu cihazda kullanacağın şifreyi belirle.")),
       el("div", { class: "kimlik-ozeti" }, ikon("profil"),
-        el("div", null, el("div", { class: "es-aralikli" }, bilgi.kimlik || ""), el("div", { class: "cok-soluk" }, bilgi.eslesmeMetni || ""))),
+        el("div", null,
+          bilgi.ad ? el("div", null, el("b", null, bilgi.ad)) : null,
+          el("div", { class: "es-aralikli" }, bilgi.kimlik || ""),
+          el("div", { class: "cok-soluk" }, bilgi.eslesmeMetni || ""),
+          bilgi.ad ? null : el("div", { class: "cok-soluk" }, t("Görünen adın, AND açılınca ağdaki konu ve yanıtlarından alınır.")))),
       hata, uyari,
-      alan(t("Görünen ad"), ad),
-      sifreAlani(sifre, guc),
+      sifreAlani(sifre, guc, t("Diğer cihazındaki şifrenle aynı da olabilir, farklı da.")),
       alan(t("Şifre (tekrar)"), tekrar),
       el("div", { class: "dugme-satiri" },
         el("button", { class: "dugme", type: "button", on: { click: () => geriYuklemeyeGec(true) } }, ikon("geri"), tb("koda dön")),
@@ -877,7 +928,7 @@
     gonderilebilir(form, dugme, async () => {
       hata.goster("");
       try {
-        const r = await asamaIste("/api/geri-yukleme/kaydet", { ad: ad.value, sifre: sifre.value, tekrar: tekrar.value });
+        const r = await asamaIste("/api/geri-yukleme/kaydet", { sifre: sifre.value, tekrar: tekrar.value });
         if (r.onayGerekli) {
           bosalt(uyari, ikon("uyari"), el("div", null, r.uyari));
           uyari.classList.remove("gizli");
@@ -890,7 +941,150 @@
       }
     });
     girisSayfasi(form);
-    if (bilgi.ad) sifre.focus();
+  }
+
+  // ── Bilgisayardan bağla (bu cihaz hesabı alıyor) ─────────────────────
+  // Adımlar: aynı ağdaki cihazı bul (ya da adresini yaz) → iki ekrandaki
+  // kodu karşılaştır, diğer cihazda onayla → diğer cihazdaki şifreyi yaz,
+  // aynı şifreyi kullan ya da bu cihaza yeni bir şifre belirle.
+
+  const ESLE = { bulunanlar: null, araniyor: false, aramaHatasi: "" };
+  let esleZamanlayici = null;
+
+  async function esleyeGec(geri) {
+    try {
+      Object.assign(ESLE, { bulunanlar: null, araniyor: false, aramaHatasi: "" });
+      await asamaIste("/api/esle", { geri: !!geri });
+      ciz();
+    } catch (e) {
+      bildir(e.message, "hata");
+    }
+  }
+
+  async function esleAra() {
+    if (ESLE.araniyor) return;
+    ESLE.araniyor = true;
+    if (D.asama === "esle") esleCiz();
+    try {
+      ESLE.bulunanlar = (await api("/api/esle/ara", {})).bulunanlar || [];
+      ESLE.aramaHatasi = "";
+    } catch (e) {
+      ESLE.bulunanlar = [];
+      ESLE.aramaHatasi = e.message;
+    } finally {
+      ESLE.araniyor = false;
+    }
+    if (D.asama === "esle") esleCiz();
+  }
+
+  async function esleCiz() {
+    clearTimeout(esleZamanlayici);
+    let d;
+    try { d = await api("/api/esle/durum"); } catch (e) { bildir(e.message, "hata"); return; }
+    if (D.asama !== "esle") return;
+    if (d.durum === "bekliyor") {
+      // Canlı olay kaçırılırsa diye arada bir sorulur.
+      esleZamanlayici = setTimeout(() => { if (D.asama === "esle") esleCiz(); }, 2500);
+      return esleKodEkrani(d);
+    }
+    if (d.durum === "geldi") return esleSifreEkrani(d);
+    return esleBulEkrani(d);
+  }
+
+  function esleBulEkrani(d) {
+    const hata = hataAlani();
+    const adres = el("input", { class: "girdi es-aralikli", placeholder: "192.168.1.20:52341", autocomplete: "off", spellcheck: "false",
+      inputmode: "url", autocapitalize: "off", autocorrect: "off", enterkeyhint: "go" });
+    const baglanDugmesi = el("button", { class: "dugme birincil genis", type: "submit" }, ikon("ag"), t("Bağlan"));
+    const baglan = async (hedef) => {
+      hata.goster("");
+      try {
+        await api("/api/esle/baglan", { adres: hedef });
+        esleCiz();
+      } catch (e) {
+        hata.goster(e.message);
+      }
+    };
+    let liste;
+    if (ESLE.araniyor || ESLE.bulunanlar === null) {
+      liste = el("div", { class: "esle-araniyor" }, el("div", { class: "donen kucuk" }), t("Aynı ağdaki cihazlar aranıyor…"));
+    } else if (ESLE.bulunanlar.length) {
+      liste = el("div", { class: "esle-liste" }, ESLE.bulunanlar.map((b) => el("button", { class: "esle-cihaz", type: "button", on: { click: () => baglan(b.adres) } },
+        ikon("masaustu"), el("div", null, el("b", null, b.ad), el("span", { class: "es-aralikli" }, b.adres)))));
+    } else {
+      liste = el("div", { class: "esle-bos" }, ESLE.aramaHatasi || t("Aynı ağda Cihaz ekle'si açık bir cihaz bulunamadı."));
+    }
+    const form = el("form", { class: "kart" },
+      el("h2", null, t("Diğer cihazındaki hesapla gir")),
+      el("p", { class: "aciklama" }, t("Hesabının olduğu cihazda AND'ı aç ve Ayarlar › Hesap › Cihaz ekle'ye dokun. İki cihaz aynı Wi-Fi'da olmalı.")),
+      hata,
+      d.durum === "red" ? el("div", { class: "uyari-kutusu" }, ikon("uyari"), el("div", null, t("Diğer cihazda istek reddedildi."))) : null,
+      d.durum === "hata" && d.metin ? el("div", { class: "uyari-kutusu" }, ikon("uyari"), el("div", null, d.metin)) : null,
+      el("div", { class: "esle-baslik" }, el("span", null, t("Aynı ağdaki cihazlar")),
+        el("button", { class: "baglanti-dugme", type: "button", disabled: ESLE.araniyor, on: { click: () => esleAra() } }, ikon("yenile"), t("Yeniden ara"))),
+      liste,
+      alan(t("Ya da diğer cihazda görünen adresi yaz"), adres),
+      baglanDugmesi,
+      d.kimlikVar ? el("div", { class: "bilgi-kutusu" }, ikon("bilgi"), el("div", null, t("Bu cihazdaki kimlik dosyası silinmez; yanına yedek olarak alınır."))) : null,
+      el("div", { class: "kart-alt" },
+        el("button", { class: "baglanti-dugme", type: "button", on: { click: () => esleyeGec(true) } }, tb("geri"))));
+    gonderilebilir(form, baglanDugmesi, () => baglan(adres.value));
+    girisSayfasi(form);
+    if (ESLE.bulunanlar === null && !ESLE.araniyor) esleAra();
+  }
+
+  function esleKodEkrani(d) {
+    const kart = el("div", { class: "kart" },
+      el("h2", null, t("Kodları karşılaştır")),
+      el("p", { class: "aciklama" }, t("Diğer cihazda da aynı kod görünüyor olmalı. Aynıysa orada Onayla'ya dokun; farklıysa reddet.")),
+      el("div", { class: "esle-kod", "aria-label": d.kod }, d.kod),
+      el("div", { class: "esle-araniyor" }, el("div", { class: "donen kucuk" }), t("Diğer cihazdan onay bekleniyor…")),
+      el("div", { class: "kart-alt" },
+        el("button", { class: "baglanti-dugme", type: "button", on: { click: () => esleyeGec(true) } }, tb("vazgeç"))));
+    girisSayfasi(kart);
+  }
+
+  function esleSifreEkrani(d) {
+    const sifre = sifreGirdisi(t("şifre"));
+    const yeni = sifreGirdisi(t("yeni şifre"));
+    const tekrar = sifreGirdisi(t("yeni şifre (tekrar)"));
+    const guc = gucGostergesi(yeni);
+    const yeniAlanlari = el("div", { class: "gizli" }, sifreAlani(yeni, guc), alan(t("Yeni şifre (tekrar)"), tekrar));
+    yeniAlanlari.querySelector("label").textContent = t("Bu cihazın şifresi");
+    const secenek = (deger, baslik, aciklama, secili) => {
+      const r = el("input", { type: "radio", name: "esle-sifre", value: deger, checked: secili });
+      r.addEventListener("change", () => yeniAlanlari.classList.toggle("gizli", deger !== "ayri"));
+      return el("label", { class: "secenek" }, r, el("div", null, el("b", null, baslik), el("span", null, aciklama)));
+    };
+    const hata = hataAlani();
+    const dugme = el("button", { class: "dugme birincil genis", type: "submit" }, ikon("kilit"), t("Hesabı bu cihaza al"));
+    const form = el("form", { class: "kart" },
+      el("h2", null, t("Şifreni yaz")),
+      el("p", { class: "aciklama" }, tf("%s cihazında AND'ı açarken kullandığın şifreyi yaz.", d.gonderen || "?")),
+      el("div", { class: "kimlik-ozeti" }, ikon("profil"),
+        el("div", null, el("div", null, el("b", null, d.ad || t("(adsız)"))), el("div", { class: "es-aralikli" }, d.kimlik || ""))),
+      hata,
+      alan(t("Diğer cihazdaki şifren"), sifre),
+      el("div", { class: "secenekler", role: "radiogroup", "aria-label": t("Bu cihazda") },
+        secenek("ayni", t("Aynı şifreyi kullan"), t("Bu cihazda da aynı şifreyle açarsın."), true),
+        secenek("ayri", t("Bu cihaz için yeni şifre belirle"), t("Diğer cihazdaki şifren değişmez."), false)),
+      yeniAlanlari,
+      dugme,
+      el("div", { class: "kart-alt" },
+        el("button", { class: "baglanti-dugme", type: "button", on: { click: () => esleyeGec(true) } }, tb("vazgeç"))));
+    gonderilebilir(form, dugme, async () => {
+      hata.goster("");
+      const ayri = form.querySelector("input[name=esle-sifre]:checked").value === "ayri";
+      try {
+        await asamaIste("/api/esle/kaydet", { sifre: sifre.value, ayri, yeni: ayri ? yeni.value : "", tekrar: ayri ? tekrar.value : "" });
+        ciz();
+      } catch (e) {
+        hata.goster(e.message);
+        bekletmeUygula(dugme, e.bekle);
+        if (e.durum === 401) { sifre.value = ""; sifre.focus(); }
+      }
+    });
+    girisSayfasi(form);
   }
 
   let basliyorZamanlayici = null;
@@ -1824,6 +2018,7 @@
 
   const AYAR_SEKMELERI = [
     ["profil", "profil", K("Profil")],
+    ["hesap", "kilit", K("Hesap")],
     ["gorunum", "palet", K("Görünüm")],
     ["dil", "dil", K("Dil")],
     ["eklentiler", "eklenti", K("Eklentiler")],
@@ -1877,6 +2072,7 @@
         case "dil": return dilSekmesi(ic);
         case "eklentiler": return await eklentilerSekmesi(ic);
         case "webgiris": return await webGirisSekmesi(ic);
+        case "hesap": return await hesapSekmesi(ic);
         case "sistem": return await sistemSekmesi(ic);
         case "ag": {
           await agSekmesi(ic);
@@ -2036,6 +2232,7 @@
               el("button", { class: "dugme birincil", type: "button", on: { click: () => kapat() } }, t("Kapat"))));
         } catch (e) {
           hata.goster(e.message);
+          bekletmeUygula(gosterBtn, e.bekle);
           sifre.value = "";
           sifre.focus();
         }
@@ -2359,6 +2556,185 @@
     webGirisDiyaloglari.set(o.id, kapat);
   }
 
+  // ── Ayarlar › Hesap ───────────────────────────────────────────────────
+  // Görünen ad ve kimlik, bağlı cihazlar (Cihaz ekle ile bu hesabı aynı
+  // ağdaki başka bir cihaza verme) ve şifre değiştirme.
+
+  let cihazEkleDinleyici = null; // açık Cihaz ekle penceresinin olay işleyicisi
+
+  async function hesapSekmesi(ic) {
+    const h = await api("/api/hesap");
+    const cihazKarti = (c) => el("div", { class: "eklenti-karti" },
+      el("div", { class: "eklenti-simgesi" }, ikon(c.yon === "buraya" ? "masaustu" : "ag")),
+      el("div", { class: "bilgi" },
+        el("div", { class: "ad" }, c.ad),
+        el("div", { class: "ust-bilgi" }, (c.yon === "buraya" ? t("hesap buraya bu cihazdan alındı") : t("hesap bu cihaza buradan verildi")) + " · " + c.tarih)),
+      el("div", { class: "islemler" }, el("button", { class: "dugme kucuk", type: "button", on: { click: async () => {
+        if (!await onayla(tf("%s listeden kaldırılsın mı?", c.ad), t("Yalnızca bu listedeki kayıt silinir; o cihazdaki hesap açık kalır. Bir cihazdaki hesabı orada kimlik dosyasını silerek kapatabilirsin."), t("Kaldır"), true)) return;
+        try { await api("/api/hesap/cihaz-sil", { id: c.id }); sayfaCiz(); } catch (e) { bildir(e.message, "hata"); }
+      } } }, t("Listeden kaldır"))));
+
+    const eski = sifreGirdisi(t("mevcut şifre"));
+    const yeni = sifreGirdisi(t("yeni şifre"));
+    const tekrar = sifreGirdisi(t("yeni şifre (tekrar)"));
+    const guc = gucGostergesi(yeni);
+    const yeniAlani = sifreAlani(yeni, guc, t("En az 8 karakter; uzun bir cümle ya da harf, rakam ve simge karışımı seç. Yalnızca bu cihazda kullanılır."));
+    yeniAlani.querySelector("label").textContent = t("Yeni şifre");
+    const hata = hataAlani();
+    const degistir = el("button", { class: "dugme birincil", type: "submit" }, ikon("kilit"), t("Şifreyi değiştir"));
+    const sifreFormu = el("form", { class: "sifre-formu" }, hata,
+      alan(t("Mevcut şifre"), eski), yeniAlani, alan(t("Yeni şifre (tekrar)"), tekrar), degistir);
+    gonderilebilir(sifreFormu, degistir, async () => {
+      hata.goster("");
+      try {
+        await api("/api/hesap/sifre", { eski: eski.value, yeni: yeni.value, tekrar: tekrar.value });
+        for (const g of [eski, yeni, tekrar]) g.value = "";
+        guc.etiket.textContent = "";
+        guc.cubuk.className = "guc-cubugu";
+        bildir(t("Şifren değişti. Bu cihazda artık yeni şifrenle açarsın."), "iyi");
+      } catch (e) {
+        hata.goster(e.message);
+        bekletmeUygula(degistir, e.bekle);
+        if (e.durum === 401) { eski.value = ""; eski.focus(); }
+      }
+    });
+
+    const satir = (etiket, deger) => el("div", { class: "kimlik-satiri" },
+      el("div", { class: "kimlik-ust" }, el("span", null, etiket)), el("code", null, deger || "—"));
+    bosalt(ic, el("div", { class: "hesap-duzen" },
+      el("div", null,
+        el("div", { class: "bolum" }, el("h3", null, t("Hesap")),
+          el("div", { class: "kutu kimlik-kutusu" },
+            satir(t("Görünen ad"), h.ad || t("(henüz bilinmiyor)")),
+            satir(t("Kimlik"), h.kimlik),
+            satir(t("Bu cihaz"), h.cihaz))),
+        el("div", { class: "bolum" }, el("h3", null, t("Cihazlar")),
+          el("p", { class: "paragraf soluk" }, t("Bu hesabı aynı Wi-Fi'daki başka bir cihaza (ör. telefonuna) almak için Cihaz ekle'ye dokun; o cihazda giriş ekranında \"Diğer cihazımdaki hesapla gir\"i seç. Adın ve şifren de gelir.")),
+          el("button", { class: "dugme birincil", type: "button", on: { click: cihazEklePenceresi } }, ikon("arti"), t("Cihaz ekle")),
+          h.cihazlar.length ? el("div", { class: "kutu cihaz-listesi" }, h.cihazlar.map(cihazKarti)) : el("p", { class: "soluk" }, t("Henüz bağlı bir cihaz yok.")))),
+      el("div", { class: "bolum" }, el("h3", null, t("Şifreyi değiştir")),
+        el("p", { class: "paragraf soluk" }, t("Şifre yalnızca bu cihazdaki kimlik dosyasını korur; diğer cihazlarındaki şifreler değişmez. Çok sayıda yanlış denemeden sonra yeni deneme bir süre bekletilir.")),
+        el("div", { class: "kutu" }, el("div", { class: "kutu-ic" }, sifreFormu)))));
+  }
+
+  // cihazEklePenceresi: şifre → bağlama oturumu (diğer cihaz bu cihazı
+  // bulur) → istek gelince iki ekrandaki kod karşılaştırılıp onaylanır →
+  // hesap aktarılır.
+  function cihazEklePenceresi() {
+    const govde = el("div", { class: "cihaz-ekle" });
+    let bitti = false;
+    let oturumAcik = false;
+    let sureZamani = null;
+    let yoklama = null;
+    const temizle = () => {
+      clearInterval(sureZamani);
+      clearInterval(yoklama);
+      cihazEkleDinleyici = null;
+    };
+    const kapat = pencereAc({
+      baslik: t("Cihaz ekle"), govde,
+      kapaninca: () => {
+        temizle();
+        if (oturumAcik && !bitti) api("/api/cihaz-ekle/kapat", {}).catch(() => {});
+        if (D.gorunum === "ayarlar" && D.ayarSekmesi === "hesap") sayfaCiz();
+      },
+    });
+
+    const sifre = sifreGirdisi(t("şifre"));
+    const hata = hataAlani();
+    const basla = el("button", { class: "dugme birincil", type: "submit" }, ikon("kilit"), t("Başlat"));
+    const form = el("form", null,
+      el("p", { class: "paragraf soluk" }, t("Hesabını vermeden önce bu cihazdaki şifreni doğrula.")),
+      hata, alan(t("Şifre"), sifre),
+      el("div", { class: "dugme-satiri" }, el("button", { class: "dugme", type: "button", on: { click: () => kapat() } }, tb("vazgeç")), basla));
+    gonderilebilir(form, basla, async () => {
+      hata.goster("");
+      try {
+        const r = await api("/api/cihaz-ekle", { sifre: sifre.value });
+        sifre.value = "";
+        oturumAcik = true;
+        bekleme(r, Date.now() + r.sure * 1000);
+      } catch (e) {
+        hata.goster(e.message);
+        bekletmeUygula(basla, e.bekle);
+        sifre.value = "";
+        sifre.focus();
+      }
+    });
+    bosalt(govde, form);
+
+    let bitis = 0;
+    let bilgi = null;
+    const sureYazisi = el("span", { class: "es-aralikli" });
+    const sureGuncelle = () => {
+      const kalan = Math.max(0, Math.ceil((bitis - Date.now()) / 1000));
+      sureYazisi.textContent = Math.floor(kalan / 60) + ":" + String(kalan % 60).padStart(2, "0");
+    };
+    function bekleme(r, son, not) {
+      bilgi = r;
+      if (son) bitis = son;
+      bosalt(govde,
+        not ? el("div", { class: "uyari-kutusu" }, ikon("uyari"), el("div", null, not)) : null,
+        el("ol", { class: "cihaz-ekle-adimlar" },
+          el("li", null, t("Diğer cihazda AND'ı aç (yoksa kur).")),
+          el("li", null, t("Giriş ekranında \"Diğer cihazımdaki hesapla gir\"e dokun.")),
+          el("li", null, tf("Listede %s görünür; ona dokun.", r.cihaz))),
+        r.adresler && r.adresler.length
+          ? el("div", { class: "cihaz-ekle-adres" }, el("span", null, t("Listede görünmezse bu adresi yaz:")),
+            r.adresler.map((a) => el("code", { class: "es-aralikli" }, a)))
+          : null,
+        el("div", { class: "esle-araniyor" }, el("div", { class: "donen kucuk" }), t("Bekleniyor…"), el("span", { class: "bosluk" }), sureYazisi),
+        el("div", { class: "dugme-satiri" }, el("button", { class: "dugme", type: "button", on: { click: () => kapat() } }, t("Kapat"))));
+      clearInterval(sureZamani);
+      sureGuncelle();
+      sureZamani = setInterval(sureGuncelle, 1000);
+    }
+    function istek(i) {
+      const karar = async (onay) => {
+        try {
+          await api("/api/cihaz-ekle/karar", { id: i.id, onay });
+          if (!onay) { bitti = true; sonuc(t("İstek reddedildi; bağlama kapandı."), false); }
+          else bosalt(govde, el("div", { class: "esle-araniyor" }, el("div", { class: "donen kucuk" }), tf("%s hesabı kaydediyor…", i.cihaz)));
+        } catch (e) { bildir(e.message, "hata"); bekleme(bilgi); }
+      };
+      bosalt(govde,
+        el("p", { class: "paragraf" }, tf("%s bu hesaba bağlanmak istiyor.", i.cihaz)),
+        el("div", { class: "esle-kod", "aria-label": i.kod }, i.kod),
+        el("div", { class: "uyari-kutusu" }, ikon("uyari"),
+          el("div", null, t("Bu kod diğer cihazdakiyle aynı mı? Aynı değilse ya da bu isteği sen başlatmadıysan reddet: onaylarsan hesabın o cihaza geçer."))),
+        el("div", { class: "dugme-satiri" },
+          el("button", { class: "dugme tehlike", type: "button", on: { click: () => karar(false) } }, t("Reddet")),
+          el("button", { class: "dugme birincil", type: "button", on: { click: () => karar(true) } }, ikon("tamam"), t("Onayla"))));
+    }
+    function sonuc(metin, iyi) {
+      temizle();
+      bosalt(govde,
+        el("div", { class: iyi ? "bilgi-kutusu" : "uyari-kutusu" }, ikon(iyi ? "tamam" : "uyari"), el("div", null, metin)),
+        el("div", { class: "dugme-satiri" }, el("button", { class: "dugme birincil", type: "button", on: { click: () => kapat() } }, t("Kapat"))));
+    }
+    let sonIstek = "";
+    const olay = (v) => {
+      if (bitti) return;
+      switch (v.tur) {
+        case "istek": if (v.istek && v.istek.id !== sonIstek) { sonIstek = v.istek.id; istek(v.istek); } break;
+        case "iptal": if (bilgi) bekleme(bilgi, 0, t("Diğer cihazdaki istek kapandı; oradan yeniden denenebilir.")); sonIstek = ""; break;
+        case "hata": if (bilgi) bekleme(bilgi, 0, v.metin); break;
+        case "tamam": bitti = true; sonuc(tf("%s bu hesaba bağlandı. Orada adın ve hesabınla AND açılıyor.", v.cihaz), true); break;
+        case "bitti": bitti = true; sonuc(t("Bağlama süresi doldu ya da kapandı. Yeniden denemek için Cihaz ekle'ye dokun."), false); break;
+      }
+    };
+    cihazEkleDinleyici = olay;
+    // Canlı olay kaçırılırsa diye arada bir sorulur.
+    yoklama = setInterval(async () => {
+      if (!oturumAcik || bitti) return;
+      try {
+        const d = await api("/api/cihaz-ekle");
+        if (!d.acik) olay({ tur: "bitti" });
+        else if (d.istek) olay({ tur: "istek", istek: d.istek });
+      } catch { /* yeniden denenir */ }
+    }, 3000);
+  }
+
   async function webGirisSekmesi(ic) {
     const r = await api("/api/webgiris");
     if (!r.var) { bosalt(ic, bosDurum("kure", t("AND ile Giriş bu AND'da yok"))); return; }
@@ -2378,8 +2754,21 @@
         bildir(t("Kaydedildi."), "iyi");
       } catch (e) { k.checked = !k.checked; bildir(e.message, "hata"); }
     };
-    const adres = el("input", { class: "girdi", placeholder: "ornek.com", "aria-label": t("Site adresi"), autocomplete: "off" });
-    const kod = el("input", { class: "girdi es-aralikli", placeholder: "K7Q4-M2XD", "aria-label": t("Kod"), autocomplete: "off", maxlength: 12 });
+    const adres = el("input", { class: "girdi", placeholder: "ornek.com", "aria-label": t("Site adresi"), autocomplete: "off",
+      inputmode: "url", autocapitalize: "off", autocorrect: "off", spellcheck: "false", enterkeyhint: "next" });
+    const kod = el("input", { class: "girdi es-aralikli", placeholder: "K7Q4-M2XD", "aria-label": t("Kod"), autocomplete: "off", maxlength: 12,
+      autocapitalize: "characters", autocorrect: "off", spellcheck: "false", enterkeyhint: "go" });
+    // Sayfanın gösterdiği "adres · KOD" satırı bir kerede yapıştırılabilir:
+    // adres ve kod kendi kutularına ayrılır.
+    adres.addEventListener("paste", (e) => {
+      const m = /^\s*(\S+?)\s*[·•|,]?\s+([A-Za-z0-9]{4}-?[A-Za-z0-9]{4})\s*$/.exec((e.clipboardData || window.clipboardData).getData("text") || "");
+      if (!m) return;
+      e.preventDefault();
+      adres.value = m[1];
+      kod.value = m[2].toUpperCase();
+      kod.focus();
+    });
+    adres.addEventListener("keydown", (e) => { if (e.key === "Enter" && !kod.value) { e.preventDefault(); kod.focus(); } });
     const kodGonder = async (e) => {
       e.preventDefault();
       try {
@@ -2395,7 +2784,7 @@
         el("div", { class: "ust-bilgi" }, s.alan + " · " + tf("son giriş %s", neZaman(s.son))),
         el("div", { class: "izinler" }, (s.paylasilanlar || []).map((p) => el("span", { class: "rozet kategori" }, p === "ad" ? t("görünen ad") : t("AND kimliği"))))),
       el("div", { class: "islemler" }, el("button", { class: "dugme kucuk", on: { click: async () => {
-        if (!await onayla(tf("%s unutulsun mu?", s.alan), t("Bu bilgisayardaki kaydı ve hatırlamayı siler. Sitedeki hesabın silinmez; ona yeniden AND ile girebilirsin."), t("Unut"), true)) return;
+        if (!await onayla(tf("%s unutulsun mu?", s.alan), t("Bu cihazdaki kaydı ve hatırlamayı siler. Sitedeki hesabın silinmez; ona yeniden AND ile girebilirsin."), t("Unut"), true)) return;
         try { await api("/api/webgiris/unut", { alan: s.alan }); sayfaCiz(); } catch (e) { bildir(e.message, "hata"); }
       } } }, t("Unut"))));
     bosalt(ic,
@@ -2404,10 +2793,10 @@
           anahtarli(t("AND ile Giriş"), t("Açıkken \"AND ile kaydol\" düğmesi olan siteler, senin onayınla seni AND kimliğinle tanır. Her siteye ayrı bir kimlik verilir; e-posta ya da parola paylaşılmaz."), r.acik, (k) => ayarla(k, "acik")),
           anahtarli(t("Geliştirici kipi"), t("http://localhost adreslerindeki sitelere de izin verir. Yalnızca kendi bilgisayarında site geliştirirken aç."), r.gelistirici, (k) => ayarla(k, "gelistirici")))),
       el("div", { class: "bolum" }, el("h3", null, t("Kodla giriş")),
-        el("p", { class: "paragraf soluk" }, t("Başka bir cihazdaki (ör. telefondaki) sayfada AND ile giriş yapıyorsan, sayfanın gösterdiği adresi ve kodu buraya yaz.")),
+        el("p", { class: "paragraf soluk" }, t("Siteyi AND'ın olmadığı bir cihazda açtıysan, sayfanın gösterdiği adresi ve kodu buraya yaz; giriş bu cihazdaki AND'la yapılır. İkisini birlikte yapıştırabilirsin.")),
         el("form", { class: "kodla-giris", on: { submit: kodGonder } }, adres, kod, el("button", { class: "dugme birincil", type: "submit" }, ikon("muhur"), t("Giriş yap")))),
       el("div", { class: "bolum" }, el("h3", null, t("Bağlı siteler")),
-        el("p", { class: "paragraf soluk" }, t("AND ile giriş yaptığın siteler. Bu kayıt yalnızca bu bilgisayardadır.")),
+        el("p", { class: "paragraf soluk" }, t("AND ile giriş yaptığın siteler. Bu kayıt yalnızca bu cihazdadır.")),
         r.siteler && r.siteler.length ? el("div", { class: "kutu" }, r.siteler.map(siteKarti)) : el("p", { class: "soluk" }, t("Henüz AND ile giriş yaptığın bir site yok."))));
   }
 

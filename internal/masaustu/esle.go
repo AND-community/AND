@@ -358,7 +358,12 @@ func (u *Uygulama) esleDurum(w http.ResponseWriter, _ *http.Request) {
 		jsonYaz(w, map[string]string{"durum": ""})
 		return
 	}
-	jsonYaz(w, g.esleDurumu())
+	o := g.esleDurumu()
+	if kimlikVar(g.dosya) {
+		o["kimlikVar"] = "1" // bu cihazdaki hesap yedeğe alınacak
+	}
+	o["cihaz"] = hesap.CihazAdi()
+	jsonYaz(w, o)
 }
 
 // esleKaydet, gelen hesabı diğer cihazdaki şifreyle açar ve bu cihaza
