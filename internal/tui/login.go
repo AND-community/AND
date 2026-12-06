@@ -13,6 +13,7 @@ import (
 
 	"github.com/lucian95511/and/dil"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/hesap"
 	"github.com/lucian95511/and/internal/updater"
 	"github.com/lucian95511/and/ui"
 )
@@ -468,48 +469,9 @@ func alan(w int, etiket, durum string, in textinput.Model, odak bool) string {
 	return ui.Spread(w, lbl.Render(etiket), durum) + "\n" + ui.Truncate(in.View(), w) + "\n" + cizgi.Render(strings.Repeat("─", w))
 }
 
-// sifreGucu, kayıtta şifrenin kabaca ne kadar güçlü olduğudur (0-4): uzunluğa
-// ve karakter çeşitliliğine bakan basit, yalnızca yol gösteren bir ölçüt.
-func sifreGucu(s string) (puan int, etiket string) {
-	r := []rune(s)
-	if len(r) == 0 {
-		return 0, ""
-	}
-	if len(r) < 8 {
-		return 1, dil.T("çok kısa")
-	}
-	var kucuk, buyuk, rakam, diger bool
-	for _, c := range r {
-		switch {
-		case unicode.IsLower(c):
-			kucuk = true
-		case unicode.IsUpper(c):
-			buyuk = true
-		case unicode.IsDigit(c):
-			rakam = true
-		default:
-			diger = true
-		}
-	}
-	cesit := 0
-	for _, v := range []bool{kucuk, buyuk, rakam, diger} {
-		if v {
-			cesit++
-		}
-	}
-	puan = 1
-	if len(r) >= 12 {
-		puan++
-	}
-	if len(r) >= 16 {
-		puan++
-	}
-	if cesit >= 3 {
-		puan++
-	}
-	puan = min(puan, 4)
-	return puan, []string{"", dil.T("zayıf"), dil.T("orta"), dil.T("iyi"), dil.T("güçlü")}[puan]
-}
+// sifreGucu, şifrenin 0–4 arası gücüdür (bkz. hesap.Guc); yalnızca yol
+// gösterir, yeni şifrenin kabulünü hesap.YeniSifreDenetle belirler.
+func sifreGucu(s string) (puan int, etiket string) { return hesap.Guc(s) }
 
 // sifreGucuGostergesi, şifre alanının sağındaki güç çubuğudur.
 func sifreGucuGostergesi(s string) string {

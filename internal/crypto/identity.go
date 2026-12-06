@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/tyler-smith/go-bip39"
 )
@@ -13,6 +14,9 @@ import (
 const mnemonicEntropyBits = 128
 
 type Identity struct {
+	// nameMu, adı korur: kurtarma koduyla adsız geri yüklenen bir kimliğin
+	// adı, çekirdek çalışırken ağdan öğrenilip yazılabilir.
+	nameMu     sync.RWMutex
 	name       string
 	mnemonic   string
 	entropy    []byte
@@ -135,10 +139,14 @@ func RestoreFromCode(code string) (*Identity, error) {
 }
 
 func (id *Identity) Name() string {
+	id.nameMu.RLock()
+	defer id.nameMu.RUnlock()
 	return id.name
 }
 
 func (id *Identity) SetName(name string) {
+	id.nameMu.Lock()
+	defer id.nameMu.Unlock()
 	id.name = name
 }
 

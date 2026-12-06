@@ -1,7 +1,10 @@
 package crypto
 
 import (
+	"bytes"
 	"crypto/rand"
+	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -220,5 +223,57 @@ func TestSaveEncrypted_UzerineYazmaAtomik(t *testing.T) {
 	girdiler, _ := os.ReadDir(dizin)
 	if len(girdiler) != 1 {
 		t.Errorf("dizinde yalnızca identity.dat olmalı: %v", girdiler)
+	}
+}
+
+func TestDecryptIdentity(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "identity.dat")
+	id, err := GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id.SetName("Umut")
+	if err := id.SaveEncrypted(path, "dogru-sifre"); err != nil {
+		t.Fatal(err)
+	}
+	blob, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecryptIdentity(blob, "yanlis"); !errors.Is(err, ErrWrongPassphrase) {
+		t.Fatalf("yanlış şifre: %v", err)
+	}
+	if _, err := DecryptIdentity(blob[:10], "dogru-sifre"); err == nil {
+		t.Fatal("kesik veri reddedilmeli")
+	}
+	got, err := DecryptIdentity(blob, "dogru-sifre")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name() != "Umut" || !bytes.Equal(got.PublicKey(), id.PublicKey()) {
+		t.Fatal("aynı kimlik ve ad dönmeli")
+	}
+}
+
+// TestDecryptIdentityAsiriParametre: başlıktaki Argon2 maliyeti, başka bir
+// cihazdan gelen veride saldırganın elindedir; aşırı bellek isteyen bir
+// başlık anahtar türetmeye girmeden reddedilmeli.
+func TestDecryptIdentityAsiriParametre(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "identity.dat")
+	id, _ := GenerateIdentity()
+	if err := id.SaveEncrypted(path, "dogru-sifre"); err != nil {
+		t.Fatal(err)
+	}
+	blob, _ := os.ReadFile(path)
+	for _, boz := range []func(b []byte){
+		func(b []byte) { binary.BigEndian.PutUint32(b[12:16], 4<<20) }, // 4 GiB bellek
+		func(b []byte) { binary.BigEndian.PutUint32(b[8:12], 1000) },   // 1000 tur
+		func(b []byte) { b[16] = 0 },                                   // 0 iş parçacığı
+	} {
+		b := bytes.Clone(blob)
+		boz(b)
+		if _, err := DecryptIdentity(b, "dogru-sifre"); err == nil || errors.Is(err, ErrWrongPassphrase) {
+			t.Fatalf("aşırı parametre reddedilmeli, hata: %v", err)
+		}
 	}
 }

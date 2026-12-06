@@ -74,6 +74,15 @@ const (
 	// change: it's a historical fact about already-written files, not a
 	// tunable.
 	legacyArgon2Time = 1
+
+	// Okunan bir başlığın kabul edilen en yüksek Argon2 maliyeti. Veri başka
+	// bir cihazdan da gelebilir ("Bilgisayardan bağla"); aşırı bellek ya da
+	// tur isteyen bir başlık anahtar türetmeye girmeden reddedilir. Sınırlar
+	// bugünkü değerlerin (t=3, 64 MB, 4) epey üstündedir; varsayılanlar
+	// ileride artırılırsa bunlar da artırılmalı.
+	maxArgon2Time    = 16
+	maxArgon2Memory  = 1024 * 1024 // 1 GiB
+	maxArgon2Threads = 16
 )
 
 // formatMagic marks a versioned (header-carrying) identity.dat. A
@@ -103,8 +112,9 @@ func (id *Identity) SaveEncrypted(path, passphrase string) error {
 		return fmt.Errorf("crypto: generate nonce: %w", err)
 	}
 
-	plaintext := make([]byte, 0, len(id.name)+1+len(id.mnemonic))
-	plaintext = append(plaintext, id.name...)
+	name := id.Name()
+	plaintext := make([]byte, 0, len(name)+1+len(id.mnemonic))
+	plaintext = append(plaintext, name...)
 	plaintext = append(plaintext, nameSep)
 	plaintext = append(plaintext, id.mnemonic...)
 
@@ -141,7 +151,17 @@ func LoadEncrypted(path, passphrase string) (*Identity, error) {
 	if err != nil {
 		return nil, fmt.Errorf("crypto: read %s: %w", path, err)
 	}
+	id, err := DecryptIdentity(blob, passphrase)
+	if err != nil && !errors.Is(err, ErrWrongPassphrase) {
+		return nil, fmt.Errorf("crypto: %s: %w", path, err)
+	}
+	return id, err
+}
 
+// DecryptIdentity, SaveEncrypted'in yazdığı bir identity.dat'ın baytlarını
+// (dosyadan ya da "Bilgisayardan bağla" ile başka bir cihazdan gelmiş)
+// şifreyle çözer. Şifre yanlışsa ErrWrongPassphrase döner.
+func DecryptIdentity(blob []byte, passphrase string) (*Identity, error) {
 	// Versioned (header-carrying) dosya mı, yoksa format-versiyonlamadan
 	// önceki header'sız eski bir dosya mı — bkz. dosya biçimi doc yorumu.
 	// Argon2 parametreleri KDF'ye girer; yanlış parametrelerle türetilen
@@ -154,6 +174,10 @@ func LoadEncrypted(path, passphrase string) (*Identity, error) {
 		threads = blob[16]
 		rest = blob[headerSize:]
 	}
+	if time < 1 || time > maxArgon2Time || threads < 1 || threads > maxArgon2Threads ||
+		memory < 8*uint32(threads) || memory > maxArgon2Memory {
+		return nil, errors.New("crypto: identity data has out-of-range key derivation parameters")
+	}
 
 	gcm, err := newGCM(passphrase, sliceOrEmpty(rest, 0, saltSize), time, memory, threads)
 	if err != nil {
@@ -162,7 +186,7 @@ func LoadEncrypted(path, passphrase string) (*Identity, error) {
 
 	nonceSize := gcm.NonceSize()
 	if len(rest) < saltSize+nonceSize {
-		return nil, fmt.Errorf("crypto: %s is corrupted or truncated", path)
+		return nil, errors.New("corrupted or truncated identity data")
 	}
 
 	nonce := rest[saltSize : saltSize+nonceSize]
