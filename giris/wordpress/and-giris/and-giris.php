@@ -210,6 +210,12 @@ function and_giris_oturum_ac(int $id): void
     if (!$u) {
         throw new RuntimeException(__('This account no longer exists.', 'and-giris'));
     }
+    // Hesabı engelleyen eklentiler (onay bekleyen, yasaklı…) parolalı girişte
+    // olduğu gibi burada da söz sahibidir.
+    $denetim = apply_filters('wp_authenticate_user', $u, '');
+    if (is_wp_error($denetim)) {
+        throw new RuntimeException(trim(strip_tags($denetim->get_error_message())));
+    }
     wp_set_current_user($id);
     wp_set_auth_cookie($id, false);
     do_action('wp_login', $u->user_login, $u);

@@ -29,6 +29,7 @@ Lisans: MIT (giris/LICENSE).
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import threading
@@ -51,6 +52,7 @@ AD_SINIRI = 64
 GOVDE_SINIRI = 16 * 1024
 KOD_DENEME_SINIRI = 5
 IP_DAKIKA_SINIRI = 30
+BELLEK_DEPO_SINIRI = 10000
 CEREZ = 'and_giris'
 OTURUM_CEREZI = 'and_giris_oturum'
 OTURUM_OMRU = 30 * 86400
@@ -405,7 +407,8 @@ def belge_dogrula(belge, beklenen, istek, simdi=None):
 class bellek_depo:
     """Tek süreçli siteler için bellek içi depo. Çok süreçli siteler aynı
     yöntemleri (kaydet, id, kod, guncelle) kendi veritabanlarıyla verir;
-    kod, istek['kod']'un _kod_normalize edilmiş hâlidir."""
+    kod, istek['kod']'un _kod_normalize edilmiş hâlidir. En çok
+    BELLEK_DEPO_SINIRI kayıt tutar: dolunca en eski kayıt düşer."""
 
     def __init__(self):
         self._kilit = threading.Lock()
@@ -416,13 +419,17 @@ class bellek_depo:
     def kaydet(self, k):
         with self._kilit:
             simdi = time.time()
-            for i, t in list(self._eklendi.items()):
-                if simdi - t > 2 * ISTEK_OMRU:
-                    n = _kod_normalize(self._id[i]['istek'].get('kod'))
-                    self._kod.pop(n, None)
-                    del self._id[i], self._eklendi[i]
+            # Kayıtlar eklenme sırasıyla eskir: baştan, eskimemiş ilk kayda dek ayıkla.
+            while self._eklendi:
+                i, t = next(iter(self._eklendi.items()))
+                if simdi - t <= 2 * ISTEK_OMRU and len(self._id) < BELLEK_DEPO_SINIRI:
+                    break
+                n = _kod_normalize(self._id[i]['istek'].get('kod'))
+                if n and self._kod.get(n) == i:
+                    del self._kod[n]
+                del self._id[i], self._eklendi[i]
             self._id[k['istek']['id']] = json.loads(json.dumps(k))
-            self._eklendi[k['istek']['id']] = simdi
+            self._eklendi.setdefault(k['istek']['id'], simdi)
             n = _kod_normalize(k['istek'].get('kod'))
             if n:
                 self._kod[n] = k['istek']['id']
@@ -454,7 +461,8 @@ _DURUM_METNI = {200: 'OK', 400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found
 
 
 def _json(kod, v, basliklar=None):
-    b = [('Content-Type', 'application/json; charset=utf-8'), ('Cache-Control', 'no-store')] + list(basliklar or [])
+    b = [('Content-Type', 'application/json; charset=utf-8'), ('Cache-Control', 'no-store'),
+         ('X-Content-Type-Options', 'nosniff')] + list(basliklar or [])
     return _Yanit(kod, json.dumps(v, ensure_ascii=False, separators=(',', ':')).encode('utf-8'), b)
 
 
@@ -482,6 +490,20 @@ def _istek_cerezleri(istek):
     if basliklar is not None:
         return basliklar.get('Cookie') or ''
     return ''
+
+
+def _ip_anahtari(ip):
+    """IP sayacının anahtarı: IPv4 adresinin kendisi, IPv6'da /64 ağı (bir
+    bağlantı bütün bir /64'ü kullanabilir; adres değiştirerek sınır aşılmaz)."""
+    try:
+        a = ipaddress.ip_address(str(ip or '').split('%')[0])
+    except ValueError:
+        return str(ip or '')
+    if a.version == 6 and a.ipv4_mapped:
+        return str(a.ipv4_mapped)
+    if a.version == 6:
+        return str(ipaddress.ip_network('%s/64' % a, strict=False))
+    return str(a)
 
 
 def _oturum_anahtari_sec(verilen):
@@ -551,7 +573,11 @@ class AndGiris:
         self.kesif_yolu = self.koken.split('://', 1)[1]
         self._guvenli = self.koken.startswith('https://')
         self._ipler = {}
+        self._ip_sil = 0
         self._ip_kilit = threading.Lock()
+        # Aynı isteğin kaydını okuyup güncelleyen işlemler sıraya girer:
+        # eşzamanlı iki yanıt/doğrulama/yoklama tek giriş yaptırır.
+        self._kilitler = [threading.Lock() for _ in range(64)]
 
     def _simdi(self):
         return int(self.saat())
@@ -576,7 +602,18 @@ class AndGiris:
             return _json(200, {'kullanici': self._oturum_coz(_cerez_degeri(cerez_basligi, OTURUM_CEREZI))}), None
         if uc == 'cikis':
             return self._cikis(sorgu, origin), None
+        if uc in ('baslat', 'dogrula') and self._yabanci_koken(origin):
+            return _hata(403, 'koken', 'giriş yalnızca bu sitenin sayfasından yapılabilir'), None
         return getattr(self, '_' + uc)(sorgu, govde, self._cerez_oku(cerez_basligi), ip)
+
+    def _yabanci_koken(self, origin):
+        """İstek tarayıcıda başka bir siteden yapıldı mı? Origin yoksa (tarayıcı
+        dışı) ya da "null"sa (Referrer-Policy: no-referrer olan sayfalar aynı
+        kökende de "null" yollar) yabancı sayılmaz."""
+        return bool(origin) and origin != 'null' and origin != self.koken
+
+    def _kilit(self, i):
+        return self._kilitler[hash(i) % len(self._kilitler)]
 
     # ── Hazır oturum: imzalı and_giris_oturum çerezi ──
 
@@ -621,7 +658,7 @@ class AndGiris:
         return self._oturum_coz(_cerez_degeri(_istek_cerezleri(istek), OTURUM_CEREZI))
 
     def _cikis(self, sorgu, origin):
-        if origin and origin != 'null' and origin != self.koken:
+        if self._yabanci_koken(origin):
             return _hata(403, 'koken', 'çıkış yalnızca bu sitenin sayfasından istenebilir')
         sonra = (sorgu.get('sonra') or ['/'])[0]
         gecerli = sonra.startswith('/') and sonra[1:2] not in ('/', '\\') and all('!' <= c <= '~' for c in sonra)
@@ -639,8 +676,13 @@ class AndGiris:
         return bool(cerez) and hmac.compare_digest(self._ozet(cerez), str(k.get('tarayici_ozeti', '')))
 
     def _ip_siniri(self, ip):
+        ip = _ip_anahtari(ip)
         s = self._simdi()
         with self._ip_kilit:
+            if s - self._ip_sil >= 60:  # dakikada bir, son dakikada sorgusu olmayan IP'ler silinir
+                for a in [a for a, ts in self._ipler.items() if not ts or s - ts[-1] >= 60]:
+                    del self._ipler[a]
+                self._ip_sil = s
             son = [t for t in self._ipler.get(ip, []) if s - t < 60]
             if len(son) >= IP_DAKIKA_SINIRI:
                 self._ipler[ip] = son
@@ -682,15 +724,23 @@ class AndGiris:
             y = _belge_ayristir(g['belge'])
         except GirisHatasi as e:
             return None, None, _hata(400, e.kod, str(e))
-        k = self.depo.id(y.get('istek'))
-        if not k:
-            return None, None, _hata(400, 'istek', ILETILER['istek'])
-        return g['belge'], k, None
+        return g['belge'], str(y.get('istek')), None
 
-    def _yanit(self, sorgu, govde, cerez, ip):
-        belge, k, h = self._belge_oku(govde)
+    def _kayitla(self, govde, f):
+        """Gövdedeki belgenin kaydını isteğin kilidiyle okur ve f(belge, kayıt)'ı çalıştırır."""
+        belge, i, h = self._belge_oku(govde)
         if h:
             return h, None
+        with self._kilit(i):
+            k = self.depo.id(i)
+            if not k:
+                return _hata(400, 'istek', ILETILER['istek']), None
+            return f(belge, k)
+
+    def _yanit(self, sorgu, govde, cerez, ip):
+        return self._kayitla(govde, self._yanit_kayit)
+
+    def _yanit_kayit(self, belge, k):
         if not self._acik_mi(k):
             return _hata(400, 'istek', 'bu istek artık açık değil'), None
         try:
@@ -702,7 +752,12 @@ class AndGiris:
         return _json(200, {'durum': 'tamam'}), None
 
     def _durum(self, sorgu, govde, cerez, ip):
-        k = self.depo.id((sorgu.get('id') or [''])[0])
+        i = (sorgu.get('id') or [''])[0]
+        with self._kilit(i):
+            return self._durum_kayit(i, cerez)
+
+    def _durum_kayit(self, i, cerez):
+        k = self.depo.id(i)
         if not k:
             return _hata(404, 'bulunamadi', 'istek bulunamadı'), None
         if not self._cerez_tutar(cerez, k):
@@ -715,9 +770,9 @@ class AndGiris:
         return _json(200, {'durum': 'bekliyor' if self._acik_mi(k) else 'suresi_doldu'}), None
 
     def _dogrula(self, sorgu, govde, cerez, ip):
-        belge, k, h = self._belge_oku(govde)
-        if h:
-            return h, None
+        return self._kayitla(govde, lambda belge, k: self._dogrula_kayit(belge, k, cerez))
+
+    def _dogrula_kayit(self, belge, k, cerez):
         if not self._cerez_tutar(cerez, k):
             return _hata(403, 'cerez', 'bu giriş bu tarayıcıda başlatılmadı'), None
         if k['durum'] != 'bekliyor':

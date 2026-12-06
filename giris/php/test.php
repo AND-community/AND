@@ -188,15 +188,17 @@ function iste(string $yontem, string $u, array $s = []): array
     $acao = null;
     $konum = null;
     $onbellek = null;
+    $nosniff = null;
     foreach ($http_response_header as $h) {
         if (preg_match('#^HTTP/\S+ (\d+)#', $h, $m)) { $kod = (int)$m[1]; }
         if (stripos($h, 'Set-Cookie:') === 0) { $cerezler[] = trim(substr($h, 11)); }
         if (stripos($h, 'Access-Control-Allow-Origin:') === 0) { $acao = trim(substr($h, 28)); }
         if (stripos($h, 'Location:') === 0) { $konum = trim(substr($h, 9)); }
         if (stripos($h, 'Cache-Control:') === 0) { $onbellek = trim(substr($h, 14)); }
+        if (stripos($h, 'X-Content-Type-Options:') === 0) { $nosniff = trim(substr($h, 23)); }
     }
     return ['kod' => $kod, 'json' => json_decode((string)$metin, true), 'metin' => $metin, 'cerezler' => $cerezler, 'acao' => $acao, 'konum' => $konum,
-        'onbellek' => $onbellek];
+        'onbellek' => $onbellek, 'nosniff' => $nosniff];
 }
 
 function baslat(?string $cerez = null, array $basliklar = []): array
@@ -373,6 +375,55 @@ try {
     esit('kalici', iste('GET', 'saglik')['json']['oturum'] ?? null, 'sağlık: anahtar dosyada');
     esit(true, is_file("$kok3/depo/oturum-anahtari"), 'anahtar dosyası');
     $port = $ilkPort;
+
+    // ── Sertleştirmeler: depo sınırı, eski dosyalar, köken, iç hata, nosniff ──
+    [$sunucu4, $port, $kok4] = siteKur('    "depo_siniri" => 5,
+    "saat" => function () {
+        if (is_file(__DIR__ . "/patlat")) {
+            throw new RuntimeException("C:/gizli/yol parola=gizli123");
+        }
+        return (int) file_get_contents(__DIR__ . "/saat.txt");
+    },');
+    $sunucular[] = $sunucu4;
+    mkdir("$kok4/depo", 0700);
+    file_put_contents("$kok4/depo/ip-eski.json", '[]');
+    touch("$kok4/depo/ip-eski.json", time() - 300);
+    file_put_contents("$kok4/depo/i-eskiKayit123.json", '{"istek":{"id":"eskiKayit123","kod":"AAAA-AAAA"}}');
+    touch("$kok4/depo/i-eskiKayit123.json", time() - 3 * 600);
+    $son = $sonCerez = null;
+    for ($i = 0; $i < 7; $i++) {
+        [$son, $sonCerez] = baslat();
+    }
+    esit(false, is_file("$kok4/depo/ip-eski.json"), 'eski IP sayaç dosyası silinir');
+    esit(false, is_file("$kok4/depo/i-eskiKayit123.json"), 'süresi geçmiş kayıt silinir');
+    esit(true, count(glob("$kok4/depo/i-*.json")) <= 5, 'depo sınırı: ' . count(glob("$kok4/depo/i-*.json")));
+    esit(true, count(glob("$kok4/depo/k-*.txt")) <= 5, 'kod dosyaları da sınırlı: ' . count(glob("$kok4/depo/k-*.txt")));
+    esit('bekliyor', iste('GET', 'durum&id=' . $son['id'], ['cerez' => $sonCerez])['json']['durum'] ?? 'yok', 'en yeni kayıt kalır');
+    $r = iste('POST', 'baslat', ['govde' => new stdClass(), 'basliklar' => ['Origin' => 'https://kotu.com']]);
+    esit([403, 'koken'], [$r['kod'], $r['json']['hata'] ?? null], 'başka kökenden baslat');
+    baslat(null, ['Origin' => 'https://ornek.com']);
+    baslat(null, ['Origin' => 'null']);
+    [$istek, $cerez] = baslat();
+    $b = $belge($istek, 'yerel');
+    $r = iste('POST', 'dogrula', ['govde' => ['belge' => $b], 'cerez' => $cerez, 'basliklar' => ['Origin' => 'https://kotu.com']]);
+    esit([403, 'koken'], [$r['kod'], $r['json']['hata'] ?? null], 'başka kökenden dogrula');
+    $r = iste('POST', 'dogrula', ['govde' => ['belge' => $b], 'cerez' => $cerez, 'basliklar' => ['Origin' => 'https://ornek.com']]);
+    esit(200, $r['kod'], 'aynı kökenden dogrula: ' . $r['metin']);
+    foreach (['saglik', 'kesif', 'durum&id=yok'] as $u) {
+        esit('nosniff', iste('GET', $u)['nosniff'], "nosniff ($u)");
+    }
+    touch("$kok4/patlat");
+    $r = iste('POST', 'baslat', ['govde' => new stdClass()]);
+    unlink("$kok4/patlat");
+    esit([500, false], [$r['kod'], strpos((string)$r['metin'], 'gizli123') !== false || strpos((string)$r['metin'], 'gizli/yol') !== false], 'iç hata ayrıntısı yanıtta yok: ' . $r['metin']);
+    esit(true, strpos((string)@file_get_contents("$kok4/sunucu.log"), 'gizli123') !== false, 'iç hata sunucu günlüğünde');
+    $port = $ilkPort;
+
+    // IPv6 adresleri /64 ağına göre sayılır.
+    $ipm = new ReflectionMethod('AndGiris', 'ipAnahtari');
+    $ipm->setAccessible(true);
+    esit(['2001:db8:1:2::/64', '2001:db8:1:2::/64', '127.0.0.1', '203.0.113.7'],
+        [$ipm->invoke(null, '2001:db8:1:2::a'), $ipm->invoke(null, '2001:0db8:0001:0002:ffff:0:0:1'), $ipm->invoke(null, '::ffff:127.0.0.1'), $ipm->invoke(null, '203.0.113.7')], 'IP anahtarı');
 
     // IP sınırı (en sonda: bu IP'nin dakikalık hakkını bitirir).
     $kodlar = [];

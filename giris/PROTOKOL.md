@@ -142,11 +142,11 @@ söylenmelidir.
 | Uç | Kim | İş |
 |---|---|---|
 | `GET /.well-known/and-giris.json` | AND | Keşif belgesi |
-| `POST <önek>/baslat` | Sayfa | İstek üret, `and_giris` çereziyle tarayıcıya bağla; yanıt `{istek, kesif, kesif_yolu}` |
+| `POST <önek>/baslat` | Sayfa | İstek üret, `and_giris` çereziyle tarayıcıya bağla; yanıt `{istek, kesif, kesif_yolu}`; başka kökenden gelen istek `403` |
 | `GET <önek>/istek?kod=` | AND | Koda göre açık isteği ver: `{istek}` (kod başına 5, IP başına dakikada 30 deneme) |
 | `POST <önek>/yanit` | AND | Belgeyi doğrula (`{belge}`), isteği "tamam" yap |
 | `GET <önek>/durum?id=` | Sayfa | `bekliyor` / `tamam` / `suresi_doldu`; `tamam`'da giriş yapılır |
-| `POST <önek>/dogrula` | Sayfa | Yerel köprüden gelen belgeyi doğrula (`{belge}`), giriş yap |
+| `POST <önek>/dogrula` | Sayfa | Yerel köprüden gelen belgeyi doğrula (`{belge}`), giriş yap; başka kökenden gelen istek `403` |
 | `GET <önek>/saglik` | Herkes | `{surum, koken, alan, saat, kesif, oturum}`; kurulum denetleyicisi için (`oturum`: `kalici`, `gecici` ya da `yok`) |
 | `GET <önek>/ben` | Sayfa | Hazır oturumdaki kullanıcı: `{kullanici}` ya da `{kullanici: null}` (yalnızca hazır oturumda) |
 | `POST <önek>/cikis?sonra=` | Sayfa | Hazır oturumu kapatır, `sonra`'daki yola (`303`) gider; başka kökenden gelen istek `403` (yalnızca hazır oturumda) |
@@ -155,7 +155,12 @@ Hazır oturum protokolün parçası değildir, kütüphanelerin kolaylığıdır
 kullanmıyorsa kütüphane girişten sonra imzalı bir `and_giris_oturum` çerezi (30 gün) koyar.
 
 Hata yanıtları `{"hata": "<kod>", "ileti": "…"}` biçimindedir; kodlar yukarıdakilere ek olarak `sinir`
-(deneme sınırı), `bulunamadi`, `cerez` (istek bu tarayıcıda başlatılmamış) ve `site` (belge geçerli ama
+(deneme sınırı), `bulunamadi`, `cerez` (istek bu tarayıcıda başlatılmamış), `sunucu` / `depo` (beklenmeyen
+sunucu hatası; ayrıntı yanıtta değil sunucu günlüğündedir) ve `site` (belge geçerli ama
 site girişi reddetti: kütüphanelerde `giris_yapildi`'nin fırlattığı hata). `site`'nin iletisi düğmede
 ziyaretçiye olduğu gibi gösterilir (ör. "Bu sitede yeni hesap açılamıyor."); bu yüzden iç ayrıntı
 içermemelidir. Öteki kodların iletisi gösterilmez, düğme kendi metnini kullanır.
+
+"Başka köken": `Origin` başlığı var, `null` değil ve sitenin kökeninden farklı. `Origin`'siz istekler
+(AND, tarayıcı dışı istemciler) ve `Origin: null` (`Referrer-Policy: no-referrer` olan sayfalar onu kendi
+sitelerinde de yollar) kabul edilir; tarayıcı uçları ayrıca `and_giris` çerezini ister.

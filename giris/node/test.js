@@ -418,3 +418,92 @@ test('hazır oturum: anahtar ayardan, AND_GIRIS_ANAHTAR\'dan ya da geçici', asy
     if (eski === undefined) delete process.env.AND_GIRIS_ANAHTAR; else process.env.AND_GIRIS_ANAHTAR = eski;
   }
 });
+
+// ── Güvenlik sertleştirmeleri ──
+
+test('güvenlik: bellek deposu sınırlı, en eski kayıt düşer', () => {
+  const d = bellekDepo();
+  for (let i = 0; i <= 10000; i++) d.kaydet({ istek: { id: `id-${i}`, kod: `${String(Math.floor(i / 10000)).padStart(4, '0')}-${String(i % 10000).padStart(4, '0')}` }, durum: 'bekliyor' });
+  assert.equal(d.id('id-0'), null, 'en eski kayıt düşmeli');
+  assert.equal(d.kod('0000-0000'), null, 'en eski kaydın kodu da düşmeli');
+  assert.ok(d.id('id-10000'), 'en yeni kayıt kalmalı');
+  assert.ok(d.id('id-1'), 'sınırın içindeki kayıt kalmalı');
+});
+
+// sahteIstek, işleyiciyi HTTP sunucusu olmadan çağırır (uzak adresi seçmek için).
+async function sahteIstek(isle, { yontem = 'GET', yol, uzak = '203.0.113.7', ip, basliklar = {} }) {
+  const res = { statusCode: 200, b: {}, govde: '', headersSent: false, writableEnded: false,
+    setHeader(k, v) { this.b[k.toLowerCase()] = v; }, getHeader(k) { return this.b[k.toLowerCase()]; },
+    end(g) { this.govde = g || ''; this.writableEnded = true; } };
+  await isle({ method: yontem, url: yol, headers: basliklar, socket: { remoteAddress: uzak }, ...(ip ? { ip } : {}) }, res);
+  return res;
+}
+
+test('güvenlik: IP sayaçları ayıklanır, IPv6 /64 ağına göre sayılır, req.ip (Express trust proxy) önce gelir', async () => {
+  const durum = { simdi: T0 };
+  const isle = andGiris({ koken: 'https://ornek.com', saat: () => new Date(durum.simdi * 1000) });
+  for (let i = 0; i < 50; i++) await sahteIstek(isle, { yol: '/and-giris/istek?kod=0000-0000', uzak: `198.51.100.${i}` });
+  durum.simdi += 120;
+  await sahteIstek(isle, { yol: '/and-giris/istek?kod=0000-0000' });
+  assert.equal(isle._ic.ipSayisi(), 1, 'eski IP sayaçları silinmeli');
+  let son;
+  for (let i = 1; i <= 31; i++) son = await sahteIstek(isle, { yol: '/and-giris/istek?kod=0000-0000', uzak: `2001:db8:1:2::${i.toString(16)}` });
+  assert.equal(son.statusCode, 429, 'aynı /64 tek IP sayılır');
+  for (let i = 1; i <= 31; i++) son = await sahteIstek(isle, { yol: '/and-giris/istek?kod=0000-0000', uzak: '127.0.0.1', ip: `192.0.2.${i}` });
+  assert.equal(son.statusCode, 404, 'vekil arkasında req.ip ayrı istemcileri ayırır');
+  assert.deepEqual(['::ffff:127.0.0.1', '203.0.113.7', '2001:0db8:0001:0002:ffff:0:0:1', 'fe80::1%eth0'].map(_ic.ipAnahtari),
+    ['127.0.0.1', '203.0.113.7', '2001:db8:1:2::/64', 'fe80:0:0:0::/64']);
+});
+
+test('güvenlik: aynı istek eşzamanlı yoklamada ve doğrulamada tek giriş yaptırır', async () => {
+  const ic = bellekDepo();
+  const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+  const depo = { kaydet: (k) => ic.kaydet(k), kod: (k) => ic.kod(k), guncelle: async (k) => { await bekle(5); ic.guncelle(k); }, id: async (i) => { await bekle(10); return ic.id(i); } };
+  const s = await testSitesi({ depo });
+  try {
+    let { istek, cerez } = await s.baslat();
+    let r = await s.iste('POST', '/and-giris/yanit', { govde: { belge: belge(istek, 'baglanti') } });
+    assert.equal(r.kod, 200, r.metin);
+    await Promise.all(Array.from({ length: 8 }, () => s.iste('GET', '/and-giris/durum?id=' + istek.id, { cerez })));
+    assert.equal(s.girisler.length, 1, 'durum yarışı');
+    ({ istek, cerez } = await s.baslat());
+    const b = belge(istek, 'yerel');
+    await Promise.all(Array.from({ length: 8 }, () => s.iste('POST', '/and-giris/dogrula', { govde: { belge: b }, cerez })));
+    assert.equal(s.girisler.length, 2, 'dogrula yarışı');
+  } finally { await s.kapat(); }
+});
+
+test('güvenlik: başka kökenden baslat ve dogrula reddedilir', async () => {
+  const s = await testSitesi();
+  try {
+    let r = await s.iste('POST', '/and-giris/baslat', { govde: {}, basliklar: { origin: 'https://kotu.com' } });
+    assert.equal(r.kod, 403); assert.equal(r.json.hata, 'koken');
+    await s.baslat(undefined, { origin: 'https://ornek.com' });
+    await s.baslat(undefined, { origin: 'null' });
+    const { istek, cerez } = await s.baslat();
+    const b = belge(istek, 'yerel');
+    r = await s.iste('POST', '/and-giris/dogrula', { govde: { belge: b }, cerez, basliklar: { origin: 'https://kotu.com' } });
+    assert.equal(r.kod, 403); assert.equal(r.json.hata, 'koken');
+    assert.equal(s.girisler.length, 0);
+    r = await s.iste('POST', '/and-giris/dogrula', { govde: { belge: b }, cerez, basliklar: { origin: 'https://ornek.com' } });
+    assert.equal(r.kod, 200, r.metin);
+  } finally { await s.kapat(); }
+});
+
+test('güvenlik: iç hatanın ayrıntısı yanıtta dönmez, günlüğe yazılır; JSON yanıtlarında nosniff', async () => {
+  const depo = { ...bellekDepo(), kaydet() { throw new Error('connect ECONNREFUSED 10.0.0.5:6379 parola=gizli123'); } };
+  const s = await testSitesi({ depo });
+  const eski = console.error;
+  const gunluk = [];
+  console.error = (...a) => gunluk.push(a.join(' '));
+  try {
+    const r = await s.iste('POST', '/and-giris/baslat', { govde: {} });
+    assert.equal(r.kod, 500);
+    assert.doesNotMatch(r.metin, /gizli123|10\.0\.0\.5/);
+    assert.match(gunluk.join('\n'), /gizli123/, 'ayrıntı sunucu günlüğünde');
+    for (const yol of ['/and-giris/saglik', '/.well-known/and-giris.json', '/and-giris/durum?id=yok']) {
+      const y = await s.iste('GET', yol);
+      assert.equal(y.basliklar.get('x-content-type-options'), 'nosniff', yol);
+    }
+  } finally { console.error = eski; await s.kapat(); }
+});

@@ -86,10 +86,29 @@ func (s *Servis) kokenKabul(origin string) (string, bool) {
 	return k, err == nil
 }
 
+// hostYerel, isteğin köprünün kendi adresine (127.0.0.1, localhost ya da
+// [::1] ve dinlenen kapı) yapılıp yapılmadığıdır. Başka ad, DNS yeniden
+// bağlamayla 127.0.0.1'e çözülen bir sitedir: reddedilir.
+func (s *Servis) hostYerel(host string) bool {
+	ad, kapi, err := net.SplitHostPort(host)
+	if err != nil || kapi != strconv.Itoa(s.Port()) {
+		return false
+	}
+	switch strings.ToLower(ad) {
+	case "127.0.0.1", "localhost", "::1":
+		return true
+	}
+	return false
+}
+
 // kopru, yerel köprünün HTTP işleyicisidir. Yalnızca tarayıcıdan (Origin
 // başlıklı) POST /giris/v1 ve ön kontrolü kabul eder; devir ucu (devir.go)
 // da buradan geçer.
 func (s *Servis) kopru(w http.ResponseWriter, r *http.Request) {
+	if !s.hostYerel(r.Host) {
+		hataYaz(w, http.StatusMisdirectedRequest, "host")
+		return
+	}
 	if r.URL.Path == "/giris/v1/devir" {
 		s.devirAl(w, r)
 		return

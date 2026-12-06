@@ -29,18 +29,54 @@ var (
 )
 
 // adresIzinli, bağlanılacak IP'nin izinli olup olmadığıdır: özel ağ,
-// link-local ve belirtilmemiş adreslere hiç; loopback'e yalnızca
-// geliştirici kipinde bağlanılır.
+// link-local, paylaşılan (CGNAT), ayrılmış ve belirtilmemiş adreslere hiç;
+// loopback'e yalnızca geliştirici kipinde bağlanılır. IPv6 içine gömülü
+// IPv4 adresleri (NAT64, 6to4) gömülü adresin kuralına uyar.
 func adresIzinli(ip net.IP, gelistirici bool) bool {
 	if ip == nil || ip.IsUnspecified() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
 		ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
 		return false
+	}
+	for _, a := range yasakAraliklar {
+		if a.Contains(ip) {
+			return false
+		}
+	}
+	if ip.To4() == nil {
+		b := ip.To16()
+		switch {
+		case nat64.Contains(ip):
+			return adresIzinli(net.IP(b[12:16]), gelistirici)
+		case altiDortu.Contains(ip):
+			return adresIzinli(net.IP(b[2:6]), gelistirici)
+		}
 	}
 	if ip.IsLoopback() {
 		return gelistirici
 	}
 	return true
 }
+
+func araliklar(a ...string) []*net.IPNet {
+	var out []*net.IPNet
+	for _, s := range a {
+		_, n, err := net.ParseCIDR(s)
+		if err != nil {
+			panic(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+var (
+	// "Bu ağ", paylaşılan adres alanı (CGNAT), IETF protokol atamaları,
+	// kıyaslama ağı, ayrılmış/yayın; eski site-local; yerel NAT64.
+	yasakAraliklar = araliklar("0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "198.18.0.0/15", "240.0.0.0/4",
+		"fec0::/10", "64:ff9b:1::/48")
+	nat64     = araliklar("64:ff9b::/96")[0]
+	altiDortu = araliklar("2002::/16")[0]
+)
 
 // agIstemcisi, sitelere istek yapan HTTP istemcisidir: adres denetimi
 // bağlantı anında (DNS çözümünden sonra) yapılır, yönlendirme izlenmez.

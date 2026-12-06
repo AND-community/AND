@@ -105,7 +105,7 @@ func (h *Site) ben(w http.ResponseWriter, r *http.Request) {
 // cikis, hazır oturumu kapatır ve ?sonra'daki yola (bu sitenin bir yolu;
 // varsayılan "/") yönlendirir.
 func (h *Site) cikis(w http.ResponseWriter, r *http.Request) {
-	if o := r.Header.Get("Origin"); o != "" && o != "null" && o != h.a.Koken {
+	if h.yabanciKoken(r) {
 		hataYaz(w, http.StatusForbidden, "koken", "çıkış yalnızca bu sitenin sayfasından istenebilir")
 		return
 	}

@@ -31,6 +31,7 @@ const AD_SINIRI = 64;
 const GOVDE_SINIRI = 16 * 1024;
 const KOD_DENEME_SINIRI = 5;
 const IP_DAKIKA_SINIRI = 30;
+const BELLEK_DEPO_SINIRI = 10000;
 const CEREZ = 'and_giris';
 const OTURUM_CEREZI = 'and_giris_oturum';
 const OTURUM_OMRU = 30 * 86400;
@@ -252,20 +253,21 @@ const kullaniciJSON = (k) => {
 function bellekDepo() {
   const idIle = new Map();
   const kodIle = new Map();
-  const eklendi = new Map();
+  const eklendi = new Map(); // eklenme sırasıyla (en eski başta)
   return {
     kaydet(k) {
       const simdi = Date.now();
+      // Kayıtlar eklenme sırasıyla eskir: baştan, eskimemiş ilk kayda dek ayıkla;
+      // en çok BELLEK_DEPO_SINIRI kayıt tutulur (dolunca en eski düşer).
       for (const [id, t] of eklendi) {
-        if (simdi - t > 2 * ISTEK_OMRU * 1000) {
-          const n = kodNormalize(idIle.get(id).istek.kod);
-          if (n) kodIle.delete(n);
-          idIle.delete(id);
-          eklendi.delete(id);
-        }
+        if (simdi - t <= 2 * ISTEK_OMRU * 1000 && idIle.size < BELLEK_DEPO_SINIRI) break;
+        const n = kodNormalize(idIle.get(id).istek.kod);
+        if (n && kodIle.get(n) === id) kodIle.delete(n);
+        idIle.delete(id);
+        eklendi.delete(id);
       }
+      if (!eklendi.has(k.istek.id)) eklendi.set(k.istek.id, simdi);
       idIle.set(k.istek.id, structuredClone(k));
-      eklendi.set(k.istek.id, simdi);
       const n = kodNormalize(k.istek.kod);
       if (n) kodIle.set(n, k.istek.id);
     },
@@ -319,11 +321,28 @@ function jsonYaz(res, kod, v, ekBaslik = {}) {
   res.statusCode = kod;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   for (const [k, d] of Object.entries(ekBaslik)) res.setHeader(k, d);
   res.end(JSON.stringify(v));
 }
 
 const hataYaz = (res, kod, hata, ileti) => jsonYaz(res, kod, { hata, ileti });
+
+/**
+ * IP sayacının anahtarı: IPv4 adresinin kendisi, IPv6'da /64 ağı (bir
+ * bağlantı bütün bir /64'ü kullanabilir; adres değiştirerek sınır aşılmaz).
+ */
+function ipAnahtari(ip) {
+  let a = String(ip || '').replace(/%.*$/, '');
+  const v4 = /^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(a);
+  if (v4) return v4[1];
+  if (!a.includes(':')) return a;
+  const [bas, son] = a.split('::');
+  const b = bas ? bas.split(':') : [];
+  const c = son !== undefined ? (son ? son.split(':') : []) : [];
+  const gruplar = son !== undefined ? [...b, ...Array(Math.max(0, 8 - b.length - c.length)).fill('0'), ...c] : b;
+  return gruplar.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':') + '::/64';
+}
 
 function govdeOku(req) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return Promise.resolve(req.body);
@@ -382,6 +401,32 @@ function andGiris(ayar = {}) {
   const kesifYolu = koken.replace(/^https?:\/\//, '');
   const guvenli = koken.startsWith('https://');
   const ipler = new Map();
+  let ipSil = 0;
+  const kilitler = new Map();
+
+  // kilitle, aynı isteğin kaydını okuyup güncelleyen işlemleri sıraya sokar:
+  // eşzamanlı iki yanıt/doğrulama/yoklama tek giriş yaptırır.
+  async function kilitle(id, f) {
+    const onceki = kilitler.get(id) || Promise.resolve();
+    let birak;
+    const bu = new Promise((r) => { birak = r; });
+    const kuyruk = onceki.then(() => bu);
+    kilitler.set(id, kuyruk);
+    await onceki;
+    try {
+      return await f();
+    } finally {
+      birak();
+      if (kilitler.get(id) === kuyruk) kilitler.delete(id);
+    }
+  }
+  // yabanciKoken: istek tarayıcıda başka bir siteden yapıldı. Origin yoksa
+  // (tarayıcı dışı) ya da "null"sa (Referrer-Policy: no-referrer olan sayfalar
+  // aynı kökende de "null" yollar) yabancı sayılmaz.
+  const yabanciKoken = (req) => {
+    const o = req.headers && req.headers.origin;
+    return !!o && o !== 'null' && o !== koken;
+  };
 
   const acikMi = (k) => k.durum === 'bekliyor' && simdi() <= Date.parse(k.istek.bitis) / 1000;
   const cerezTutar = (req, k) => {
@@ -390,9 +435,14 @@ function andGiris(ayar = {}) {
     const a = Buffer.from(ozet(c)), b = Buffer.from(String(k.tarayiciOzeti || ''));
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
+  // IP, Express'in req.ip'si (trust proxy ayarına uyar) ya da bağlantının adresidir.
   const ipSiniri = (req) => {
-    const ip = (req.socket && req.socket.remoteAddress) || '';
+    const ip = ipAnahtari(req.ip || (req.socket && req.socket.remoteAddress) || '');
     const s = simdi();
+    if (s - ipSil >= 60) {
+      for (const [a, ts] of ipler) if (!ts.length || s - ts[ts.length - 1] >= 60) ipler.delete(a);
+      ipSil = s;
+    }
     const son = (ipler.get(ip) || []).filter((t) => s - t < 60);
     if (son.length >= IP_DAKIKA_SINIRI) { ipler.set(ip, son); return false; }
     son.push(s);
@@ -400,15 +450,19 @@ function andGiris(ayar = {}) {
     return true;
   };
 
-  async function belgeOku(req, res) {
+  // belgeIle, gövdedeki {"belge": …}'yi ve ait olduğu kaydı bulur ve f(belge, kayıt)'ı
+  // isteğin kilidiyle çalıştırır; hata varsa yazar.
+  async function belgeIle(req, res, f) {
     let g;
-    try { g = await govdeOku(req); } catch { hataYaz(res, 400, 'bicim', 'gövde {"belge": "…"} olmalı'); return null; }
-    if (!g || typeof g.belge !== 'string' || !g.belge) { hataYaz(res, 400, 'bicim', 'gövde {"belge": "…"} olmalı'); return null; }
+    try { g = await govdeOku(req); } catch { return hataYaz(res, 400, 'bicim', 'gövde {"belge": "…"} olmalı'); }
+    if (!g || typeof g.belge !== 'string' || !g.belge) return hataYaz(res, 400, 'bicim', 'gövde {"belge": "…"} olmalı');
     let y;
-    try { y = belgeAyristir(g.belge); } catch (e) { hataYaz(res, 400, e.kod || 'bicim', e.message); return null; }
-    const k = await depo.id(y.istek);
-    if (!k) { hataYaz(res, 400, 'istek', ILETILER.istek); return null; }
-    return { belge: g.belge, k };
+    try { y = belgeAyristir(g.belge); } catch (e) { return hataYaz(res, 400, e.kod || 'bicim', e.message); }
+    return kilitle(y.istek, async () => {
+      const k = await depo.id(y.istek);
+      if (!k) return hataYaz(res, 400, 'istek', ILETILER.istek);
+      return f(g.belge, k);
+    });
   }
 
   // ── Hazır oturum: imzalı and_giris_oturum çerezi ──
@@ -452,6 +506,7 @@ function andGiris(ayar = {}) {
 
   const uclar = {
     async baslat(req, res) {
+      if (yabanciKoken(req)) return hataYaz(res, 403, 'koken', 'giriş yalnızca bu sitenin sayfasından başlatılabilir');
       const ist = istekUret({ koken, alan, ad, istenenler, zorunlu }, simdi());
       const cerez = cerezOku(req) || rastgele(32);
       await depo.kaydet({ istek: ist, tarayiciOzeti: ozet(cerez), durum: 'bekliyor', kullanici: null, denemeler: 0 });
@@ -469,18 +524,16 @@ function andGiris(ayar = {}) {
       if (k.denemeler > KOD_DENEME_SINIRI) return hataYaz(res, 429, 'sinir', 'bu kod çok kez denendi; sayfada girişi yeniden başlat');
       jsonYaz(res, 200, { istek: k.istek });
     },
-    async yanit(req, res) {
-      const o = await belgeOku(req, res);
-      if (!o) return;
-      if (!acikMi(o.k)) return hataYaz(res, 400, 'istek', 'bu istek artık açık değil');
+    yanit: (req, res) => belgeIle(req, res, async (belge, k) => {
+      if (!acikMi(k)) return hataYaz(res, 400, 'istek', 'bu istek artık açık değil');
       let kul;
-      try { kul = belgeDogrula(o.belge, beklenen, o.k.istek, simdi()); } catch (e) { return hataYaz(res, 400, e.kod || 'bicim', e.message); }
-      o.k.durum = 'tamam';
-      o.k.kullanici = kullaniciJSON(kul);
-      await depo.guncelle(o.k);
+      try { kul = belgeDogrula(belge, beklenen, k.istek, simdi()); } catch (e) { return hataYaz(res, 400, e.kod || 'bicim', e.message); }
+      k.durum = 'tamam';
+      k.kullanici = kullaniciJSON(kul);
+      await depo.guncelle(k);
       jsonYaz(res, 200, { durum: 'tamam' });
-    },
-    async durum(req, res, url) {
+    }),
+    durum: (req, res, url) => kilitle(url.searchParams.get('id') || '', async () => {
       const k = await depo.id(url.searchParams.get('id') || '');
       if (!k) return hataYaz(res, 404, 'bulunamadi', 'istek bulunamadı');
       if (!cerezTutar(req, k)) return hataYaz(res, 403, 'cerez', 'bu giriş bu tarayıcıda başlatılmadı');
@@ -491,15 +544,16 @@ function andGiris(ayar = {}) {
         return;
       }
       jsonYaz(res, 200, { durum: acikMi(k) ? 'bekliyor' : 'suresi_doldu' });
-    },
+    }),
     async dogrula(req, res) {
-      const o = await belgeOku(req, res);
-      if (!o) return;
-      if (!cerezTutar(req, o.k)) return hataYaz(res, 403, 'cerez', 'bu giriş bu tarayıcıda başlatılmadı');
-      if (o.k.durum !== 'bekliyor') return hataYaz(res, 400, 'istek', 'bu istek zaten kullanıldı');
-      let kul;
-      try { kul = belgeDogrula(o.belge, beklenen, o.k.istek, simdi()); } catch (e) { return hataYaz(res, 400, e.kod || 'bicim', e.message); }
-      if (await girisYap(req, res, o.k, kul)) jsonYaz(res, 200, { kullanici: kullaniciJSON(kul) });
+      if (yabanciKoken(req)) return hataYaz(res, 403, 'koken', 'giriş yalnızca bu sitenin sayfasından tamamlanabilir');
+      return belgeIle(req, res, async (belge, k) => {
+        if (!cerezTutar(req, k)) return hataYaz(res, 403, 'cerez', 'bu giriş bu tarayıcıda başlatılmadı');
+        if (k.durum !== 'bekliyor') return hataYaz(res, 400, 'istek', 'bu istek zaten kullanıldı');
+        let kul;
+        try { kul = belgeDogrula(belge, beklenen, k.istek, simdi()); } catch (e) { return hataYaz(res, 400, e.kod || 'bicim', e.message); }
+        if (await girisYap(req, res, k, kul)) jsonYaz(res, 200, { kullanici: kullaniciJSON(kul) });
+      });
     },
     saglik(req, res) {
       jsonYaz(res, 200, { surum: SURUM, koken, alan, saat: simdi(), kesif: true, oturum: oturumDurumu }, { 'Access-Control-Allow-Origin': '*' });
@@ -511,8 +565,7 @@ function andGiris(ayar = {}) {
       jsonYaz(res, 200, { kullanici: k ? kullaniciJSON(k) : null });
     };
     uclar.cikis = (req, res, url) => {
-      const origin = req.headers && req.headers.origin;
-      if (origin && origin !== 'null' && origin !== koken) return hataYaz(res, 403, 'koken', 'çıkış yalnızca bu sitenin sayfasından istenebilir');
+      if (yabanciKoken(req)) return hataYaz(res, 403, 'koken', 'çıkış yalnızca bu sitenin sayfasından istenebilir');
       const sonra = url.searchParams.get('sonra') || '/';
       res.statusCode = 303;
       res.setHeader('Location', /^\/(?![/\\])[!-~]*$/.test(sonra) ? sonra : '/');
@@ -545,10 +598,13 @@ function andGiris(ayar = {}) {
       }
       await uclar[uc](req, res, url);
     } catch (e) {
-      hataYaz(res, 500, 'sunucu', e.message);
+      // Ayrıntı (depo adresi, dosya yolu…) yanıtta değil, sunucu günlüğünde.
+      console.error('and-giris:', e);
+      hataYaz(res, 500, 'sunucu', 'sunucu hatası');
     }
   }
   andGirisIsleyici.kullanici = kullanici;
+  Object.defineProperty(andGirisIsleyici, '_ic', { value: { ipSayisi: () => ipler.size } });
   return andGirisIsleyici;
 }
 
@@ -559,5 +615,5 @@ module.exports = {
   GirisHatasi,
   HATA_KODLARI,
   // Testler ve ileri kullanım için iç işlevler.
-  _ic: { kokenNormalize, kodNormalize, kodUret, peerAnahtari, belgeAyristir, istekUret },
+  _ic: { kokenNormalize, kodNormalize, kodUret, peerAnahtari, belgeAyristir, istekUret, ipAnahtari },
 };

@@ -12,6 +12,7 @@
   var SURUM = '1.0.0';
   var PORTLAR = [47391, 47392, 47393];
   var INDIR = 'https://and-community.vercel.app/';
+  var YOKLAMA_HATA_SINIRI = 10; // art arda bu kadar geçici hatada (ağ, 5xx) yoklama biter
 
   var METINLER = {
     tr: {
@@ -122,6 +123,15 @@
     return e;
   }
 
+  // sonraAdresi: girişten sonra gidilecek adres; yalnızca http(s) (javascript:,
+  // data: … yok sayılır).
+  function sonraAdresi(s, taban) {
+    if (!s) return null;
+    var u;
+    try { u = new URL(String(s), taban); } catch (e) { return null; }
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
+  }
+
   function jsonOku(r) {
     return r.json().catch(function () { return {}; });
   }
@@ -138,7 +148,11 @@
     }
     return b.fetch(ucAdresi(b.adres, ad), se).then(function (r) {
       return jsonOku(r).then(function (j) {
-        if (!r.ok) throw hata(j.hata || 'genel', j.ileti);
+        if (!r.ok) {
+          var e = hata(j.hata || 'genel', j.ileti);
+          e.durum = r.status;
+          throw e;
+        }
         return j;
       });
     }, function () { throw hata('ag'); });
@@ -176,12 +190,19 @@
     return dene();
   }
 
-  function yokla(b, id) {
+  // yokla: girişin durumunu sorar; geçici kopmada (ağ, 5xx) bir süre yeniden dener.
+  function yokla(b, id, hatalar) {
     if (b.iptalMi()) return Promise.reject(hata('iptal'));
     return siteIstegi(b, 'durum?id=' + encodeURIComponent(id)).then(function (j) {
       if (j.durum === 'tamam') return j.kullanici;
       if (j.durum === 'suresi_doldu') throw hata('suresi_doldu');
-      return b.bekle(b.yoklamaAraligi).then(function () { return yokla(b, id); });
+      return b.bekle(b.yoklamaAraligi).then(function () { return yokla(b, id, 0); });
+    }, function (e) {
+      var n = (hatalar || 0) + 1;
+      if ((e.kod === 'ag' || e.durum >= 500) && n < YOKLAMA_HATA_SINIRI) {
+        return b.bekle(b.yoklamaAraligi * 2).then(function () { return yokla(b, id, n); });
+      }
+      throw e;
     });
   }
 
@@ -293,6 +314,7 @@
     var p = el('div', 'p ' + (s.tema || 'otomatik'));
     p.setAttribute('role', 'dialog');
     p.setAttribute('aria-modal', 'true');
+    p.setAttribute('aria-label', m.baslik);
     var h = el('h2');
     h.innerHTML = GLOBE;
     h.appendChild(kok.document.createTextNode(m.baslik));
@@ -325,7 +347,19 @@
     // Hatadan sonra söz, kullanıcı paneli kapatana ya da yeniden deneyene dek bekler.
     var sonHata = null;
     var vazgecildi = function () {};
-    function tus(e) { if (e.key === 'Escape') vazgecildi(); }
+    // Esc kapatır; Tab panelin içinde döner (odak arkadaki sayfaya kaçmaz).
+    function tus(e) {
+      if (e.key === 'Escape') return vazgecildi();
+      if (e.key !== 'Tab') return;
+      var odaklar = [kopya, tekrar, vazgec].concat([].slice.call(indir.querySelectorAll('a'))).filter(function (x) {
+        return !x.classList.contains('x') && !(x.parentNode && x.parentNode.classList && x.parentNode.classList.contains('x'));
+      });
+      if (!odaklar.length) return;
+      var i = odaklar.indexOf(golge.activeElement);
+      var sonraki = e.shiftKey ? (i <= 0 ? odaklar.length - 1 : i - 1) : (i < 0 || i === odaklar.length - 1 ? 0 : i + 1);
+      e.preventDefault();
+      odaklar[sonraki].focus();
+    }
     kok.addEventListener('keydown', tus);
     var sonuc = new Promise(function (coz, red) {
       vazgecildi = function () { kapat(); red(sonHata || hata('iptal')); };
@@ -394,9 +428,13 @@
       b.disabled = true;
       basla(s).then(function (k) {
         hedef.dispatchEvent(new CustomEvent('and-giris:tamam', { detail: k, bubbles: true }));
-        if (s.sonra) kok.location.href = s.sonra;
+        var u = sonraAdresi(s.sonra, kok.location.href);
+        if (u) kok.location.href = u;
         b.disabled = false;
-      }, function () { b.disabled = false; });
+      }, function () {
+        b.disabled = false;
+        b.focus(); // panel kapandı: odak düğmeye döner
+      });
     };
     return b;
   }
@@ -411,7 +449,7 @@
 
   var dis = { dugme: dugme, basla: basla, surum: SURUM };
   if (typeof module === 'object' && module.exports) {
-    module.exports = { _ic: { metinSec: metinSec, hataMetni: hataMetni, ucAdresi: ucAdresi, dilSec: dilSec, akis: akis, METINLER: METINLER, PORTLAR: PORTLAR } };
+    module.exports = { _ic: { metinSec: metinSec, hataMetni: hataMetni, ucAdresi: ucAdresi, sonraAdresi: sonraAdresi, dilSec: dilSec, akis: akis, METINLER: METINLER, PORTLAR: PORTLAR } };
   } else if (kok && kok.document) {
     kok.ANDGiris = dis;
     if (kok.document.readyState === 'loading') kok.document.addEventListener('DOMContentLoaded', otomatik);

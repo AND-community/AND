@@ -169,7 +169,7 @@ PHP (`AndGiris::dugme`) and WordPress add the button themselves. With Node.js, P
 script and an element where the button should appear:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-CQJTP307JPM8w7enFm/SnScC3C+bcX9XJrrgl+0FBBYmM+RQZ1Cre43nsnB/TRic" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-Oe2V0xbFAZGq1eX9LQJOIbHITJvPHiWMh7oYNoyzAmQzkr4MzG7wxFtHnwCAj4eb" crossorigin="anonymous" defer></script>
 <div data-and-giris data-sonra="/account"></div>
 ```
 
@@ -262,6 +262,7 @@ free of internals ("New accounts cannot be created on this site.").
 | Local bridge only | `yalniz_yerel` | `yalnizYerel` | `yalniz_yerel` | `YalnizYerel` |
 | Endpoint prefix (`/and-giris`) | — (`adres`, `uc_adresi`) | `onek` | `onek` | `Onek` |
 | Store for pending sign-ins | `depo_klasoru` | `depo` | `depo` | `Depo` |
+| Most pending sign-ins kept (10 000; oldest dropped first) | `depo_siniri` | — | — | — |
 | Allow `http://localhost` | `gelistirici` | `gelistirici` | `gelistirici` | `Gelistirici` |
 
 `istenenler` defaults to `['ad']`. Ask only for what you need: the visitor sees the list.
@@ -296,6 +297,11 @@ a small JSON-able object; `kod` looks a record up by its normalised code. With P
 point `depo_klasoru` at a shared folder. With the built-in session, give them all the same key
 (`AND_GIRIS_ANAHTAR`).
 
+Within one process the steps of a sign-in run one at a time, so a request is used exactly once even when
+the browser polls twice at the same moment. Across servers the worst a race can do is sign the same
+browser in twice, because every step needs that browser's cookie. The built-in stores keep at most
+10 000 pending sign-ins and drop the oldest first, so a flood of fake starts cannot fill memory or disk.
+
 ## Security notes
 
 - **The origin is fixed.** `koken` is the only source of your site's address; the `Host` header is never
@@ -303,10 +309,19 @@ point `depo_klasoru` at a shared folder. With the built-in session, give them al
 - **What is checked:** the Ed25519 signature, your origin and domain, the one-time request and its
   nonce, the browser that started it (an `HttpOnly` cookie), the document's lifetime (120 s, ±60 s clock
   tolerance) and, if asked, the proof of the AND identity. A request can be used once.
-- **Limits:** code look-ups are limited per code (5) and per IP (30 a minute). The IP is the connection's
-  address; behind a reverse proxy configure your server so that it is the visitor's (nginx `real_ip`,
-  Apache `mod_remoteip`, Werkzeug `ProxyFix`, rewriting `RemoteAddr` in Go), otherwise the limit applies
-  to all visitors together.
+- **Limits:** code look-ups are limited per code (5) and per IP (30 a minute); IPv6 addresses count per
+  /64 network. The IP is the connection's address (in Node.js Express's `req.ip` when present, so set
+  `app.set('trust proxy', …)` behind a proxy); behind a reverse proxy configure your server so that it
+  is the visitor's (nginx `real_ip`, Apache `mod_remoteip`, Werkzeug `ProxyFix`, rewriting `RemoteAddr`
+  in Go), otherwise the limit applies to all visitors together.
+- **Other sites cannot drive the endpoints.** Starting and completing a sign-in from a page (`baslat`,
+  `dogrula`) and signing out refuse browser requests whose `Origin` is another site. Requests without
+  `Origin` (AND itself, non-browser clients) and `Origin: null` (pages with `Referrer-Policy:
+  no-referrer` send it on their own site) are accepted; the browser cookie is still required.
+- **Errors stay on the server.** An unexpected error (a store that is down, an unwritable folder) is
+  answered with `{"hata": "sunucu"}` or `"depo"` and no details; Node.js, PHP and Go write the details to
+  the server log (`console.error`, `error_log`, `log.Printf`), Python leaves them to your framework. JSON
+  responses carry `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 - **Content Security Policy:** the button talks to AND on the visitor's computer, so a site with a CSP
   needs `connect-src 'self' http://127.0.0.1:47391 http://127.0.0.1:47392 http://127.0.0.1:47393` and the
   script's origin in `script-src` (`https://cdn.jsdelivr.net` or `'self'`). `style-src` needs nothing: the
@@ -314,8 +329,7 @@ point `depo_klasoru` at a shared folder. With the built-in session, give them al
   older than 2023 fall back to a `<style>` element, which a strict `style-src` blocks). The example site
   in [`ornek/`](ornek/) runs with such a policy.
 - **The built-in session** cookie is signed, not encrypted: it carries the visitor's own identity and
-  name, and `HttpOnly` keeps page scripts from reading it. Sign-out accepts only `POST` and refuses
-  requests whose `Origin` is another site.
+  name, and `HttpOnly` keeps page scripts from reading it. Sign-out accepts only `POST`.
 - **Nothing to keep.** The libraries do not log the sign-in document or keep it after verifying it;
   pending records expire on their own.
 

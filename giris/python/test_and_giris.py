@@ -171,11 +171,11 @@ class TestSitesi:
         secenek.update(ayar)
         self.uyg = and_giris.AndGiris(**secenek)
 
-    def iste(self, yontem, yol, cerez=None, govde=None, basliklar=None):
+    def iste(self, yontem, yol, cerez=None, govde=None, basliklar=None, uzak='203.0.113.7'):
         env = {}
         setup_testing_defaults(env)
         yol_, _, sorgu = yol.partition('?')
-        env.update({'REQUEST_METHOD': yontem, 'PATH_INFO': yol_, 'QUERY_STRING': sorgu, 'REMOTE_ADDR': '203.0.113.7'})
+        env.update({'REQUEST_METHOD': yontem, 'PATH_INFO': yol_, 'QUERY_STRING': sorgu, 'REMOTE_ADDR': uzak})
         if cerez:
             env['HTTP_COOKIE'] = 'and_giris=' + cerez
         if govde is not None:
@@ -557,6 +557,77 @@ class DjangoTestleri(unittest.TestCase):
         r = c.post('/and-giris/cikis?sonra=/hesap', secure=True, HTTP_ORIGIN='https://ornek.com')
         self.assertEqual((r.status_code, r['Location']), (303, '/hesap'))
         self.assertEqual(c.get('/hesap', secure=True).content, b'misafir')
+
+
+class GuvenlikTestleri(unittest.TestCase):
+    def test_bellek_deposu_sinirli(self):
+        d = and_giris.bellek_depo()
+        for i in range(10001):
+            d.kaydet({'istek': {'id': 'id-%d' % i, 'kod': '%04d-%04d' % (i // 10000, i % 10000)}, 'durum': 'bekliyor'})
+        self.assertIsNone(d.id('id-0'), 'en eski kayıt düşmeli')
+        self.assertIsNone(d.kod('0000-0000'), 'en eski kaydın kodu da düşmeli')
+        self.assertIsNotNone(d.id('id-10000'))
+        self.assertIsNotNone(d.id('id-1'))
+
+    def test_ip_sayaclari(self):
+        s = TestSitesi()
+        for i in range(50):
+            s.iste('GET', '/and-giris/istek?kod=0000-0000', uzak='198.51.100.%d' % i)
+        s.simdi += 120
+        s.iste('GET', '/and-giris/istek?kod=0000-0000')
+        self.assertEqual(len(s.uyg._ipler), 1, 'eski IP sayaçları silinmeli')
+        for i in range(1, 32):
+            r = s.iste('GET', '/and-giris/istek?kod=0000-0000', uzak='2001:db8:1:2::%x' % i)
+        self.assertEqual(r['kod'], 429, 'aynı /64 tek IP sayılır')
+
+    def test_cift_kullanim_yarisi(self):
+        import threading
+        import time as _t
+
+        class YavasDepo(and_giris.bellek_depo):
+            def id(self, i):
+                k = super().id(i)  # okuma bitti, yanıt gecikiyor (ağdaki bir veritabanı gibi)
+                _t.sleep(0.02)
+                return k
+
+        s = TestSitesi(depo=YavasDepo())
+        istek, cerez, _ = s.baslat()
+        r = s.iste('POST', '/and-giris/yanit', govde={'belge': belge(istek, 'baglanti')})
+        self.assertEqual(r['kod'], 200, r)
+
+        def kos(f):
+            ipler = [threading.Thread(target=f) for _ in range(8)]
+            for t in ipler:
+                t.start()
+            for t in ipler:
+                t.join()
+
+        kos(lambda: s.iste('GET', '/and-giris/durum?id=' + istek['id'], cerez=cerez))
+        self.assertEqual(len(s.girisler), 1, 'durum yarışı')
+        istek, cerez, _ = s.baslat()
+        b = belge(istek, 'yerel')
+        kos(lambda: s.iste('POST', '/and-giris/dogrula', cerez=cerez, govde={'belge': b}))
+        self.assertEqual(len(s.girisler), 2, 'dogrula yarışı')
+
+    def test_baska_koken(self):
+        s = TestSitesi()
+        r = s.iste('POST', '/and-giris/baslat', govde={}, basliklar={'Origin': 'https://kotu.com'})
+        self.assertEqual((r['kod'], r['json']['hata']), (403, 'koken'))
+        s.baslat(basliklar={'Origin': 'https://ornek.com'})
+        s.baslat(basliklar={'Origin': 'null'})
+        istek, cerez, _ = s.baslat()
+        b = belge(istek, 'yerel')
+        r = s.iste('POST', '/and-giris/dogrula', cerez=cerez, govde={'belge': b}, basliklar={'Origin': 'https://kotu.com'})
+        self.assertEqual((r['kod'], r['json']['hata']), (403, 'koken'))
+        self.assertEqual(len(s.girisler), 0)
+        r = s.iste('POST', '/and-giris/dogrula', cerez=cerez, govde={'belge': b}, basliklar={'Origin': 'https://ornek.com'})
+        self.assertEqual(r['kod'], 200, r)
+
+    def test_nosniff(self):
+        s = TestSitesi()
+        for yol in ('/and-giris/saglik', '/.well-known/and-giris.json', '/and-giris/durum?id=yok'):
+            r = s.iste('GET', yol)
+            self.assertIn(('X-Content-Type-Options', 'nosniff'), r['basliklar'], yol)
 
 
 if __name__ == '__main__':

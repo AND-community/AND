@@ -78,7 +78,13 @@ function sahte(s = {}) {
         return s.kopru(url, se);
       }
       if (url === '/and-giris/dogrula') return s.dogrula ? s.dogrula(JSON.parse(se.body)) : yanit(200, { kullanici: KULLANICI });
-      if (url.startsWith('/and-giris/durum?id=')) return yanit(200, durumlar.length > 1 ? durumlar.shift() : durumlar[0]);
+      if (url.startsWith('/and-giris/durum?id=')) {
+        const d = durumlar.length > 1 ? durumlar.shift() : durumlar[0];
+        if (d === 'ag') throw new TypeError('Failed to fetch');
+        if (d === 403) return yanit(403, { hata: 'cerez' });
+        if (typeof d === 'number') return { status: d, ok: false, json: async () => { throw new SyntaxError('html'); } };
+        return yanit(200, d);
+      }
       throw new Error('beklenmeyen istek ' + url);
     },
     ac: (u) => kayit.acilan.push(u),
@@ -188,6 +194,28 @@ test('akış: and:// sonrasında odak değişmezse "indir" önerilir', async () 
   const { b, kayit } = sahte({ odak: false });
   await akis(b);
   assert.ok(kayit.olaylar.some(([ad]) => ad === 'indir'));
+});
+
+test('akış: yoklamada geçici ağ kopması ya da 5xx girişi bozmaz; sürerse "ag"', async () => {
+  const { b, kayit } = sahte({ durumlar: [{ durum: 'bekliyor' }, 'ag', 502, 'ag', { durum: 'tamam', kullanici: { kimlik: 'sub1', kanal: 'baglanti' } }] });
+  assert.deepEqual(await akis(b), { kimlik: 'sub1', kanal: 'baglanti' });
+  assert.equal(kayit.istekler.filter((x) => x.startsWith('/and-giris/durum')).length, 5);
+  const s2 = sahte({ durumlar: ['ag'] });
+  assert.equal(await hataKodu(akis(s2.b)), 'ag');
+  const n = s2.kayit.istekler.filter((x) => x.startsWith('/and-giris/durum')).length;
+  assert.ok(n > 3 && n <= 20, `${n} deneme`);
+  const s3 = sahte({ durumlar: [{ durum: 'bekliyor' }, 403] });
+  assert.equal(await hataKodu(akis(s3.b)), 'cerez', '4xx hemen biter');
+});
+
+test('sonra adresi: yalnızca http(s); javascript: ve data: yok sayılır', () => {
+  const { sonraAdresi } = _ic;
+  const taban = 'https://ornek.com/giris';
+  assert.equal(sonraAdresi('/hesabim?a=1', taban), 'https://ornek.com/hesabim?a=1');
+  assert.equal(sonraAdresi('https://ornek.com/wp-admin/', taban), 'https://ornek.com/wp-admin/');
+  for (const kotu of ['javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,<b>x</b>', 'vbscript:x', '', undefined, null]) {
+    assert.equal(sonraAdresi(kotu, taban), null, String(kotu));
+  }
 });
 
 test('giris/ her platformda LF çekilir: WordPress zip\'i ve SRI özeti aynı baytlardan', (t) => {

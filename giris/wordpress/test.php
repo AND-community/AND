@@ -120,6 +120,19 @@ and_giris_giris_yapildi(['kimlik' => 'SUB-MEVCUT', 'kanal' => 'yerel']);
 esit([$mevcut, [$mevcut], ['kitapsever']], [get_current_user_id(), $GLOBALS['sahte_wp']['cerezler'], $girisler], 'giriş: oturum çerezi ve wp_login');
 wp_set_current_user(0);
 
+// Kullanıcıyı engelleyen eklentiler (onay bekleyen, yasaklı hesap…) wp_authenticate_user
+// süzgecini kullanır; AND ile giriş de ondan geçer.
+$GLOBALS['engelle'] = true;
+add_filter('wp_authenticate_user', function ($u) {
+    return !empty($GLOBALS['engelle']) && $u instanceof WP_User && $u->user_login === 'kitapsever'
+        ? new WP_Error('beklemede', '<strong>Hata</strong>: Hesabınız onay bekliyor.') : $u;
+}, 10, 2);
+$GLOBALS['sahte_wp']['cerezler'] = [];
+$girisler = [];
+$ileti = hataIletisi(function () { and_giris_giris_yapildi(['kimlik' => 'SUB-MEVCUT', 'kanal' => 'yerel']); });
+esit(['Hata: Hesabınız onay bekliyor.', [], 0, []], [$ileti, $GLOBALS['sahte_wp']['cerezler'], get_current_user_id(), $girisler], 'engelleyen eklenti AND girişini de durdurur');
+$GLOBALS['engelle'] = false;
+
 // ── Ayarlar, uç kalıbı, keşif ──
 
 esit(['and_kimligi' => false, 'tema' => 'koyu', 'yalniz_yerel' => false, 'yeni_kayit' => 'wp'],
@@ -250,9 +263,19 @@ $GLOBALS['sahte_wp']['ceviri'] = [];
 // ── Kaldırma ──
 
 update_option('and_giris_well_known', ['tamam' => true]);
+// Geçici depo (bekleyen girişler, IP sayaçları) da silinir; başka dosyalara dokunulmaz.
+$depo = rtrim(and_giris_depo(), '/\\');
+@mkdir($depo, 0700, true);
+foreach (['i-abcdefgh.json', 'k-AAAAAAAA.txt', 'ip-0123.json', 'kilit', 'ayiklandi', 'oturum-anahtari'] as $f) {
+    file_put_contents("$depo/$f", 'x');
+}
+$yabanci = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'and-giris-yabanci-' . bin2hex(random_bytes(4)) . '.txt';
+file_put_contents($yabanci, 'x');
 define('WP_UNINSTALL_PLUGIN', 'and-giris/and-giris.php');
 include "$eklenti/uninstall.php";
 esit([false, false, 'SUB-UMUT'], [get_option('and_giris'), get_option('and_giris_well_known'), get_user_meta($umut, 'and_giris_sub', true)], 'kaldırma: ayarlar silinir, bağlar kalır');
+esit([false, true], [is_dir($depo), is_file($yabanci)], 'kaldırma: geçici depo silinir, başka dosya kalır');
+@unlink($yabanci);
 
 // ── Akışlar: yerleşik sunucuda sahte WordPress ──
 

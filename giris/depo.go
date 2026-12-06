@@ -31,16 +31,22 @@ type Depo interface {
 	Guncelle(Kayit) error
 }
 
+// bellekDepoSiniri, bellek deposunun en çok tuttuğu kayıt sayısıdır; aşılınca
+// en eski kayıt düşer (sel saldırısında bellek sınırlı kalır).
+const bellekDepoSiniri = 10000
+
 type bellekDepo struct {
 	mu      sync.Mutex
 	idIle   map[string]Kayit
 	kodIle  map[string]string
 	eklendi map[string]time.Time
+	sira    []string // eklenme sırasıyla kimlikler (en eski başta)
 }
 
 // BellekDepo, tek süreçli siteler için bellek içi depodur. Eklenmesinin
 // üzerinden iki istek ömrü geçen kayıtları her kayıtta ayıklar (gerçek saate
-// göre; sitenin Ayar.Saat'i ne olursa olsun).
+// göre; sitenin Ayar.Saat'i ne olursa olsun) ve en çok bellekDepoSiniri
+// kayıt tutar: dolunca en eski kayıt düşer.
 func BellekDepo() Depo {
 	return &bellekDepo{idIle: map[string]Kayit{}, kodIle: map[string]string{}, eklendi: map[string]time.Time{}}
 }
@@ -49,23 +55,29 @@ func (d *bellekDepo) Kaydet(k Kayit) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	simdi := time.Now()
-	for id, t := range d.eklendi {
-		if simdi.Sub(t) > 2*IstekOmru {
-			if n, ok := KodNormalize(d.idIle[id].Istek.Kod); ok {
-				delete(d.kodIle, n)
-			}
-			delete(d.idIle, id)
-			delete(d.eklendi, id)
+	// Kayıtlar eklenme sırasıyla eskir: baştan, eskimemiş ilk kayda dek ayıkla.
+	for len(d.sira) > 0 {
+		id := d.sira[0]
+		if simdi.Sub(d.eklendi[id]) <= 2*IstekOmru && len(d.idIle) < bellekDepoSiniri {
+			break
 		}
+		if n, ok := KodNormalize(d.idIle[id].Istek.Kod); ok && d.kodIle[n] == id {
+			delete(d.kodIle, n)
+		}
+		delete(d.idIle, id)
+		delete(d.eklendi, id)
+		d.sira = d.sira[1:]
+	}
+	if _, vardi := d.idIle[k.Istek.ID]; !vardi {
+		d.sira = append(d.sira, k.Istek.ID)
+		d.eklendi[k.Istek.ID] = simdi
 	}
 	d.idIle[k.Istek.ID] = k
-	d.eklendi[k.Istek.ID] = simdi
 	if n, ok := KodNormalize(k.Istek.Kod); ok {
 		d.kodIle[n] = k.Istek.ID
 	}
 	return nil
 }
-
 func (d *bellekDepo) ID(id string) (Kayit, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

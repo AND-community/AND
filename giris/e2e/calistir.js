@@ -11,6 +11,8 @@
 //   (d) AND'ın saati 5 dk geri → site belgeyi reddeder → panelde "saat" iletisi
 //   (e) AND'ın masaüstü arayüzündeki onay penceresi: hemen basılan Enter/Boşluk
 //       bir şey yapmaz, onay düğmesi kısa bir süre kilitli; tıklanınca → /hesabim
+//   (f) erişilebilirlik: panel adlı bir iletişim kutusu; Tab panelin içinde döner,
+//       Esc kapatır ve odak düğmeye döner
 //
 // Çalıştır (depo kökünden): node giris/e2e/calistir.js
 // TARAYICI=<yol> tarayıcıyı, E2E_CIKTI=<klasör> ekran görüntülerinin yerini seçer.
@@ -175,11 +177,17 @@ async function sayfaBagla(wsAdresi) {
       const r = await gonder('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(CIKTI, ad + '.png'), Buffer.from(r.data, 'base64'));
     },
-    // tus, odaktaki öğeye gerçek bir tuş basışı gönderir (Enter, ' ').
+    // tus, odaktaki öğeye gerçek bir tuş basışı gönderir (Enter, ' ', Tab, ShiftTab, Escape).
     tus: async (tus) => {
-      const k = tus === 'Enter' ? { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' } : { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' };
-      await gonder('Input.dispatchKeyEvent', { type: 'keyDown', ...k });
-      await gonder('Input.dispatchKeyEvent', { type: 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode });
+      const k = {
+        Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+        ' ': { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
+        Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
+        ShiftTab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 },
+        Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
+      }[tus];
+      await gonder('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', ...k });
+      await gonder('Input.dispatchKeyEvent', { type: 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode, modifiers: k.modifiers || 0 });
     },
     kapat: () => {
       try {
@@ -307,6 +315,31 @@ async function ret(t, and, taban) {
   await bekle(() => t.degerlendir(`location.pathname === '/hesabim' && document.readyState === 'complete'`), 15000, 'yeniden denemeden sonra /hesabim');
 }
 
+// (f) Panel adlı bir iletişim kutusudur; Tab ve Shift+Tab odağı panelin içinde
+// tutar; Esc paneli kapatır ve odak sayfadaki düğmeye döner.
+const PANEL_KOKU = `[...document.body.children].reverse().find((e) => e.shadowRoot && e.shadowRoot.querySelector('.p'))`;
+async function erisilebilirlik(t, and, taban) {
+  await t.git(taban + '/');
+  await t.degerlendir(DUGMEYE_BAS);
+  const onay = await and.onayBekle(taban);
+  await bekle(() => t.degerlendir(PANEL), 5000, 'panel');
+  const ad = await t.degerlendir(`${PANEL_KOKU}.shadowRoot.querySelector('.p').getAttribute('aria-label')`);
+  if (ad !== "AND'da onayla") throw new Error('panelin adı: ' + ad);
+  const odak = `(() => { const h = ${PANEL_KOKU}; return h && document.activeElement === h && h.shadowRoot.activeElement ? h.shadowRoot.activeElement.textContent : null; })()`;
+  const gorulen = [];
+  for (const k of ['Tab', 'Tab', 'Tab', 'ShiftTab', 'ShiftTab']) {
+    await t.tus(k);
+    const o = await t.degerlendir(odak);
+    if (!o) throw new Error(`${k} sonrası odak panelden çıktı (${gorulen.join(' → ')})`);
+    gorulen.push(o);
+  }
+  if (new Set(gorulen).size < 2) throw new Error('Tab panelde dolaşmıyor: ' + gorulen.join(' → '));
+  await t.tus('Escape');
+  await bekle(async () => !(await t.degerlendir(PANEL)), 3000, 'panelin kapanması');
+  if (!(await t.degerlendir(`document.activeElement === document.querySelector('[data-and-giris]')`))) throw new Error('Esc sonrası odak düğmeye dönmedi');
+  await and.api('POST', '/api/webgiris/karar', { id: onay.id, onay: false });
+}
+
 // AND masaüstü arayüzündeki onay penceresi: odak nerede, onay düğmesi kilitli
 // mi, kutucuklar hangi durumda (gizlenenler yok).
 const ONAY_PENCERESI = `(async () => {
@@ -411,6 +444,7 @@ async function main() {
     await kos('(a) yol 2 — yerel köprü', () => yol2(t, and, taban));
     await kos('(c) ret', () => ret(t, and, taban));
     await kos('(e) AND onay penceresi', () => masaustuOnay(t, and, taban));
+    await kos('(f) erişilebilirlik', () => erisilebilirlik(t, and, taban));
     await and.kapat();
 
     and = await onizlemeBaslat({});
@@ -428,11 +462,11 @@ async function main() {
   }
   console.log(`ekran görüntüleri: ${CIKTI}`);
   const basarisiz = sonuclar.filter(([, s]) => s !== 'TAMAM').length;
-  if (basarisiz || sonuclar.length !== 5) {
+  if (basarisiz || sonuclar.length !== 6) {
     console.error(`${basarisiz} senaryo başarısız`);
     process.exit(1);
   }
-  console.log('TAMAM (5 senaryo)');
+  console.log('TAMAM (6 senaryo)');
 }
 
 main().catch((e) => {

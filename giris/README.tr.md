@@ -166,7 +166,7 @@ PHP (`AndGiris::dugme`) ve WordPress düğmeyi kendileri ekler. Node.js, Python 
 düğmenin görüneceği öğeyi sayfaya koy:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-CQJTP307JPM8w7enFm/SnScC3C+bcX9XJrrgl+0FBBYmM+RQZ1Cre43nsnB/TRic" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-Oe2V0xbFAZGq1eX9LQJOIbHITJvPHiWMh7oYNoyzAmQzkr4MzG7wxFtHnwCAj4eb" crossorigin="anonymous" defer></script>
 <div data-and-giris data-sonra="/hesabim"></div>
 ```
 
@@ -259,6 +259,7 @@ hata döndürmek) girişi reddeder; iletisi ziyaretçiye gösterilir, bu yüzden
 | Yalnızca yerel köprü | `yalniz_yerel` | `yalnizYerel` | `yalniz_yerel` | `YalnizYerel` |
 | Uç noktaların öneki (`/and-giris`) | — (`adres`, `uc_adresi`) | `onek` | `onek` | `Onek` |
 | Bekleyen girişlerin deposu | `depo_klasoru` | `depo` | `depo` | `Depo` |
+| En çok bekleyen giriş (10 000; önce en eskisi düşer) | `depo_siniri` | — | — | — |
 | `http://localhost`'a izin | `gelistirici` | `gelistirici` | `gelistirici` | `Gelistirici` |
 
 `istenenler`'in varsayılanı `['ad']`'dır. Yalnızca gerekeni iste: ziyaretçi listeyi görür.
@@ -294,6 +295,11 @@ nesnedir; `kod`, kaydı normalleştirilmiş koduyla bulur. PHP'yi birden çok su
 `depo_klasoru`'nu ortak bir klasöre yönelt. Hazır oturumda hepsine aynı anahtarı da ver
 (`AND_GIRIS_ANAHTAR`).
 
+Bir süreçte bir girişin adımları sırayla işler; tarayıcı aynı anda iki kez yoklasa da istek tam bir kez
+kullanılır. Sunucular arasında bir yarışın en kötü sonucu aynı tarayıcının iki kez giriş yapmasıdır,
+çünkü her adım o tarayıcının çerezini ister. Hazır depolar en çok 10 000 bekleyen giriş tutar ve önce en
+eskisini düşürür; sahte başlatma seli belleği ya da diski dolduramaz.
+
 ## Güvenlik notları
 
 - **Köken sabittir.** Sitenin adresinin tek kaynağı `koken`'dir; `Host` başlığı hiç kullanılmaz, yani ters
@@ -301,10 +307,19 @@ nesnedir; `kod`, kaydı normalleştirilmiş koduyla bulur. PHP'yi birden çok su
 - **Denetlenenler:** Ed25519 imzası, kökenin ve alanın, tek kullanımlık istek ve nonce'u, isteği başlatan
   tarayıcı (`HttpOnly` bir çerez), belgenin ömrü (120 sn, ±60 sn saat payı) ve istendiyse AND kimliğinin
   kanıtı. Bir istek bir kez kullanılabilir.
-- **Sınırlar:** kod sorguları kod başına (5) ve IP başına (dakikada 30) sınırlıdır. IP bağlantının
-  adresidir; ters vekil arkasında sunucunu bunun ziyaretçinin adresi olacağı biçimde ayarla (nginx
-  `real_ip`, Apache `mod_remoteip`, Werkzeug `ProxyFix`, Go'da `RemoteAddr`'ı yeniden yazmak); yoksa sınır
-  bütün ziyaretçilere birlikte uygulanır.
+- **Sınırlar:** kod sorguları kod başına (5) ve IP başına (dakikada 30) sınırlıdır; IPv6 adresleri /64
+  ağına göre sayılır. IP bağlantının adresidir (Node.js'te varsa Express'in `req.ip`'si; vekil arkasında
+  `app.set('trust proxy', …)` ayarla); ters vekil arkasında sunucunu bunun ziyaretçinin adresi olacağı
+  biçimde ayarla (nginx `real_ip`, Apache `mod_remoteip`, Werkzeug `ProxyFix`, Go'da `RemoteAddr`'ı
+  yeniden yazmak); yoksa sınır bütün ziyaretçilere birlikte uygulanır.
+- **Başka siteler uçları kullanamaz.** Sayfadan girişi başlatmak ve tamamlamak (`baslat`, `dogrula`) ve
+  çıkış, `Origin`'i başka bir site olan tarayıcı isteklerini reddeder. `Origin`'siz istekler (AND'ın
+  kendisi, tarayıcı dışı istemciler) ve `Origin: null` (`Referrer-Policy: no-referrer` olan sayfalar onu
+  kendi sitelerinde de yollar) kabul edilir; tarayıcı çerezi yine gerekir.
+- **Hatalar sunucuda kalır.** Beklenmeyen bir hata (çalışmayan depo, yazılamayan klasör) ayrıntısız
+  `{"hata": "sunucu"}` ya da `"depo"` ile yanıtlanır; Node.js, PHP ve Go ayrıntıyı sunucu günlüğüne yazar
+  (`console.error`, `error_log`, `log.Printf`), Python onu çerçevene bırakır. JSON yanıtları
+  `X-Content-Type-Options: nosniff` ve `Cache-Control: no-store` taşır.
 - **İçerik Güvenliği Politikası (CSP):** düğme ziyaretçinin bilgisayarındaki AND'la konuşur; CSP'si olan
   bir site `connect-src 'self' http://127.0.0.1:47391 http://127.0.0.1:47392 http://127.0.0.1:47393` ve
   `script-src`'de betiğin kökenini (`https://cdn.jsdelivr.net` ya da `'self'`) ister. `style-src`'ye bir şey
@@ -312,8 +327,7 @@ nesnedir; `kod`, kaydı normalleştirilmiş koduyla bulur. PHP'yi birden çok su
   (2023'ten eski tarayıcılar `<style>` öğesine düşer, onu sıkı bir `style-src` engeller).
   [`ornek/`](ornek/)'teki örnek site böyle bir politikayla çalışır.
 - **Hazır oturumun** çerezi imzalıdır, şifreli değildir: ziyaretçinin kendi kimliğini ve adını taşır;
-  `HttpOnly` sayfadaki betiklerin onu okumasını engeller. Çıkış yalnızca `POST` kabul eder ve `Origin`'i
-  başka bir site olan istekleri reddeder.
+  `HttpOnly` sayfadaki betiklerin onu okumasını engeller. Çıkış yalnızca `POST` kabul eder.
 - **Saklanacak bir şey yok.** Kütüphaneler giriş belgesini günlüğe yazmaz ve doğruladıktan sonra
   tutmaz; bekleyen kayıtların süresi kendiliğinden dolar.
 

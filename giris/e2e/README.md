@@ -18,10 +18,12 @@ görüntüleri geçici klasördeki `and-giris-e2e/`'ye yazılır (`E2E_CIKTI=<kl
 | (b) yol 1 — kodla giriş | Köprüye ulaşılamaz; sayfadaki adres ve kod AND'ın Kodla giriş'ine yazılır | `/hesabim`, giriş yolu "and:// bağlantısı ya da kod" |
 | (c) ret | AND'da reddedilir | Panelde "Giriş AND'da reddedildi.", giriş yok |
 | (d) saat kayması | AND'ın saati 5 dk geri | Site belgeyi reddeder; panelde saat iletisi, giriş yok |
+| (e) AND onay penceresi | Masaüstü arayüzündeki onay penceresi | Hemen basılan Enter/Boşluk bir şey yapmaz; onay düğmesi kısa bir süre kilitli; tıklanınca `/hesabim` |
+| (f) erişilebilirlik | Panel açıkken Tab, Shift+Tab, Esc | Panel adlı bir iletişim kutusu; odak panelin içinde döner; Esc kapatır, odak düğmeye döner |
 
 Her senaryoda sayfada yakalanmamış hata ya da `console.error` olmamalı.
 
-Önizleme senaryo grubuna göre üç kez başlar: (a)+(c) köprüyü gerçek portlarda dinletir
+Önizleme senaryo grubuna göre üç kez başlar: (a)+(c)+(e)+(f) köprüyü gerçek portlarda dinletir
 (`ONIZLEME_WEBGIRIS_PORTLAR=standart`), (b) dinletmez, (d) ayrıca AND'ın saatini kaydırır
 (`ONIZLEME_SAAT_KAYMASI=-5m`).
 

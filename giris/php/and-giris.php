@@ -60,6 +60,7 @@ final class AndGiris
     const GOVDE_SINIRI = 16384;
     const KOD_DENEME_SINIRI = 5;
     const IP_DAKIKA_SINIRI = 30;
+    const DEPO_SINIRI = 10000;
     const CEREZ = 'and_giris';
     const OTURUM_CEREZI = 'and_giris_oturum';
     const OTURUM_OMRU = 2592000; // 30 gün
@@ -82,7 +83,8 @@ final class AndGiris
      * varsayılanı giris_yapildi yoksa açık), oturum_anahtari (en az 32 karakter;
      * yoksa AND_GIRIS_ANAHTAR, o da yoksa depo klasöründe üretilir), alan, ad,
      * istenenler (['ad']),
-     * zorunlu, yalniz_yerel, depo_klasoru, gelistirici, saat (function (): int),
+     * zorunlu, yalniz_yerel, depo_klasoru, depo_siniri (depoda en çok kayıt;
+     * varsayılan 10000, dolunca en eski düşer), gelistirici, saat (function (): int),
      * adres (bu dosyanın URL yolu), js (and-giris.js'in adresi), well_known
      * (site /.well-known/and-giris.json'u sunuyorsa true), uc_adresi (uçların
      * yol kalıbı; varsayılan adres.'?u={uc}', ör. /wp-json/and-giris/v1/{uc}),
@@ -150,6 +152,7 @@ final class AndGiris
             'yalniz_yerel' => !empty($a['yalniz_yerel']),
             'depo' => (string)($a['depo_klasoru'] ?? (sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'and-giris-' . substr(sha1($koken), 0, 12))),
             'depo_varsayilan' => !isset($a['depo_klasoru']),
+            'depo_siniri' => max(1, (int)($a['depo_siniri'] ?? self::DEPO_SINIRI)),
             'giris_yapildi' => $giris,
             'oturum' => $oturum,
             'oturum_anahtari' => $anahtar,
@@ -337,10 +340,20 @@ final class AndGiris
         self::oturumCereziYaz($yuk . '.' . self::oturumImzasi($yuk), self::OTURUM_OMRU);
     }
 
-    private static function cikis(): void
+    /**
+     * İstek tarayıcıda başka bir siteden mi yapıldı? Origin yoksa (tarayıcı
+     * dışı) ya da "null"sa (Referrer-Policy: no-referrer olan sayfalar aynı
+     * kökende de "null" yollar) yabancı sayılmaz.
+     */
+    private static function yabanciKoken(): bool
     {
         $o = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
-        if ($o !== '' && $o !== 'null' && $o !== self::ayar()['koken']) {
+        return $o !== '' && $o !== 'null' && $o !== self::ayar()['koken'];
+    }
+
+    private static function cikis(): void
+    {
+        if (self::yabanciKoken()) {
             self::hata(403, 'koken', 'çıkış yalnızca bu sitenin sayfasından istenebilir');
             return;
         }
@@ -705,6 +718,7 @@ final class AndGiris
             http_response_code($kod);
             header('Content-Type: application/json; charset=utf-8');
             header('Cache-Control: no-store');
+            header('X-Content-Type-Options: nosniff');
             foreach ($basliklar as $b) {
                 header($b);
             }
@@ -763,6 +777,10 @@ final class AndGiris
                 self::hata(405, 'bicim', 'yalnızca ' . $yontemler[$u]);
                 return;
             }
+            if (($u === 'baslat' || $u === 'dogrula') && self::yabanciKoken()) {
+                self::hata(403, 'koken', 'giriş yalnızca bu sitenin sayfasından yapılabilir');
+                return;
+            }
             $govde = '';
             if ($yontem === 'POST') {
                 if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > self::GOVDE_SINIRI) {
@@ -805,8 +823,65 @@ final class AndGiris
                     return;
             }
         } catch (Throwable $e) {
-            self::hata(500, 'sunucu', $e->getMessage());
+            // Ayrıntı (klasör yolları…) yanıtta değil, sunucu günlüğünde.
+            error_log('and-giris: ' . get_class($e) . ': ' . $e->getMessage() . ' (' . $e->getFile() . ':' . $e->getLine() . ')');
+            self::hata(500, 'sunucu', 'sunucu hatası');
         }
+    }
+
+    /**
+     * Süresi geçen kayıtları ve IP sayaçlarını siler, kayıt sayısını sınırda
+     * tutar (en eski düşer). Dakikada bir ya da depo dolunca çalışır.
+     */
+    private static function depoyuAyikla(string $d): void
+    {
+        $dosyalar = glob($d . 'i-*.json') ?: [];
+        $simdi = time();
+        $sinir = self::ayar()['depo_siniri'];
+        $isaret = $d . 'ayiklandi';
+        if (count($dosyalar) < $sinir && is_file($isaret) && (int)@filemtime($isaret) > $simdi - 60) {
+            return;
+        }
+        @touch($isaret);
+        $zamanlar = [];
+        foreach ($dosyalar as $f) {
+            $zamanlar[$f] = (int)@filemtime($f);
+        }
+        asort($zamanlar);
+        $fazla = count($zamanlar) - $sinir + 1; // yeni kayda yer açılır
+        foreach ($zamanlar as $f => $t) {
+            if ($t >= $simdi - 2 * self::ISTEK_OMRU && $fazla <= 0) {
+                break;
+            }
+            $eski = json_decode((string)@file_get_contents($f), true);
+            $n = self::kodNormalize((string)($eski['istek']['kod'] ?? ''));
+            if ($n) {
+                @unlink($d . "k-$n.txt");
+            }
+            @unlink($f);
+            $fazla--;
+        }
+        foreach (glob($d . 'ip-*.json') ?: [] as $f) {
+            if ((int)@filemtime($f) < $simdi - 120) {
+                @unlink($f);
+            }
+        }
+    }
+
+    /** IP sayacının anahtarı: IPv4 adresinin kendisi, IPv6'da /64 ağı. */
+    private static function ipAnahtari(string $ip): string
+    {
+        $b = @inet_pton($ip);
+        if ($b === false) {
+            return $ip;
+        }
+        if (strlen($b) === 16 && substr($b, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+            return (string)inet_ntop(substr($b, 12));
+        }
+        if (strlen($b) === 16) {
+            return inet_ntop(substr($b, 0, 8) . str_repeat("\0", 8)) . '/64';
+        }
+        return (string)inet_ntop($b);
     }
 
     private static function baslat(): void
@@ -823,16 +898,7 @@ final class AndGiris
         $ist['bitis'] = self::iso($simdi + self::ISTEK_OMRU);
         $cerez = self::cerez() ?: self::b64u(random_bytes(32));
         self::kilitli(function (string $d) use ($ist, $cerez) {
-            foreach (glob($d . 'i-*.json') ?: [] as $f) {
-                if (filemtime($f) < time() - 2 * self::ISTEK_OMRU) {
-                    $eski = json_decode((string)file_get_contents($f), true);
-                    $n = self::kodNormalize($eski['istek']['kod'] ?? '');
-                    if ($n) {
-                        @unlink($d . "k-$n.txt");
-                    }
-                    @unlink($f);
-                }
-            }
+            self::depoyuAyikla($d);
             self::kayitYaz($d, ['istek' => $ist, 'tarayici_ozeti' => hash('sha256', $cerez), 'durum' => 'bekliyor', 'kullanici' => null, 'denemeler' => 0]);
             file_put_contents($d . 'k-' . self::kodNormalize($ist['kod']) . '.txt', $ist['id'], LOCK_EX);
         });
@@ -845,7 +911,7 @@ final class AndGiris
     private static function istekGetir(): void
     {
         $sonuc = self::kilitli(function (string $d) {
-            $ip = hash('sha1', (string)($_SERVER['REMOTE_ADDR'] ?? ''));
+            $ip = hash('sha1', self::ipAnahtari((string)($_SERVER['REMOTE_ADDR'] ?? '')));
             $s = self::simdi();
             $ipDosya = $d . "ip-$ip.json";
             $son = array_values(array_filter(is_file($ipDosya) ? (json_decode((string)file_get_contents($ipDosya), true) ?: []) : [],
