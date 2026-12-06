@@ -3,7 +3,7 @@
 [Türkçe](README.tr.md)
 
 Add a **"Sign up with AND"** button to your site. Visitors who use [AND](https://and-community.vercel.app/)
-create an account or sign in with one click and a confirmation in AND on their computer: no password, no
+create an account or sign in with one click and a confirmation in AND on their device: no password, no
 e-mail address, no verification mail, no third-party login server.
 
 - **You get** a permanent identity that is unique to your site, the visitor's display name if they share
@@ -12,11 +12,11 @@ e-mail address, no verification mail, no third-party login server.
 - **Visitors get** privacy: AND gives every site a different identity, so sites cannot match their users
   with each other. Nothing is sent before the visitor approves it in AND.
 - **Nothing to run besides your site:** there is no AND server in between. The visitor's browser talks to
-  AND on the visitor's own computer, and AND talks to your site directly.
+  AND on the visitor's own device, and AND talks to your site directly.
 
 Requirements: your site is served over `https://` (`http://localhost` works while developing), and your
-visitors have AND on their computer (Windows, Linux or macOS). Visitors on a phone or another device sign
-in by typing your address and the code shown on the page into AND.
+visitors have AND on their computer (Windows, Linux or macOS) or Android phone. Visitors on another
+device (e.g. an iPhone) sign in by typing your address and the code shown on the page into AND.
 
 **Contents:** [Setup](#setup) · [The button](#the-button) · [What you get](#what-you-get) ·
 [Signed-in visitors](#signed-in-visitors) · [Your own accounts](#your-own-accounts) ·
@@ -284,7 +284,7 @@ By default both ways in are accepted: the local bridge, where the browser tells 
 (`kanal: 'yerel'`), and the `and://` link / typed code, where the visitor confirms by comparing the code
 on the page with the one in AND (`kanal: 'baglanti'`). With `yalnizYerel: true` only the local bridge is
 accepted. That rules out a visitor being talked into typing a code from a look-alike site, but visitors
-can then sign in only in a browser on the computer where AND runs (not on a phone), and only if their
+can then sign in only in a browser on the device where AND runs (not on an iPhone), and only if their
 browser lets the page reach `127.0.0.1`. Use it when that trade-off suits you: it is the recommended
 setting for sites that handle money or sensitive accounts, and for admin areas.
 

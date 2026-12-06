@@ -453,7 +453,7 @@ button in about 15 minutes (WordPress plugin, PHP, Node.js, Python, Go); the pro
   cannot reach the bridge, the button opens an `and://` link; AND then connects to the site itself
   over HTTPS and asks you to compare the code on the page. There is no remembering on this path; it
   always asks.
-- **Sign in with a code:** if you are signing in on a page on another device (e.g. your phone),
+- **Sign in with a code:** if you are signing in on a page on another device (e.g. an iPhone),
   type the address and code the page shows into Settings › Sign in to websites › Sign in with a
   code.
 - **Connected sites:** the sites you signed in to with AND are listed on the same tab. "Forget"
@@ -465,6 +465,11 @@ button in about 15 minutes (WordPress plugin, PHP, Node.js, Python, Go); the pro
   `HKCU\Software\Classes\and` (no administrator rights needed), on Linux as
   `~/.local/share/applications/and-giris.desktop`. macOS has no scheme registration; the local
   bridge and sign-in with a code work.
+- **On Android:** the AND app works the same way. A page in the phone's browser reaches AND through
+  the local bridge or the `and://` link, and Sign in with a code approves sign-ins started on
+  other devices. If a site asks through the bridge while AND is in the background, a "Sign-in
+  approval" notification opens the dialog. When AND was opened for a sign-in, it goes back to the
+  browser after you decide.
 
 ### Main menu
 

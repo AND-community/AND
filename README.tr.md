@@ -445,7 +445,7 @@ girebilirsin. **Site sahipleri:** [giris/README.tr.md](giris/README.tr.md) düğ
   (bir dahaki sefere sormadan giriş). Tarayıcı izin vermezse ya da köprüye ulaşamazsa düğme bir
   `and://` bağlantısı açar; o zaman AND siteye HTTPS ile kendisi bağlanır ve sayfadaki kodu
   karşılaştırmanı ister. Bu yolda hatırlama yoktur, her seferinde sorulur.
-- **Kodla giriş:** Başka bir cihazdaki (ör. telefondaki) sayfada AND ile giriş yapıyorsan sayfanın
+- **Kodla giriş:** Başka bir cihazdaki (ör. iPhone'daki) sayfada AND ile giriş yapıyorsan sayfanın
   gösterdiği adresi ve kodu Ayarlar › Web siteleriyle giriş › Kodla giriş'e yaz.
 - **Bağlı siteler:** AND ile giriş yaptığın siteler aynı sekmede listelenir. "Unut" bu bilgisayardaki
   kaydı ve hatırlamayı siler; sitedeki hesabın silinmez. Sekmedeki anahtar AND ile Giriş'i tamamen
@@ -454,6 +454,10 @@ girebilirsin. **Site sahipleri:** [giris/README.tr.md](giris/README.tr.md) düğ
 - `and://` şeması her açılışta bu AND'a kaydedilir: Windows'ta `HKCU\Software\Classes\and`
   (yönetici izni gerekmez), Linux'ta `~/.local/share/applications/and-giris.desktop`. macOS'ta şema
   kaydı yoktur; yerel köprü ve kodla giriş çalışır.
+- **Android'de:** AND uygulaması da aynı biçimde çalışır. Telefonun tarayıcısındaki sayfa AND'a
+  yerel köprüden ya da `and://` bağlantısıyla ulaşır; Kodla giriş başka cihazlarda başlatılan
+  girişleri onaylar. AND arka plandayken bir site köprüden sorarsa "Giriş onayı" bildirimi onay
+  penceresini açar. AND bir giriş için açıldıysa karar verince tarayıcıya döner.
 
 ### Ana menü
 

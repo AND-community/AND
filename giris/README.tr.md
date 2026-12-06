@@ -3,7 +3,7 @@
 [English](README.md)
 
 Sitene bir **"AND ile kaydol"** düğmesi ekle. [AND](https://and-community.vercel.app/tr/) kullanan
-ziyaretçiler tek tıkla ve bilgisayarlarındaki AND'da bir onayla hesap açar ya da giriş yapar: parola yok,
+ziyaretçiler tek tıkla ve cihazlarındaki AND'da bir onayla hesap açar ya da giriş yapar: parola yok,
 e-posta adresi yok, doğrulama postası yok, arada üçüncü taraf bir giriş sunucusu yok.
 
 - **Sen** sitene özel, kalıcı bir kimlik, ziyaretçi paylaşırsa görünen adını ve — yalnızca sen istersen ve
@@ -12,11 +12,11 @@ e-posta adresi yok, doğrulama postası yok, arada üçüncü taraf bir giriş s
 - **Ziyaretçi** gizliliğini korur: AND her siteye farklı bir kimlik verir; siteler kullanıcılarını
   birbirleriyle eşleştiremez. Ziyaretçi AND'da onaylamadan hiçbir şey gönderilmez.
 - **Siteden başka çalıştıracağın bir şey yok:** arada bir AND sunucusu yoktur. Ziyaretçinin tarayıcısı
-  ziyaretçinin kendi bilgisayarındaki AND'la, AND da doğrudan sitenle konuşur.
+  ziyaretçinin kendi cihazındaki AND'la, AND da doğrudan sitenle konuşur.
 
 Gerekenler: siten `https://` ile sunulur (geliştirirken `http://localhost` da olur) ve ziyaretçilerinin
-bilgisayarında AND vardır (Windows, Linux ya da macOS). Telefondan ya da başka bir cihazdan gelen
-ziyaretçi, sitenin adresini ve sayfadaki kodu AND'a yazarak girer.
+bilgisayarında (Windows, Linux ya da macOS) ya da Android telefonunda AND vardır. Başka bir cihazdan
+(ör. iPhone'dan) gelen ziyaretçi, sitenin adresini ve sayfadaki kodu AND'a yazarak girer.
 
 **İçindekiler:** [Kurulum](#kurulum) · [Düğme](#düğme) · [Ne alırsın](#ne-alırsın) ·
 [Oturumdaki ziyaretçi](#oturumdaki-ziyaretçi) · [Kendi hesapların](#kendi-hesapların) ·
@@ -281,7 +281,7 @@ Varsayılan olarak iki yol da kabul edilir: tarayıcının hangi sitenin sorduğ
 köprü (`kanal: 'yerel'`) ve ziyaretçinin sayfadaki kodu AND'dakiyle karşılaştırarak onayladığı `and://`
 bağlantısı / yazılan kod (`kanal: 'baglanti'`). `yalnizYerel: true` ile yalnızca yerel köprü kabul
 edilir. Bu, ziyaretçinin benzer görünen bir siteden kod yazmaya kandırılmasını önler; ama ziyaretçi o
-zaman yalnızca AND'ın çalıştığı bilgisayardaki bir tarayıcıdan (telefondan değil) ve tarayıcısı sayfanın
+zaman yalnızca AND'ın çalıştığı cihazdaki bir tarayıcıdan (iPhone'dan değil) ve tarayıcısı sayfanın
 `127.0.0.1`'e ulaşmasına izin verirse girebilir. Bu takas sana uyuyorsa kullan: para ya da hassas
 hesaplarla çalışan siteler ve yönetim bölümleri için önerilen ayar budur.
 
