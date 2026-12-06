@@ -751,6 +751,8 @@
   "Unut": {"en":"Forget","de":"Vergessen","es":"Olvidar","fr":"Oublier","ru":"Забыть"},
   "Web sitelerine AND ile giriş": {"en":"Signing in to websites with AND","de":"Mit AND bei Websites anmelden","es":"Iniciar sesión en sitios web con AND","fr":"Connexion aux sites web avec AND","ru":"Вход на сайты через AND"},
   "Web siteleriyle giriş": {"en":"Sign in to websites","de":"Bei Websites anmelden","es":"Iniciar sesión en sitios web","fr":"Connexion aux sites web","ru":"Вход на сайты"},
+  "Giriş onayı": {"en":"Sign-in approval","de":"Anmeldebestätigung","es":"Aprobación de inicio de sesión","fr":"Approbation de connexion","ru":"Подтверждение входа"},
+  "%s AND ile giriş yapmak istiyor": {"en":"%s wants to sign you in with AND","de":"%s möchte dich mit AND anmelden","es":"%s quiere que inicies sesión con AND","fr":"%s veut vous connecter avec AND","ru":"%s хочет выполнить вход через AND"},
   "geliştirici kipi": {"en":"developer mode","de":"Entwicklermodus","es":"modo de desarrollador","fr":"mode développeur","ru":"режим разработчика"},
   "görünen ad": {"en":"display name","de":"Anzeigename","es":"nombre visible","fr":"nom affiché","ru":"отображаемое имя"},
   "hatırlanıyor": {"en":"remembered","de":"gemerkt","es":"recordado","fr":"mémorisé","ru":"запомнен"},

@@ -13,6 +13,7 @@ import (
 
 	agiris "github.com/AND-community/AND/giris"
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/webgiris"
 )
 
@@ -47,8 +48,10 @@ func (u *Uygulama) webGirisIlet(ctx context.Context, d *cekirdek) {
 				if u.pen != nil {
 					u.pen.oneGetir()
 				}
+				u.webGirisBildir(d, *o.Onay)
 			case o.Iptal != "":
 				u.yayin.gonder("webgiris", map[string]any{"tur": "iptal", "id": o.Iptal})
+				u.webGirisBildirimiSil(d, o.Iptal)
 			case o.Bildirim != "":
 				u.yayin.gonder("webgiris", map[string]any{"tur": "bildirim", "metin": o.Bildirim, "hata": o.Hata})
 			}
@@ -128,7 +131,38 @@ func (u *Uygulama) webGirisKarar(w http.ResponseWriter, r *http.Request, d *ceki
 		hataYaz(w, http.StatusConflict, dil.T("Bu giriş isteği artık açık değil."))
 		return
 	}
+	u.webGirisBildirimiSil(d, istek.ID)
 	jsonYaz(w, map[string]bool{"tamam": true})
+}
+
+// webGirisBildir: pencere yokken (gömülü kip: telefondaki AND) yerel köprüden
+// gelen onay için bildirim ekler. Kullanıcı o sırada tarayıcıdadır; bildirime
+// dokununca AND açılır ve arayüz bekleyen onayı gösterir. and:// ve Kodla
+// giriş AND'ı zaten öne getirir; masaüstünde pencere öne gelir.
+func (u *Uygulama) webGirisBildir(d *cekirdek, o webgiris.Onay) {
+	if u.pen != nil || d == nil || d.Bildirim == nil || o.Kanal != agiris.KanalYerel {
+		return
+	}
+	site := o.Istek.Ad
+	if site == "" {
+		site = o.Istek.Alan
+	}
+	_, _, _ = d.Bildirim.Ekle(bildirim.Girdi{
+		Kaynak: bildirim.KaynakAND,
+		Baslik: dil.T("Giriş onayı"),
+		Metin:  dil.F("%s AND ile giriş yapmak istiyor", site),
+		Tur:    bildirim.TurUyari,
+		Hedef:  "ayarlar/webgiris",
+		Grup:   "webgiris:" + o.ID,
+	})
+}
+
+// webGirisBildirimiSil, onay kararlaşınca ya da kapanınca bildirimini siler.
+func (u *Uygulama) webGirisBildirimiSil(d *cekirdek, id string) {
+	if d == nil || d.Bildirim == nil || id == "" {
+		return
+	}
+	d.Bildirim.GrupSil(bildirim.KaynakAND, "webgiris:"+id)
 }
 
 func (u *Uygulama) webGirisUnut(w http.ResponseWriter, r *http.Request, d *cekirdek) {

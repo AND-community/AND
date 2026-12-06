@@ -16,6 +16,7 @@ import (
 	"time"
 
 	agiris "github.com/AND-community/AND/giris"
+	"github.com/lucian95511/and/internal/bildirim"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/webgiris"
 )
@@ -270,4 +271,85 @@ func TestWebGiris_OlaylarAkisa(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "event: webgiris\n") || !strings.Contains(w.Body.String(), `"tur":"onay"`) {
 		t.Fatalf("olay akışı: %q", w.Body.String())
 	}
+}
+
+// webGirisBildirimleri, merkezdeki AND ile Giriş onay bildirimleridir.
+func webGirisBildirimleri(m *bildirim.Merkez) []bildirim.Bildirim {
+	var sonuc []bildirim.Bildirim
+	for _, b := range m.Listele(bildirim.Filtre{Kaynak: bildirim.KaynakAND}) {
+		if strings.HasPrefix(b.Grup, "webgiris:") {
+			sonuc = append(sonuc, b)
+		}
+	}
+	return sonuc
+}
+
+// TestWebGiris_GomuluKipteBildirim: pencere yokken (telefondaki AND) yerel
+// köprüden gelen onay bildirim merkezine eklenir; karar verilince silinir.
+func TestWebGiris_GomuluKipteBildirim(t *testing.T) {
+	d, s := webGirisli(t)
+	merkez := bildirim.Yeni(t.TempDir())
+	cek := d.u.cek.Load()
+	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{Kimlik: cek.Kimlik, WebGiris: s, Bildirim: merkez}))
+	ctx, iptal := context.WithCancel(context.Background())
+	t.Cleanup(iptal)
+	go d.u.webGirisIlet(ctx, d.u.cek.Load())
+
+	ist, _ := agiris.IstekUret("https://ornek.com", "", "Örnek Mağaza", []string{"ad"}, nil, time.Now())
+	yanit := kopruyeIstek(t, s, ist)
+	var bs []bildirim.Bildirim
+	for i := 0; i < 100 && len(bs) == 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+		bs = webGirisBildirimleri(merkez)
+	}
+	if len(bs) != 1 {
+		t.Fatalf("onay bildirimi = %+v", bs)
+	}
+	bekleyen := s.Bekleyenler()
+	if len(bekleyen) != 1 {
+		t.Fatalf("bekleyen = %d", len(bekleyen))
+	}
+	b := bs[0]
+	if b.Hedef != "ayarlar/webgiris" || b.Grup != "webgiris:"+bekleyen[0].ID || !strings.Contains(b.Metin, "Örnek Mağaza") || b.Baslik == "" {
+		t.Fatalf("bildirim = %+v", b)
+	}
+	w := d.gonder("/api/webgiris/karar", map[string]any{"id": bekleyen[0].ID, "onay": false})
+	if w.Code != http.StatusOK {
+		t.Fatalf("karar = %d %s", w.Code, w.Body)
+	}
+	<-yanit
+	if bs := webGirisBildirimleri(merkez); len(bs) != 0 {
+		t.Fatalf("karardan sonra bildirim kaldı: %+v", bs)
+	}
+}
+
+// TestWebGiris_BildirimYalnizcaGomuluVeYerel: bağlantı kanalı (and:// ya da
+// Kodla giriş AND'ı zaten öne getirir) ve masaüstü penceresi bildirim eklemez;
+// iptal edilen onayın bildirimi silinir.
+func TestWebGiris_BildirimYalnizcaGomuluVeYerel(t *testing.T) {
+	d := yeniDeneme(t)
+	merkez := bildirim.Yeni(t.TempDir())
+	cek := yeniCekirdek(d.u.dir, Cekirdek{Bildirim: merkez})
+	ist, _ := agiris.IstekUret("https://ornek.com", "", "Örnek", []string{"ad"}, nil, time.Now())
+
+	d.u.webGirisBildir(cek, webgiris.Onay{ID: "b1", Istek: ist, Kanal: agiris.KanalBaglanti})
+	if bs := webGirisBildirimleri(merkez); len(bs) != 0 {
+		t.Fatalf("bağlantı kanalında bildirim: %+v", bs)
+	}
+	d.u.pen = &sahteArkaPlanPencere{c: make(chan struct{})}
+	d.u.webGirisBildir(cek, webgiris.Onay{ID: "y1", Istek: ist, Kanal: agiris.KanalYerel})
+	if bs := webGirisBildirimleri(merkez); len(bs) != 0 {
+		t.Fatalf("masaüstünde bildirim: %+v", bs)
+	}
+	d.u.pen = nil
+	d.u.webGirisBildir(cek, webgiris.Onay{ID: "y2", Istek: ist, Kanal: agiris.KanalYerel})
+	if bs := webGirisBildirimleri(merkez); len(bs) != 1 || !strings.Contains(bs[0].Metin, "ornek.com") && !strings.Contains(bs[0].Metin, "Örnek") {
+		t.Fatalf("gömülü kipte yerel onay bildirimi = %+v", bs)
+	}
+	d.u.webGirisBildirimiSil(cek, "y2")
+	if bs := webGirisBildirimleri(merkez); len(bs) != 0 {
+		t.Fatalf("iptalden sonra bildirim kaldı: %+v", bs)
+	}
+	// Bildirim merkezi yokken (kimlik açılmadan) sessizce geçer.
+	d.u.webGirisBildir(yeniCekirdek(d.u.dir, Cekirdek{}), webgiris.Onay{ID: "y3", Istek: ist, Kanal: agiris.KanalYerel})
 }
