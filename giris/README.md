@@ -154,7 +154,7 @@ PHP (`AndGiris::dugme`) and WordPress add the button themselves. With Node.js, P
 script and an element where the button should appear:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-dB4x61tG8ijLrA1EMQuukqZ1DgnnFl6syzkiQu9DfTneGh9bdhMF2m2PdwlBl8a7" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/AND-community/AND@giris-v1.0.0/giris/js/and-giris.js" integrity="sha384-CQJTP307JPM8w7enFm/SnScC3C+bcX9XJrrgl+0FBBYmM+RQZ1Cre43nsnB/TRic" crossorigin="anonymous" defer></script>
 <div data-and-giris data-sonra="/account"></div>
 ```
 

@@ -1851,6 +1851,7 @@ h3.a-baslik { font-size: 14.5px; }
 
 /* AND ile Giriş: onay diyaloğu ve Ayarlar › Web siteleriyle giriş */
 .webgiris { display: flex; flex-direction: column; gap: 10px; min-width: min(440px, 80vw); }
+.webgiris:focus, .webgiris:focus-visible { outline: none; box-shadow: none; } /* açılışta odak buradadır (onay düğmesinde değil) */
 .webgiris-ust { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .webgiris-site { font-weight: 700; font-size: 16px; color: var(--baslik); }
 .webgiris-kod { font-weight: 700; font-size: 18px; letter-spacing: 2px; padding: 6px 10px; border-radius: var(--r-k); background: var(--vurgu-zemin); color: var(--vurgu-yazi); white-space: nowrap; }

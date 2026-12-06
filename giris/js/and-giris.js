@@ -20,7 +20,7 @@
       baslik: "AND'da onayla",
       bekliyor: "AND'daki onay penceresine bak; sayfadaki kod oradakiyle aynı olmalı.",
       kod: 'Eşleşme kodu', baskaCihaz: "Başka bir cihazdasın? Bilgisayarındaki AND'da Siteye giriş'i aç ve şunu yaz:",
-      indir: 'AND yüklü değil mi?', indirBaglanti: "AND'ı indir", iptal: 'Vazgeç', kopyala: 'Kopyala', kopyalandi: 'Kopyalandı',
+      indir: 'AND yüklü değil mi?', indirBaglanti: "AND'ı indir", iptal: 'Vazgeç', kapat: 'Kapat', kopyala: 'Kopyala', kopyalandi: 'Kopyalandı',
       tekrar: 'Yeniden dene', tamam: 'Giriş yapıldı.', izin: "Tarayıcın, bu sitenin bilgisayarındaki AND'a bağlanması için izin isteyebilir.",
       kilitli: "AND açık ama kilitli: AND'da giriş yap, onay penceresi sonra açılır.",
       reddedildi: "Giriş AND'da reddedildi.", bekleyen: "AND'da bekleyen bir onay var; önce onu tamamla.",
@@ -33,7 +33,7 @@
       baslik: 'Confirm in AND',
       bekliyor: 'Check the confirmation window in AND; the code on this page must match the one there.',
       kod: 'Matching code', baskaCihaz: 'On another device? Open Sign in to a site in AND on your computer and type:',
-      indir: "Don't have AND?", indirBaglanti: 'Download AND', iptal: 'Cancel', kopyala: 'Copy', kopyalandi: 'Copied',
+      indir: "Don't have AND?", indirBaglanti: 'Download AND', iptal: 'Cancel', kapat: 'Close', kopyala: 'Copy', kopyalandi: 'Copied',
       tekrar: 'Try again', tamam: 'Signed in.', izin: 'Your browser may ask permission for this site to connect to AND on your computer.',
       kilitli: 'AND is open but locked: sign in to AND, then the confirmation window opens.',
       reddedildi: 'Sign-in was declined in AND.', bekleyen: 'A confirmation is already waiting in AND; finish it first.',
@@ -46,7 +46,7 @@
       baslik: 'In AND bestätigen',
       bekliyor: 'Sieh im Bestätigungsfenster von AND nach; der Code auf dieser Seite muss mit dem dort übereinstimmen.',
       kod: 'Abgleichcode', baskaCihaz: 'Auf einem anderen Gerät? Öffne in AND auf deinem Computer „Bei einer Website anmelden“ und gib ein:',
-      indir: 'Kein AND installiert?', indirBaglanti: 'AND herunterladen', iptal: 'Abbrechen', kopyala: 'Kopieren', kopyalandi: 'Kopiert',
+      indir: 'Kein AND installiert?', indirBaglanti: 'AND herunterladen', iptal: 'Abbrechen', kapat: 'Schließen', kopyala: 'Kopieren', kopyalandi: 'Kopiert',
       tekrar: 'Erneut versuchen', tamam: 'Angemeldet.', izin: 'Dein Browser fragt eventuell nach der Erlaubnis, dass diese Website sich mit AND auf deinem Computer verbindet.',
       kilitli: 'AND ist geöffnet, aber gesperrt: melde dich in AND an, dann öffnet sich das Bestätigungsfenster.',
       reddedildi: 'Die Anmeldung wurde in AND abgelehnt.', bekleyen: 'In AND wartet bereits eine Bestätigung; schließe sie zuerst ab.',
@@ -59,7 +59,7 @@
       baslik: 'Confirma en AND',
       bekliyor: 'Mira la ventana de confirmación de AND; el código de esta página debe coincidir con el de allí.',
       kod: 'Código de verificación', baskaCihaz: '¿Estás en otro dispositivo? Abre «Iniciar sesión en un sitio» en AND en tu ordenador y escribe:',
-      indir: '¿No tienes AND?', indirBaglanti: 'Descargar AND', iptal: 'Cancelar', kopyala: 'Copiar', kopyalandi: 'Copiado',
+      indir: '¿No tienes AND?', indirBaglanti: 'Descargar AND', iptal: 'Cancelar', kapat: 'Cerrar', kopyala: 'Copiar', kopyalandi: 'Copiado',
       tekrar: 'Reintentar', tamam: 'Sesión iniciada.', izin: 'Tu navegador puede pedir permiso para que este sitio se conecte con AND en tu ordenador.',
       kilitli: 'AND está abierto pero bloqueado: inicia sesión en AND y luego se abrirá la ventana de confirmación.',
       reddedildi: 'El inicio de sesión se rechazó en AND.', bekleyen: 'Ya hay una confirmación pendiente en AND; termínala primero.',
@@ -72,7 +72,7 @@
       baslik: 'Confirmez dans AND',
       bekliyor: 'Regardez la fenêtre de confirmation dans AND ; le code de cette page doit correspondre à celui qui y est affiché.',
       kod: 'Code de correspondance', baskaCihaz: 'Sur un autre appareil ? Ouvrez « Se connecter à un site » dans AND sur votre ordinateur et tapez :',
-      indir: "Vous n'avez pas AND ?", indirBaglanti: 'Télécharger AND', iptal: 'Annuler', kopyala: 'Copier', kopyalandi: 'Copié',
+      indir: "Vous n'avez pas AND ?", indirBaglanti: 'Télécharger AND', iptal: 'Annuler', kapat: 'Fermer', kopyala: 'Copier', kopyalandi: 'Copié',
       tekrar: 'Réessayer', tamam: 'Connecté.', izin: "Votre navigateur peut demander l'autorisation pour que ce site se connecte à AND sur votre ordinateur.",
       kilitli: 'AND est ouvert mais verrouillé : connectez-vous à AND, la fenêtre de confirmation s’ouvrira ensuite.',
       reddedildi: 'La connexion a été refusée dans AND.', bekleyen: 'Une confirmation attend déjà dans AND ; terminez-la d’abord.',
@@ -85,7 +85,7 @@
       baslik: 'Подтвердите в AND',
       bekliyor: 'Посмотрите на окно подтверждения в AND; код на этой странице должен совпадать с кодом там.',
       kod: 'Код сопоставления', baskaCihaz: 'Вы на другом устройстве? Откройте «Вход на сайт» в AND на компьютере и введите:',
-      indir: 'Нет AND?', indirBaglanti: 'Скачать AND', iptal: 'Отмена', kopyala: 'Копировать', kopyalandi: 'Скопировано',
+      indir: 'Нет AND?', indirBaglanti: 'Скачать AND', iptal: 'Отмена', kapat: 'Закрыть', kopyala: 'Копировать', kopyalandi: 'Скопировано',
       tekrar: 'Повторить', tamam: 'Вход выполнен.', izin: 'Браузер может запросить разрешение на подключение этого сайта к AND на вашем компьютере.',
       kilitli: 'AND открыт, но заблокирован: войдите в AND, после этого откроется окно подтверждения.',
       reddedildi: 'Вход отклонён в AND.', bekleyen: 'В AND уже ждёт подтверждение; сначала завершите его.',
@@ -305,8 +305,10 @@
     var indir = el('div', 'b x');
     var a = el('div', 'a');
     var kopya = el('button', '', m.kopyala);
+    var tekrar = el('button', 'r bir x', m.tekrar);
     var vazgec = el('button', '', m.iptal);
     a.appendChild(kopya);
+    a.appendChild(tekrar);
     a.appendChild(vazgec);
     [h, durumP, hataP, kodK, kodB, baska, indir, a].forEach(function (x) { p.appendChild(x); });
     o.appendChild(p);
@@ -319,10 +321,16 @@
       if (kok.navigator.clipboard) kok.navigator.clipboard.writeText(kod).then(function () { kopya.textContent = m.kopyalandi; });
     };
     var kapat = function () { iptal = true; host.remove(); kok.removeEventListener('keydown', tus); };
-    function tus(e) { if (e.key === 'Escape') kapat(); }
+    // Vazgeç/Kapat ya da Esc: akış sürüyorsa iptal, bittiyse son hata döner.
+    // Hatadan sonra söz, kullanıcı paneli kapatana ya da yeniden deneyene dek bekler.
+    var sonHata = null;
+    var vazgecildi = function () {};
+    function tus(e) { if (e.key === 'Escape') vazgecildi(); }
     kok.addEventListener('keydown', tus);
     var sonuc = new Promise(function (coz, red) {
-      vazgec.onclick = function () { kapat(); red(hata('iptal')); };
+      vazgecildi = function () { kapat(); red(sonHata || hata('iptal')); };
+      vazgec.onclick = vazgecildi;
+      tekrar.onclick = function () { kapat(); basla(s).then(coz, red); };
       akis({
         adres: s.adres || '/and-giris', yontem: s.yontem || 'otomatik', fetch: kok.fetch.bind(kok),
         ac: function (u) { kok.location.href = u; },
@@ -360,10 +368,12 @@
         // Akış bitti: "AND'daki pencereye bak", eşleşme kodu ve başka cihaz
         // satırı artık geçersiz; yalnızca hata (ve varsa indirme bağlantısı) kalır.
         [durumP, kodK, kodB, baska, kopya].forEach(function (x) { x.classList.add('x'); });
+        sonHata = e;
         hataP.textContent = hataMetni(m, e);
         hataP.classList.remove('x');
-        vazgec.textContent = m.iptal;
-        red(e);
+        vazgec.textContent = m.kapat;
+        tekrar.classList.remove('x');
+        tekrar.focus();
       });
     });
     return sonuc;

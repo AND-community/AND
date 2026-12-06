@@ -7,8 +7,10 @@
 //
 //   (a) yol 2: düğme → AND'ın yerel köprüsü → onay → /hesabim
 //   (b) yol 1: köprüye ulaşılamaz → sayfadaki kod AND'a yazılır (Kodla giriş) → /hesabim
-//   (c) ret: AND'da reddedilir → panelde "reddedildi"
+//   (c) ret: AND'da reddedilir → panelde "reddedildi", "Yeniden dene" ile ikinci istek → /hesabim
 //   (d) AND'ın saati 5 dk geri → site belgeyi reddeder → panelde "saat" iletisi
+//   (e) AND'ın masaüstü arayüzündeki onay penceresi: hemen basılan Enter/Boşluk
+//       bir şey yapmaz, onay düğmesi kısa bir süre kilitli; tıklanınca → /hesabim
 //
 // Çalıştır (depo kökünden): node giris/e2e/calistir.js
 // TARAYICI=<yol> tarayıcıyı, E2E_CIKTI=<klasör> ekran görüntülerinin yerini seçer.
@@ -102,6 +104,8 @@ async function onizlemeBaslat(ortam) {
   await api('POST', '/api/webgiris/ayar', { acik: true, gelistirici: true });
   return {
     api,
+    adres, // masaüstü arayüzünü tarayıcıda açar (oturum çerezini koyup / adresine yönlendirir)
+    taban,
     // AND'da bekleyen ilk onay (site bu kökendense).
     onayBekle: (koken) => bekle(async () => (await api('GET', '/api/webgiris')).bekleyenler.find((o) => o.istek.koken === koken), 20000, 'AND onayı'),
     kapat: async () => {
@@ -126,20 +130,9 @@ function tarayiciBul() {
   return bulunan;
 }
 
-async function tarayiciAc() {
-  // Yeni, boş profil: and:// gibi harici bir uygulama onaysız açılamaz.
-  const profil = fs.mkdtempSync(path.join(os.tmpdir(), 'and-giris-e2e-profil-'));
-  const cocuk = spawn(tarayiciBul(), ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    `--user-data-dir=${profil}`, '--remote-debugging-port=0', '--window-size=900,820', 'about:blank'], { stdio: 'ignore', detached: process.platform !== 'win32' });
-  const port = await bekle(() => {
-    try {
-      return Number(fs.readFileSync(path.join(profil, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || null;
-    } catch {
-      return null;
-    }
-  }, 30000, 'tarayıcı');
-  const hedef = await bekle(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((h) => h.type === 'page'), 10000, 'sayfa');
-  const ws = new WebSocket(hedef.webSocketDebuggerUrl);
+// sayfaBagla, bir sekmeye DevTools protokolüyle bağlanır.
+async function sayfaBagla(wsAdresi) {
+  const ws = new WebSocket(wsAdresi);
   await new Promise((coz, red) => { ws.onopen = coz; ws.onerror = red; });
   let sira = 0;
   const bekleyen = new Map();
@@ -172,19 +165,57 @@ async function tarayiciAc() {
   return {
     hatalar,
     degerlendir,
-    git: async (url) => {
+    // git, url'ye gider; yönlendiren adreslerde beklenen, varılacak adresin başıdır.
+    git: async (url, beklenen = url) => {
       await gonder('Page.navigate', { url });
-      await bekle(() => degerlendir(`location.href.startsWith(${JSON.stringify(url)}) && document.readyState === 'complete'`), 15000, url);
+      await bekle(() => degerlendir(`location.href.startsWith(${JSON.stringify(beklenen)}) && document.readyState === 'complete'`), 15000, url);
     },
     ekran: async (ad) => {
       fs.mkdirSync(CIKTI, { recursive: true });
       const r = await gonder('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(CIKTI, ad + '.png'), Buffer.from(r.data, 'base64'));
     },
+    // tus, odaktaki öğeye gerçek bir tuş basışı gönderir (Enter, ' ').
+    tus: async (tus) => {
+      const k = tus === 'Enter' ? { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' } : { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' };
+      await gonder('Input.dispatchKeyEvent', { type: 'keyDown', ...k });
+      await gonder('Input.dispatchKeyEvent', { type: 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode });
+    },
     kapat: () => {
       try {
         ws.close();
       } catch {}
+    },
+  };
+}
+
+async function tarayiciAc() {
+  // Yeni, boş profil: and:// gibi harici bir uygulama onaysız açılamaz.
+  const profil = fs.mkdtempSync(path.join(os.tmpdir(), 'and-giris-e2e-profil-'));
+  const cocuk = spawn(tarayiciBul(), ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    `--user-data-dir=${profil}`, '--remote-debugging-port=0', '--window-size=900,820', 'about:blank'], { stdio: 'ignore', detached: process.platform !== 'win32' });
+  const port = await bekle(() => {
+    try {
+      return Number(fs.readFileSync(path.join(profil, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || null;
+    } catch {
+      return null;
+    }
+  }, 30000, 'tarayıcı');
+  const hedef = await bekle(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((h) => h.type === 'page'), 10000, 'sayfa');
+  const ilk = await sayfaBagla(hedef.webSocketDebuggerUrl);
+  const sekmeler = [];
+  return {
+    ...ilk,
+    // yeniSekme, url'yi ayrı bir sekmede açar (ör. AND'ın masaüstü arayüzü).
+    yeniSekme: async (url, beklenen) => {
+      const h = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
+      const s = await sayfaBagla(h.webSocketDebuggerUrl);
+      sekmeler.push(s);
+      await s.git(url, beklenen);
+      return s;
+    },
+    kapat: () => {
+      for (const s of [ilk, ...sekmeler]) s.kapat();
       agacOldur(cocuk);
       for (let i = 0; i < 10; i++) {
         try {
@@ -222,9 +253,17 @@ const PANEL = `(() => {
   if (!h) return null;
   const r = h.shadowRoot;
   const g = (s) => { const e = r.querySelector(s); return e && !e.classList.contains('x') ? e.textContent : ''; };
-  const kopya = r.querySelector('.a button'); // ilk düğme Kopyala, ikincisi Vazgeç
-  return { durum: g('.s'), hata: g('.h'), kod: g('.k'), baska: (r.querySelector('.b:not(.x) code') || {}).textContent || '', kopya: !!kopya && !kopya.classList.contains('x') };
+  const kopya = r.querySelector('.a button'); // ilk düğme Kopyala, sonuncusu Vazgeç/Kapat
+  return { durum: g('.s'), hata: g('.h'), kod: g('.k'), baska: (r.querySelector('.b:not(.x) code') || {}).textContent || '', kopya: !!kopya && !kopya.classList.contains('x'),
+    tekrar: g('.a .r'), vazgec: r.querySelector('.a button:last-child').textContent };
 })()`;
+// Paneldeki "Yeniden dene"ye basar.
+const TEKRAR_BAS = `[...document.body.children].reverse().find((e) => e.shadowRoot && e.shadowRoot.querySelector('.p')).shadowRoot.querySelector('.a .r').click(), true`;
+
+// Hatadan sonra panel "Yeniden dene" ve "Kapat" sunar (Vazgeç değil: akış bitti).
+function hataDugmeleri(panel) {
+  if (panel.tekrar !== 'Yeniden dene' || panel.vazgec !== 'Kapat') throw new Error('hatadan sonra düğmeler: ' + JSON.stringify(panel));
+}
 
 // ── Senaryolar ──
 
@@ -256,8 +295,57 @@ async function ret(t, and, taban) {
   const panel = await bekle(async () => { const p = await t.degerlendir(PANEL); return p && p.hata ? p : null; }, 10000, 'ret iletisi');
   if (panel.hata !== "Giriş AND'da reddedildi.") throw new Error('panel: ' + JSON.stringify(panel));
   hataSonrasi(panel);
+  hataDugmeleri(panel);
   if (await t.degerlendir(`location.pathname`) !== '/') throw new Error('retten sonra sayfa değişmemeli');
   await t.ekran('c-ret');
+  // Yeniden dene: yeni bir istek AND'a gider; onaylanınca giriş tamamlanır.
+  await t.degerlendir(TEKRAR_BAS);
+  const yeni = await bekle(async () => (await and.api('GET', '/api/webgiris')).bekleyenler.find((o) => o.istek.koken === taban && o.id !== onay.id), 10000, 'yeniden denenen onay');
+  const panel2 = await bekle(async () => { const p = await t.degerlendir(PANEL); return p && p.kod ? p : null; }, 5000, 'yeni panel');
+  if (panel2.kod !== yeni.istek.kod || panel2.hata) throw new Error('yeniden deneyince panel: ' + JSON.stringify(panel2));
+  await and.api('POST', '/api/webgiris/karar', { id: yeni.id, onay: true, ad: true });
+  await bekle(() => t.degerlendir(`location.pathname === '/hesabim' && document.readyState === 'complete'`), 15000, 'yeniden denemeden sonra /hesabim');
+}
+
+// AND masaüstü arayüzündeki onay penceresi: odak nerede, onay düğmesi kilitli
+// mi, kutucuklar hangi durumda (gizlenenler yok).
+const ONAY_PENCERESI = `(async () => {
+  const p = [...document.querySelectorAll('.pencere[role=dialog]')].find((x) => x.querySelector('.webgiris'));
+  if (!p) return null;
+  await new Promise((r) => setTimeout(r, 0)); // pencere odağı bir sonraki görevde verir
+  const onay = p.querySelector('.pencere-alt .birincil');
+  const a = document.activeElement;
+  const odak = a === onay ? 'onay' : !p.contains(a) ? 'dis' : /^(INPUT|BUTTON|SELECT|TEXTAREA)$/.test(a.tagName) ? 'girdi' : 'pencere';
+  return { odak, onayKilitli: onay.disabled, kutular: [...p.querySelectorAll('input[type=checkbox]')].map((k) => k.checked) };
+})()`;
+
+// Sayfa AND'ın penceresini öne getirdiğinde kullanıcı tarayıcıda yazmaya devam
+// ediyor olabilir: pencere açılır açılmaz basılan Enter onay vermemeli, Boşluk
+// bir kutucuğu (ör. "bu siteyi hatırla") değiştirmemeli; onay düğmesi kısa bir
+// süre sonra açılır ve tıklanınca giriş tamamlanır.
+async function masaustuOnay(t, and, taban) {
+  const a = await t.yeniSekme(and.adres, and.taban + '/');
+  try {
+    await bekle(() => a.degerlendir(`!!document.getElementById('katman')`), 10000, 'AND arayüzü');
+    await t.git(taban + '/');
+    await t.degerlendir(DUGMEYE_BAS);
+    const onay = await and.onayBekle(taban);
+    const ilk = await bekle(() => a.degerlendir(ONAY_PENCERESI), 5000, 'AND onay penceresi');
+    if (ilk.odak !== 'pencere' || !ilk.onayKilitli) throw new Error('pencere açılınca odak ya da kilit yanlış: ' + JSON.stringify(ilk));
+    await a.tus('Enter');
+    await a.tus(' ');
+    await uyu(150);
+    const sonra = await a.degerlendir(ONAY_PENCERESI);
+    if (!sonra || JSON.stringify(sonra.kutular) !== JSON.stringify(ilk.kutular)) throw new Error('tuşlar pencereyi değiştirdi: ' + JSON.stringify({ ilk, sonra }));
+    if (!(await and.api('GET', '/api/webgiris')).bekleyenler.some((o) => o.id === onay.id)) throw new Error('hemen basılan tuş onayı verdi ya da reddetti');
+    await bekle(async () => { const p = await a.degerlendir(ONAY_PENCERESI); return p && !p.onayKilitli; }, 3000, 'onay düğmesinin açılması');
+    await a.ekran('e-and-onay');
+    await a.degerlendir(`[...document.querySelectorAll('.pencere[role=dialog]')].find((x) => x.querySelector('.webgiris')).querySelector('.pencere-alt .birincil').click(), true`);
+    await bekle(() => t.degerlendir(`location.pathname === '/hesabim' && document.readyState === 'complete'`), 15000, '/hesabim');
+    if (a.hatalar.length) throw new Error('AND arayüzünde hata: ' + a.hatalar.join(' | '));
+  } finally {
+    a.kapat();
+  }
 }
 
 async function yol1(t, and, taban) {
@@ -286,6 +374,7 @@ async function saat(t, and, taban) {
   const panel = await bekle(async () => { const p = await t.degerlendir(PANEL); return p && p.hata ? p : null; }, 10000, 'saat iletisi');
   if (panel.hata !== 'Bilgisayarının saati yanlış görünüyor; saati düzeltip yeniden dene.') throw new Error('panel: ' + JSON.stringify(panel));
   hataSonrasi(panel);
+  hataDugmeleri(panel);
   if (await t.degerlendir(`location.pathname`) !== '/') throw new Error('saat hatasında giriş yapılmamalı');
   await t.ekran('d-saat');
 }
@@ -321,6 +410,7 @@ async function main() {
     and = await onizlemeBaslat({ ONIZLEME_WEBGIRIS_PORTLAR: 'standart' });
     await kos('(a) yol 2 — yerel köprü', () => yol2(t, and, taban));
     await kos('(c) ret', () => ret(t, and, taban));
+    await kos('(e) AND onay penceresi', () => masaustuOnay(t, and, taban));
     await and.kapat();
 
     and = await onizlemeBaslat({});
@@ -338,11 +428,11 @@ async function main() {
   }
   console.log(`ekran görüntüleri: ${CIKTI}`);
   const basarisiz = sonuclar.filter(([, s]) => s !== 'TAMAM').length;
-  if (basarisiz || sonuclar.length !== 4) {
+  if (basarisiz || sonuclar.length !== 5) {
     console.error(`${basarisiz} senaryo başarısız`);
     process.exit(1);
   }
-  console.log('TAMAM (4 senaryo)');
+  console.log('TAMAM (5 senaryo)');
 }
 
 main().catch((e) => {

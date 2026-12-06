@@ -214,7 +214,8 @@
     setTimeout(() => b.remove(), sureMs);
   }
 
-  function pencereAc({ baslik, govde, dugmeler, genis, kapanabilir = true, kapaninca }) {
+  // odak verilirse açılışta o öğe odaklanır; yoksa ilk girdi ya da birincil düğme.
+  function pencereAc({ baslik, govde, dugmeler, genis, kapanabilir = true, kapaninca, odak }) {
     const katman = document.getElementById("katman");
     const onceki = document.activeElement;
     let kapandi = false;
@@ -242,7 +243,7 @@
     katman.append(perde);
     document.addEventListener("keydown", tus);
     setTimeout(() => {
-      const ilk = pencere.querySelector("input, textarea, select, .pencere-alt .birincil");
+      const ilk = odak || pencere.querySelector("input, textarea, select, .pencere-alt .birincil");
       if (ilk) ilk.focus();
     }, 0);
     return kapat;
@@ -2244,6 +2245,8 @@
   // gider; sayfa kapanırsa (iptal olayı) diyalog kendiliğinden kapanır.
 
   const webGirisDiyaloglari = new Map(); // onay kimliği → kapat
+  // Onay düğmesinin pencere açılınca ya da öne gelince kilitli kaldığı süre (TUI'deki gibi).
+  const WEBGIRIS_KILIT_MS = 700;
 
   function webGirisOlayi(v) {
     if (v.tur === "onay") webGirisDiyalogu(v.onay);
@@ -2280,7 +2283,7 @@
     const ad = istenen("ad") ? secim(t("Görünen ad"), o.ad || t("adsız"), true, zorunlu("ad")) : null;
     const kimlik = istenen("and_kimligi") ? secim(t("AND kimliğin"), kisaKimlik(o.peer), false, zorunlu("and_kimligi")) : null;
     const hatirla = o.kanal === "yerel" ? secim(t("Bu siteyi hatırla: bir dahaki sefere sormadan giriş yap"), "", false, false) : null;
-    const govde = el("div", { class: "webgiris" },
+    const govde = el("div", { class: "webgiris", tabindex: "-1" },
       el("div", { class: "webgiris-ust" },
         el("div", null, el("div", { class: "webgiris-site" }, ist.ad || ist.alan), el("div", { class: "soluk es-aralikli" }, ist.koken)),
         el("div", { class: "webgiris-kod es-aralikli", title: t("Sayfadaki kod bununla aynı olmalı") }, ist.kod || "")),
@@ -2300,14 +2303,31 @@
         if (onay && o.kanal === "yerel") bildir(tf("%s sitesine giriş yapılıyor…", ist.alan), "iyi");
       } catch (e) { bildir(e.message, "hata"); }
     };
+    // Site, AND'ın penceresini kullanıcı tarayıcıda yazarken öne getirebilir:
+    // odak onay düğmesine ya da bir kutucuğa değil pencerenin kendisine gider ve
+    // onay düğmesi pencere açılınca ve AND her öne geldiğinde kısa bir süre
+    // kilitli kalır. O sırada basılan Enter onay vermez, Boşluk "bu siteyi
+    // hatırla"yı değiştirmez.
+    const onayDugmesi = el("button", { class: "dugme birincil", disabled: true, on: { click: () => { gonder(true); kapat(); } } }, ikon("muhur"), o.ilk ? t("Kaydol") : t("Giriş yap"));
+    let kilit = 0;
+    const kilitle = () => {
+      onayDugmesi.disabled = true;
+      clearTimeout(kilit);
+      kilit = setTimeout(() => { onayDugmesi.disabled = false; }, WEBGIRIS_KILIT_MS);
+    };
+    kilitle();
+    window.addEventListener("focus", kilitle);
     const kapat = pencereAc({
       baslik: o.ilk ? tf("%s hesap açmak istiyor", ist.alan) : tf("%s giriş yapmak istiyor", ist.alan),
       govde,
+      odak: govde,
       dugmeler: [
         el("button", { class: "dugme", on: { click: () => { gonder(false); kapat(); } } }, tb("vazgeç")),
-        el("button", { class: "dugme birincil", on: { click: () => { gonder(true); kapat(); } } }, ikon("muhur"), o.ilk ? t("Kaydol") : t("Giriş yap")),
+        onayDugmesi,
       ],
       kapaninca: () => {
+        clearTimeout(kilit);
+        window.removeEventListener("focus", kilitle);
         // Diyalog kararsız kapandıysa (Esc, perde) reddedilmiş sayılır;
         // iptal olayıyla kapandıysa onay zaten yok.
         if (!karar && webGirisDiyaloglari.has(o.id)) api("/api/webgiris/karar", { id: o.id, onay: false }).catch(() => {});
