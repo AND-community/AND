@@ -4,14 +4,20 @@ on:
   workflow_dispatch:
   push:
     branches: ["main"]
+    # Uygulamaya giren her paket (go list -deps ./mobile/...): eksik bir yol,
+    # o paketteki düzeltmenin (ör. internal/forum) telefona hiç gitmemesi
+    # demektir.
     paths:
       - "mobile/**"
-      - "internal/masaustu/**"
-      - "internal/bildirim/**"
-      - "internal/network/**"
+      - "internal/**"
       - "arayuz/**"
+      - "dil/**"
       - "pluginapi/**"
+      - "pluginui/**"
+      - "protokol/**"
+      - "ui/**"
       - "go.mod"
+      - "go.sum"
       - ".github/workflows/android.yml"
     tags:
       - "v*.*.*"
