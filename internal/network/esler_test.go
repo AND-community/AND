@@ -65,13 +65,18 @@ func TestEsIzleyici_ANDEsleriniTanir(t *testing.T) {
 	if esler := a.Esler.Esler(); len(esler) != 1 || esler[0].ID != b.Host.ID() {
 		t.Fatalf("Esler() = %+v", esler)
 	}
+	// Eş listeye kilit altında girer; etiketleme ve bildirim kilit
+	// bırakıldıktan sonra gelir. Bu yüzden Say() == 1 görüldüğü anda olay
+	// henüz dinleyiciye ulaşmamış olabilir (yavaş makinede görüldü).
+	bekle(t, 5*time.Second, func() bool { return kayit.say(EsBaglandi, b.Host.ID()) >= 1 }, "EsBaglandi bildirilmeli")
 	if n := kayit.say(EsBaglandi, b.Host.ID()); n != 1 {
 		t.Fatalf("EsBaglandi %d kez bildirildi; 1 beklenirdi", n)
 	}
 
-	// Bağlantı yöneticisi AND eşini etiketler; genel düğümü etiketlemez.
-	if puan := a.Host.ConnManager().GetTagInfo(b.Host.ID()).Tags[andEtiketi]; puan != andEtiketPuani {
-		t.Errorf("AND eşinin etiket puanı %d; %d beklenirdi", puan, andEtiketPuani)
+	// Bağlantı yöneticisi AND eşini etiketler (bildirimden önce); genel
+	// düğümü etiketlemez.
+	if ti := a.Host.ConnManager().GetTagInfo(b.Host.ID()); ti == nil || ti.Tags[andEtiketi] != andEtiketPuani {
+		t.Errorf("AND eşinin etiket bilgisi %+v; %s=%d beklenirdi", ti, andEtiketi, andEtiketPuani)
 	}
 	if ti := a.Host.ConnManager().GetTagInfo(genel.Host.ID()); ti != nil && ti.Tags[andEtiketi] != 0 {
 		t.Error("genel düğüm AND eşi olarak etiketlenmemeli")
