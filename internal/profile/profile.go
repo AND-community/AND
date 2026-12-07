@@ -404,14 +404,19 @@ func IsFounder(authorKey string) bool {
 // in every BanMsg they send) onto their own profile and impersonate the
 // badge.
 func (s *Store) IsModerator(authorKey string) bool {
+	if s.mod == nil {
+		return false
+	}
+	// Kurucunun ağda yayımladığı sertifika (bkz. moderation.KnownCert):
+	// kişi profilini henüz güncellememiş olsa da rolü bilinir.
+	if s.mod.KnownCert(authorKey) != nil {
+		return true
+	}
 	p := s.Get(authorKey)
 	if p == nil || p.ModCert == nil {
 		return false
 	}
 	if !strings.EqualFold(p.ModCert.ModeratorKey, authorKey) {
-		return false
-	}
-	if s.mod == nil {
 		return false
 	}
 	return s.mod.VerifyModeratorCert(*p.ModCert)

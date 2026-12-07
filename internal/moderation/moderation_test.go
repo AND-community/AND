@@ -569,6 +569,7 @@ func TestLoadFounderKey_ExistingKey_NotFounder(t *testing.T) {
 	existingHex := hex.EncodeToString(existingPub)
 
 	old := FounderPubKeyHex
+	FounderPubKeyHex = defaultFounderPubKeyHex // geliştirici ağı: founder.key belirleyici
 	defer func() { FounderPubKeyHex = old }()
 
 	_, _ = LoadFounderKey(dir, existingHex)

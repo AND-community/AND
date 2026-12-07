@@ -290,6 +290,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("init moderation: %w", err)
 	}
+	mod.SetSelfKey(myPubHex)
 
 	// Düğüm, veri dizininde kalıcı bir dinleme portu (ag.json) ve daha önce
 	// bağlanılan AND düğümlerinin listesini (bilinen_esler.json) tutar; öteki
@@ -655,6 +656,7 @@ func run() error {
 			Senkron: senkron.Status, OkunmamisDM: dmBroker.OkunmamisSayisi,
 			Uyari: tui.BaslangicUyarisi, Kurucu: isFounder, Guncelleme: updateCh, Tema: themeCh,
 			Harici: tui.HariciBaglanti, WebGiris: webGiris, WebGirisSema: webGirisSema,
+			Moderasyon: masaustuModerasyonu(dir, mod, modTopic, id, isFounder, forumStore),
 		})
 	} else {
 		// Kurtarma koduyla adsız geri yüklenen kimliğin adı, forum eşlendikçe
@@ -1164,7 +1166,13 @@ func (a *modAdapter) Grant(ctx context.Context, targetKeyHex string, duration ti
 	if !permanent {
 		expires = time.Now().UTC().Add(duration)
 	}
-	_, certPath, err := a.mod.IssueGrant(a.identity.PrivateKey(), targetKeyHex, expires, permanent)
+	// Sertifika ağda yayımlanır; kişiye elle iletmek gerekmez. Yayım
+	// başarısız olsa da sertifika kaydedilmiştir ve düzenli yeniden yayımla
+	// ulaşır (bkz. moderation.GrantAndPublish).
+	_, certPath, err := a.mod.GrantAndPublish(ctx, a.modTopic, a.identity.PrivateKey(), targetKeyHex, expires, permanent)
+	if err != nil && certPath != "" {
+		return certPath, nil
+	}
 	return certPath, err
 }
 

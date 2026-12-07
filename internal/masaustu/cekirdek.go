@@ -44,6 +44,9 @@ type Cekirdek struct {
 	// onarıldı).
 	Uyari  string
 	Kurucu bool
+	// Moderasyon, kurucu ve moderatörlerin silme ve atama işlemleridir; nil
+	// ise bu düğmeler gösterilmez (bkz. YeniModerasyon).
+	Moderasyon *Moderasyon
 	// Guncelleme, indirilen yeni sürümü; Tema, bir tema eklentisinin
 	// uyguladığı temayı bildirir. İkisi de nil olabilir.
 	Guncelleme <-chan tui.UpdateReadyMsg
@@ -100,13 +103,15 @@ func (d *cekirdek) rol(yazar string) string {
 // pencere kapanınca durur.
 func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 	var (
-		konular     <-chan *forum.Post
-		yanitlar    <-chan *forum.Reply
-		silinenler  <-chan string
-		bildirimler <-chan bildirim.Olay
+		konular         <-chan *forum.Post
+		yanitlar        <-chan *forum.Reply
+		silinenler      <-chan string
+		silinenYanitlar <-chan *forum.Reply
+		bildirimler     <-chan bildirim.Olay
 	)
 	if d.Forum != nil {
 		konular, yanitlar, silinenler = d.Forum.NewPosts(), d.Forum.NewReplies(), d.Forum.DeletedPosts()
+		silinenYanitlar = d.Forum.SilinenYanitlar()
 	}
 	if d.Bildirim != nil {
 		var birak func()
@@ -153,6 +158,12 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 				continue
 			}
 			u.yayin.gonder("forum", map[string]string{"tur": "silindi", "konu": id})
+		case r, ok := <-silinenYanitlar:
+			if !ok {
+				silinenYanitlar = nil
+				continue
+			}
+			u.yayin.gonder("forum", map[string]string{"tur": "yanit", "konu": r.PostID})
 		case o, ok := <-bildirimler:
 			if !ok {
 				bildirimler = nil

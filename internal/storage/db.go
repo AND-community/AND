@@ -400,6 +400,26 @@ func (s *DB) DeletePostWithTombstone(postID, msgJSON string) error {
 	return tx.Commit()
 }
 
+// DeleteReplyWithTombstone, bir yanıtı siler ve tombstone kaydını yazar; ikisi
+// tek transaction'da (bkz. DeletePostWithTombstone). Moderatör ya da kurucu
+// bir yanıtı sildiğinde kullanılır: tombstone tablosu konu ve yanıt
+// kimliklerini birlikte tutar.
+func (s *DB) DeleteReplyWithTombstone(replyID, msgJSON string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec("DELETE FROM replies WHERE id=?", replyID); err != nil {
+		tx.Rollback() //nolint:errcheck
+		return err
+	}
+	if _, err = tx.Exec(`INSERT OR IGNORE INTO tombstones(post_id, msg_json) VALUES(?, ?)`, replyID, msgJSON); err != nil {
+		tx.Rollback() //nolint:errcheck
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *DB) DeleteExpiredPosts() (int, error) {
 	now := time.Now().UnixNano()
 	res, err := s.db.Exec(`

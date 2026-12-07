@@ -82,8 +82,13 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
   kurulmuş bir bağlantı üzerinden gelen DM'ler/dosya istekleri de,
   bağlantı gater'ından bağımsız olarak, alıcı tarafında reddedilir;
   dosya aktarımında kullanıcıya onay isteği bile gösterilmez).
+- Kurucunun genel anahtarı her derlemeye gömülüdür ve `founder.key`
+  dosyasından önce gelir: eski sürümlerin ilk çalıştıranı kurucu yazdığı bir
+  `founder.key` kimseyi kurucu yapmaz.
 - Moderatör sertifikaları kurucu tarafından Ed25519 ile imzalanır;
   sertifikasız onay mesajları (moderatör yolu) ağda geçersiz sayılır.
+  Kurucu ve moderatörler konuları ve yanıtları imzalı bir silme mesajıyla
+  ağ genelinde silebilir.
   Kurucunun kendisi için ayrı, sertifikasız bir doğrudan-imza yolu vardır
   (ban/unban) — kendi anahtarına karşı doğrudan doğrulanır, farklı bir
   imza payload'u kullanır, bu yüzden bir moderatör mesajı kurucu mesajı
@@ -289,7 +294,7 @@ Web sitelerinin "AND ile kaydol" düğmesi (bkz. `internal/webgiris`, `giris/PRO
 - **DM geçmişi:** AND son 500 özel mesajı (eklentilerin makine mesajları ayrıca en fazla 300), giden kutusunu ve konuşma başına okundu bilgisini `dm_gecmis.bin`'de saklar. Dosya, kimliğin özel anahtarından HKDF ile türetilen bir anahtarla AES-256-GCM şifrelidir; kimlik dosyası parolayla korunduğundan geçmiş de ancak AND'a giriş yapılabildiğinde okunur. Başka bir kimlikle açılan dosyanın üzerine yazılmaz, `.okunamadi-<tarih>` uzantısıyla kenara alınır (önceden kenara alınmış kopyalar ezilmez; dosya kenara alınamazsa geçmiş o oturumda diske hiç yazılmaz). `AND_DM_GECMISI=0` ile geçmiş yalnızca bellekte tutulur. Geçmişi eklenti API'si (`/api/v1/dm/history`) üzerinden yalnızca `dm` izni onaylanmış eklentiler (ve `AND_ENABLE_EXTERNAL_API=1` iken harici süreçler) okuyabilir.
 - **Giden kutusu:** Ulaşılamayan bir alıcıya gönderilen özel mesaj (eklenti isterse) şifreli geçmiş dosyasında bekler ve alıcı bağlandığında gönderilir; bir haftada gidemezse "gönderilemedi" olarak işaretlenir.
 - **Tek kurucu anahtarı:** Tüm moderasyon yetkisi tek bir kurucu Ed25519 anahtarına dayanır — çoklu imza, yedek kurucu ya da anahtar döndürme (rotation) mekanizması yoktur. Kurucunun `identity.dat`'ı kaybolur/çalınırsa, moderasyon yetkisi kalıcı olarak devredilemez hale gelir; bu, `identity.dat`'ın (ve varsa yedeklerinin) güvenliğini kritik önemli kılar.
-- **Moderatör sertifikası dağıtımı ve keşfi:** Bir sertifika, kurucunun onu ilgili kişiye elle (ör. Özel Chat ile) iletmesini gerektirir; ağda "şu anki moderatörler kimler" sorusuna cevap verecek yayınlanmış bir kayıt yoktur (bkz. Yönetici Paneli eklentisinin "Moderatörler" sekmesi — bu yalnızca YEREL, o düğümün kendi verdiği sertifikaların defteridir).
+- **Moderatör sertifikası dağıtımı:** Kurucunun verdiği sertifika moderasyon kanalında `grant` mesajıyla yayımlanır; her düğüm kurucu imzasını doğrulayıp saklar. Kurucunun düğümü bildiği sertifikaları ve iptalleri, moderatörün düğümü kendi sertifikasını düzenli olarak yeniden yayımlar. Sertifika tek başına yetki vermez: her moderatör işlemi moderatörün kendi özel anahtarıyla da imzalanmalıdır. Bir düğüm, o sırada çevrimiçi olan düğümlerin hiçbiri sertifikayı yayımlamıyorsa onu geç öğrenebilir.
 - **Yerel denetim geçmişi tahrif edilebilir:** `mod_history.json` imza doğrulamalı değildir, yalnızca yerel bir kayıt kolaylığıdır; diskine erişimi olan biri bu dosyayı düzenleyebilir/silebilir. Gerçek ban/unban kararlarının kendisi (ağa yayılan `BanMsg`/`UnbanMsg`) her zaman imzalıdır ve bundan etkilenmez.
 
 ---

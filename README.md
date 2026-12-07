@@ -286,20 +286,30 @@ go build \
   -o and ./cmd/and
 ```
 
-### Embedding the founder key in the binary
+### The founder key
+
+The AND network has a single founder. Their Ed25519 public key is embedded in the source
+(`internal/moderation`), so every build has it: the released binaries, the Android app and builds
+from source. On that network only the founder's identity is the founder; the `founder.key` file
+is just a copy of the embedded key and is corrected if it differs.
+
+The founder appoints moderators from the desktop app: in the forum, click a person's name and
+choose **Make moderator** (or **Remove moderator**). The certificate is signed by the founder and
+published on the network, so it reaches the person on its own. The founder and moderators see a
+**Delete** button on every topic and reply; the deletion is signed and spreads to every device.
+Moderators can't delete the founder's posts.
+
+To run a separate network with your own founder, embed your own public key:
 
 ```bash
-# Print the founder public key
+# Print your public key
 ./andmod pubkey
 
-# Build the binary with the founder public key
+# Build the binary with your founder public key
 go build \
   -ldflags "-X github.com/lucian95511/and/internal/moderation.FounderPubKeyHex=<64-hex-characters>" \
   -o and ./cmd/and
 ```
-
-The founder public key is embedded in the binary; the `founder.key` file is created automatically
-on the first run.
 
 ### Enabling GitHub account verification
 

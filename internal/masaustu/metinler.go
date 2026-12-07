@@ -355,6 +355,15 @@ var arayuzKaynaklari = []string{
 	dil.K("AND geliştiricilerinin yayımladığı eklentiler. İstediğini kur: AND onu kendi sürümünün yayınından indirir, imzasını doğrular ve kendisiyle birlikte günceller."),
 	dil.K("Aşağıdaki resmi eklentilerden istediğini kurabilirsin."),
 	dil.K("Bütün resmi eklentiler kurulu."),
+	dil.K("Yanıtı sil"),
+	dil.K("Bu yanıt herkesten silinsin mi?"),
+	dil.K("Yanıt silindi."),
+	dil.K("%s moderatör olsun mu? Forumdaki konuları ve yanıtları silebilecek."),
+	dil.K("%s artık moderatör olmasın mı?"),
+	dil.K("Moderatör yap"),
+	dil.K("Moderatörlüğü al"),
+	dil.K("%s artık moderatör."),
+	dil.K("%s artık moderatör değil."),
 }
 
 // arayuzMetinleri, arayüz metinlerinin etkin dildeki karşılıklarıdır.

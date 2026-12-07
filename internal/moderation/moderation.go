@@ -64,14 +64,20 @@ const (
 // en uzun geçerlilik süresidir (gün).
 const MaxCertDays = maxCertDays
 
-// defaultFounderPubKeyHex, derleme sırasında -ldflags ile GERÇEK bir kurucu
-// anahtarı gömülmediğini gösteren, kasıtlı olarak geçersiz (32 bayttan farklı
-// uzunlukta) bir yer tutucudur. LoadFounderKey, "derleme zamanında bir kurucu
-// anahtarı ayarlandı mı?" sorusuna yanıt vermek için FounderPubKeyHex'in hâlâ
-// bu değere eşit olup olmadığına bakar.
+// defaultFounderPubKeyHex, kurucu anahtarı OLMAYAN bir derlemeyi gösteren yer
+// tutucudur (sıfır anahtar). Yalnızca kendi ağını kurmak isteyen bir geliştirici
+// -ldflags "-X .../FounderPubKeyHex=000…0" ile derlerse kullanılır; o zaman
+// LoadFounderKey ilk çalıştıranı kurucu yapar (bkz. orada).
 const defaultFounderPubKeyHex = "0000000000000000000000000000000000000000000000000000000000000000"
 
-var FounderPubKeyHex = defaultFounderPubKeyHex
+// agKurucuAnahtari, AND ağının kurucusunun Ed25519 genel anahtarıdır. Her
+// derlemeye (hazır sürümler, Android uygulaması, kaynaktan derlenenler)
+// gömülüdür: ağda yalnızca bu kimlik kurucudur ve moderatör sertifikalarını
+// yalnızca o verebilir. Genel anahtardır, gizli değildir. Başka bir ağ kurmak
+// isteyen -ldflags "-X .../FounderPubKeyHex=<hex>" ile kendi anahtarını gömer.
+const agKurucuAnahtari = "184161c8f5e1852bfdd861a4a33b6766aac1fc1cec0ac5dceff6f94c64021a49"
+
+var FounderPubKeyHex = agKurucuAnahtari
 
 type ModeratorCert struct {
 	ModeratorKey string `json:"moderator_key"`
@@ -125,6 +131,9 @@ type Envelope struct {
 	Ban    *BanMsg    `json:"ban,omitempty"`
 	Revoke *RevokeMsg `json:"revoke,omitempty"`
 	Unban  *UnbanMsg  `json:"unban,omitempty"`
+	// Grant, kurucunun verdiği bir moderatör sertifikasıdır (Type "grant";
+	// bkz. sertifika.go). Bu alanı tanımayan eski sürümler mesajı yok sayar.
+	Grant *ModeratorCert `json:"grant,omitempty"`
 }
 
 type PersistedBan struct {
@@ -224,37 +233,46 @@ type Moderator struct {
 	certCacheMu sync.Mutex
 	certCache   map[string]certCacheEntry
 
+	// certs, bilinen (kurucu imzalı) moderatör sertifikalarıdır, anahtar
+	// başına en yenisi; revokeMsgs, moderatör başına en yeni imzalı iptal
+	// mesajıdır; selfKey bu düğümün genel anahtarıdır (bkz. sertifika.go).
+	// Üçü de mu ile korunur.
+	certs      map[string]ModeratorCert
+	revokeMsgs map[string]RevokeMsg
+	selfKey    string
+
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 }
 
-// LoadFounderKey, dataDir/founder.key dosyasını okuyup FounderPubKeyHex'i
-// buna göre ayarlar ve bu düğümün kurucu olup olmadığını döner.
+// LoadFounderKey, bu düğümün kurucu olup olmadığını döner ve FounderPubKeyHex'i
+// kesinleştirir.
 //
-// founder.key henüz yoksa iki durum vardır:
-//   - Binary -ldflags "-X .../FounderPubKeyHex=<hex>" ile GERÇEK bir kurucu
-//     anahtarıyla derlendiyse (FounderPubKeyHex artık defaultFounderPubKeyHex
-//     DEĞİLSE), bu değer OTORİTERDİR ve dosyaya AYNEN yazılır — myPubKeyHex
-//     yalnızca bununla karşılaştırılıp isFounder'ı belirlemek için kullanılır.
-//     Aksi davranış (myPubKeyHex'i doğrudan dosyaya yazmak), derleme
-//     zamanında gömülü gerçek kurucu anahtarını YOK SAYAR ve ilk çalıştıran
-//     HERKESİ kendi kurucusu ilan eder — moderasyonun tüm güven zincirini
-//     kırar (gerçek kurucunun ban/moderatör mesajları artık hiç kabul
-//     edilmez, çünkü karşılaştırılan anahtar artık o kullanıcının kendi
-//     anahtarıdır).
-//   - Hiçbir kurucu anahtarı gömülmediyse (geliştirme/tekli-düğüm testi),
-//     bu düğüm kendi kimliğini kurucu olarak başlatır (eski davranış).
+// Derlemeye gerçek bir kurucu anahtarı gömülüyse (her zaman; bkz.
+// agKurucuAnahtari) o anahtar OTORİTERDİR: dataDir/founder.key yalnızca onun
+// bir kopyasıdır ve farklıysa düzeltilir. Eski sürümler (anahtarsız
+// derlemeler) founder.key'e ilk çalıştıranın kendi anahtarını yazıyordu; o
+// dosyaya güvenmek o kurulumları sonsuza dek kendi kurucuları sayardı ve
+// gerçek kurucunun moderasyonu orada hiç geçmezdi.
 //
-// os.O_EXCL ile atomik oluşturma, aynı veri dizinini paylaşan iki sürecin
-// aynı anda ilk kez başlamasında birinin yazdığı değerin diğerince
-// sessizce ezilmesini önler — yarışı kaybeden taraf dosyayı yeniden okur.
+// Yalnızca sıfır yer tutucuyla derlenen bir geliştirici ağında
+// (defaultFounderPubKeyHex) founder.key belirleyicidir: yoksa ilk çalıştıranın
+// anahtarı yazılır. os.O_EXCL ile atomik oluşturma, aynı veri dizinini
+// paylaşan iki sürecin aynı anda ilk kez başlamasında birinin yazdığı değerin
+// diğerince sessizce ezilmesini önler; yarışı kaybeden taraf dosyayı okur.
 func LoadFounderKey(dataDir, myPubKeyHex string) (isFounder bool, err error) {
 	path := filepath.Join(dataDir, FounderKeyFile)
 
 	key := FounderPubKeyHex
-	if key == defaultFounderPubKeyHex {
-		key = myPubKeyHex
+	if key != defaultFounderPubKeyHex {
+		if mevcut, err := os.ReadFile(path); err != nil || !strings.EqualFold(strings.TrimSpace(string(mevcut)), key) {
+			if werr := dosya.AtomikYaz(path, []byte(key), 0o600); werr != nil {
+				return false, fmt.Errorf("moderation: founder.key yazılamadı: %w", werr)
+			}
+		}
+		return strings.EqualFold(key, myPubKeyHex), nil
 	}
+	key = myPubKeyHex
 	f, createErr := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if createErr == nil {
 		_, werr := f.WriteString(key)
@@ -306,10 +324,13 @@ func New(dataDir string, founderPeerID peer.ID) (*Moderator, error) {
 		seenBans:      newSeenSet(seenCacheSize),
 		seenRevokes:   newSeenSet(seenCacheSize),
 		seenUnbans:    newSeenSet(seenCacheSize),
+		certs:         make(map[string]ModeratorCert),
+		revokeMsgs:    make(map[string]RevokeMsg),
 	}
 
 	m.loadBans()
 	m.loadRevocations()
+	m.loadSavedCerts()
 	m.loadUnbanWatermarks()
 	m.loadRates()
 	m.loadHistory()
@@ -331,7 +352,11 @@ func (m *Moderator) Start(ctx context.Context, topic *network.Topic) {
 	m.cancel = cancel
 	ch := topic.Messages(ctx)
 
-	m.wg.Add(3)
+	m.wg.Add(4)
+	go func() {
+		defer m.wg.Done()
+		m.grantRepublishLoop(ctx, topic)
+	}()
 	go func() {
 		defer m.wg.Done()
 		for {
@@ -466,10 +491,9 @@ func (m *Moderator) PublishSavedBans(ctx context.Context, topic *network.Topic, 
 		if e.IsDir() || !strings.HasSuffix(name, ".json") {
 			continue
 		}
-		// mod_*.json (moderatör sertifikaları) burada yayınlanmaz: onlar
-		// bağımsız bir protokol mesajı değil, yerel diskten
-		// FindModCert/FindOwnCert ile okunan ve yalnızca bir BanMsg içine
-		// gömülüp o üzerinden ağa taşınan verilerdir.
+		// mod_*.json (moderatör sertifikaları) burada yayınlanmaz: onları
+		// "grant" mesajı olarak grantRepublishLoop yeniden yayımlar
+		// (bkz. sertifika.go).
 		switch {
 		case strings.HasPrefix(name, "ban_"):
 			data, err := os.ReadFile(filepath.Join(dataDir, "bans", name))
@@ -525,6 +549,10 @@ func (m *Moderator) handleEnvelope(data []byte) {
 	case "unban":
 		if env.Unban != nil {
 			m.handleUnbanMsg(env.Unban)
+		}
+	case "grant":
+		if env.Grant != nil {
+			m.applyGrant(env.Grant)
 		}
 	}
 }
@@ -666,10 +694,25 @@ func (m *Moderator) applyRevoke(rev *RevokeMsg) bool {
 	if !ed25519.Verify(m.founder, []byte(payload), sig) {
 		return false
 	}
+	// Yalnızca daha yeni bir iptal kaydı günceller: iptaller (ve sertifikalar)
+	// yeniden yayımlandığından eski bir iptal yenisinden sonra gelebilir; o
+	// zaman kayıt geriye alınsaydı, aradaki yeniden atamadan önce verilmiş ve
+	// sonra iptal edilmiş bir sertifika yeniden geçerli sayılırdı.
 	m.mu.Lock()
-	m.revoked[rev.ModeratorKey] = rev.IssuedAt
+	yeni := false
+	if eski, ok := m.revoked[rev.ModeratorKey]; !ok || rev.IssuedAt.After(eski) {
+		m.revoked[rev.ModeratorKey] = rev.IssuedAt
+		yeni = true
+	}
+	if eski, ok := m.revokeMsgs[strings.ToLower(rev.ModeratorKey)]; !ok || rev.IssuedAt.After(eski.IssuedAt) {
+		m.revokeMsgs[strings.ToLower(rev.ModeratorKey)] = *rev
+	}
 	m.mu.Unlock()
-	m.saveRevocations()
+	if yeni {
+		m.saveRevocations()
+		m.saveRevokeMsg(*rev)
+		m.invalidateCertCache()
+	}
 	return true
 }
 
@@ -1413,9 +1456,11 @@ func (m *Moderator) GrantedMods() []GrantedMod {
 // IssueGrant builds and signs a ModeratorCert for targetKeyHex using
 // founderPriv, records it in the local GrantedMods log, and writes a copy
 // to dataDir/bans/mod_<ilk8>.json (the same on-disk convention andmod
-// grant already uses). The founder is responsible for delivering the
-// returned cert (or the written file) to the target out-of-band (e.g. via
-// Özel Chat) — certs are bearer tokens, never broadcast over the network.
+// grant already uses). It does not publish: GrantAndPublish (sertifika.go)
+// also announces the cert on the moderation topic so it reaches the target
+// on its own. A cert is not a bearer token — every moderator action must
+// also be signed with the moderator's own private key — so broadcasting it
+// is safe.
 //
 // The freshly-signed cert is verified against m.founder via verifyCert
 // before anything is recorded/written — mirroring the self-check every

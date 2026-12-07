@@ -1723,7 +1723,7 @@
       type: "button", class: "ikon-dugme forum-geri", title: tb("geri"), "aria-label": tb("geri"),
       on: { click: forumListeyeDon },
     }, ikon("geri"));
-    const silDugme = k.konu.kendi
+    const silDugme = k.konu.silinebilir
       ? el("button", {
         type: "button", class: "dugme kucuk", title: t("Konuyu sil"),
         on: { click: () => konuSilIstegi(k.konu.id) },
@@ -1749,7 +1749,7 @@
         el("h2", { class: "yanitlar-basligi" }, k.yanitlar.length ? tf("Yanıtlar (%d)", k.yanitlar.length) : t("Henüz yanıt yok")),
         k.yanitlar.length ? el("ol", { class: "izlek" }, k.yanitlar.map((y) => el("li", { class: "yanit" + (y.kendi ? " kendi" : "") },
           avatar(y.yazar, y.yazarKisa, "kucuk"),
-          el("div", { class: "icerik" }, yazarSatiri(y), govdeCiz(y.govde))))) : null));
+          el("div", { class: "icerik" }, yazarSatiri(y, yanitSilDugmesi(y, k.konu.id)), govdeCiz(y.govde))))) : null));
 
     bosalt(D.forum.detayAlani,
       arac,
@@ -1802,6 +1802,54 @@
     }
   }
 
+  // yanitSilDugmesi: kurucu ve moderatörler her yanıtı silebilir (sunucu
+  // "silinebilir" ile bildirir); öbürlerinde düğme yok.
+  function yanitSilDugmesi(y, konu) {
+    if (!y.silinebilir) return null;
+    return el("button", {
+      type: "button", class: "dugme kucuk yanit-sil", title: t("Yanıtı sil"),
+      on: { click: () => yanitSilIstegi(y.id, konu) },
+    }, t("Sil"));
+  }
+
+  async function yanitSilIstegi(id, konu) {
+    if (!await onayla(t("Yanıtı sil"), el("p", null, t("Bu yanıt herkesten silinsin mi?")), t("Sil"))) return;
+    try {
+      await api("/api/forum/sil", { id });
+      bildir(t("Yanıt silindi."), "iyi");
+      if (D.forum.secili === konu) await konuAc(konu, true);
+    } catch (e) {
+      bildir(e.message, "hata");
+    }
+  }
+
+  // moderatorDugmesi: yalnızca kurucu, profil penceresinden birini moderatör
+  // yapar ya da moderatörlüğünü alır.
+  function moderatorDugmesi(p, kapat) {
+    if (!p.atayabilir) return null;
+    const ver = !p.moderator;
+    return el("button", {
+      class: "dugme", on: {
+        click: async () => {
+          const soru = ver
+            ? tf("%s moderatör olsun mu? Forumdaki konuları ve yanıtları silebilecek.", p.ad || p.kisa)
+            : tf("%s artık moderatör olmasın mı?", p.ad || p.kisa);
+          if (!await onayla(ver ? t("Moderatör yap") : t("Moderatörlüğü al"), el("p", null, soru), ver ? t("Moderatör yap") : t("Moderatörlüğü al"))) return;
+          try {
+            await api("/api/moderator", { anahtar: p.anahtar, ver });
+            bildir(ver ? tf("%s artık moderatör.", p.ad || p.kisa) : tf("%s artık moderatör değil.", p.ad || p.kisa), "iyi");
+            kapat();
+            await forumYukle();
+            if (D.gorunum === "forum") konuListesiCiz();
+            if (D.forum.secili && D.gorunum === "forum") await konuAc(D.forum.secili, true);
+          } catch (e) {
+            bildir(e.message, "hata");
+          }
+        },
+      },
+    }, ikon("kalkan"), ver ? t("Moderatör yap") : t("Moderatörlüğü al"));
+  }
+
   async function yazarProfiliniGoster(anahtar, ad) {
     try {
       const p = await api("/api/forum/profil?anahtar=" + encodeURIComponent(anahtar) + (ad ? "&ad=" + encodeURIComponent(ad) : ""));
@@ -1836,7 +1884,7 @@
             el("div", { class: "kimlik-ust" }, el("span", { class: "alan-etiket" }, t("Genel anahtar")),
               el("button", { class: "ikon-dugme", title: t("Kopyala"), "aria-label": t("Kopyala"), on: { click: () => kopyala(p.anahtar) } }, ikon("kopyala"))),
             el("code", null, p.anahtar))),
-        dugmeler: [el("button", { class: "dugme birincil", on: { click: () => kapat() } }, t("Kapat"))],
+        dugmeler: [moderatorDugmesi(p, () => kapat()), el("button", { class: "dugme birincil", on: { click: () => kapat() } }, t("Kapat"))].filter(Boolean),
       });
     } catch (e) {
       bildir(e.message, "hata");

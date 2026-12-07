@@ -8,7 +8,11 @@ import (
 	"errors"
 	"strings"
 
+	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/masaustu"
+	"github.com/lucian95511/and/internal/moderation"
+	"github.com/lucian95511/and/internal/network"
 )
 
 type (
@@ -67,5 +71,12 @@ func masaustuAc(dir, kimlikDosyasi string) (*masaustu.Uygulama, error) {
 }
 
 func masaustuKapatildi(err error) bool { return errors.Is(err, masaustu.ErrKapandi) }
+
+// masaustuModerasyonu, masaüstü arayüzünün kurucu/moderatör işlemlerini
+// kurar (main.go'da "masaustu" adı arayüz değişkenine ait olduğundan burada).
+func masaustuModerasyonu(dir string, mod *moderation.Moderator, modTopic *network.Topic,
+	id *stdcrypto.Identity, kurucu bool, f *forum.Forum) *masaustu.Moderasyon {
+	return masaustu.YeniModerasyon(dir, mod, modTopic, id, kurucu, f)
+}
 
 func mevcutPencereyiGoster() bool { return masaustu.MevcutPencereyiGoster() }

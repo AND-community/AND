@@ -285,19 +285,32 @@ go build \
   -o and ./cmd/and
 ```
 
-### Kurucu anahtarını binary'ye gömmek
+### Kurucu anahtarı
+
+AND ağının tek bir kurucusu vardır. Kurucunun Ed25519 public key'i kaynak koda
+(`internal/moderation`) gömülüdür; bu yüzden her derlemede bulunur: hazır
+sürümlerde, Android uygulamasında ve kaynaktan derlenenlerde. Bu ağda yalnızca
+kurucunun kimliği kurucudur. `founder.key` dosyası gömülü anahtarın bir
+kopyasıdır; farklıysa düzeltilir.
+
+Kurucu, moderatörleri masaüstü uygulamasından atar: forumda birinin adına
+tıklayıp **Moderatör yap** (ya da **Moderatörlüğü al**) seçer. Sertifika
+kurucu tarafından imzalanır ve ağda yayımlanır; kişiye kendiliğinden ulaşır.
+Kurucu ve moderatörler her konuda ve yanıtta bir **Sil** düğmesi görür. Silme
+imzalıdır ve bütün cihazlara yayılır. Moderatörler kurucunun yazdıklarını
+silemez.
+
+Kendi kurucunla ayrı bir ağ kurmak istersen kendi public key'ini göm:
 
 ```bash
-# Kurucu public key'ini öğren
+# Public key'ini öğren
 ./andmod pubkey
 
-# Binary'yi kurucu public key'i ile derle
+# Binary'yi kurucu public key'inle derle
 go build \
   -ldflags "-X github.com/lucian95511/and/internal/moderation.FounderPubKeyHex=<64-karakter-hex>" \
   -o and ./cmd/and
 ```
-
-Kurucu public key'i binary'ye gömülüdür; `founder.key` dosyası ilk çalıştırmada otomatik oluşur.
 
 ### GitHub hesap doğrulamasını etkinleştirmek
 

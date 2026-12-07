@@ -124,6 +124,8 @@ type Forum struct {
 	newPosts     chan *Post
 	newReplies   chan *Reply
 	deletedPosts chan string
+	// silinenYanitlar, moderatör ya da kurucunun sildiği yanıtları bildirir.
+	silinenYanitlar chan *Reply
 
 	// degisim, eklentilerin uzun yoklaması için değişim sayacıdır (bkz.
 	// degisim.go).
@@ -183,6 +185,8 @@ func New(id *stdcrypto.Identity, topic *network.Topic, dbPath string) (*Forum, e
 		newPosts:       make(chan *Post, 512),
 		newReplies:     make(chan *Reply, 512),
 		deletedPosts:   make(chan string, 512),
+
+		silinenYanitlar: make(chan *Reply, 512),
 	}
 
 	if err := f.load(); err != nil {
@@ -401,7 +405,7 @@ func (f *Forum) handleMessage(data []byte) {
 		// bkz. "post" case'indeki aynı sıralama açıklaması.
 		f.mu.RLock()
 		_, postExists := f.byID[r.PostID]
-		replyExists := false
+		_, replyExists := f.deleted[r.ID] // moderatörün sildiği yanıt geri gelmesin
 		for _, ex := range f.replies[r.PostID] {
 			if ex.ID == r.ID {
 				replyExists = true
@@ -671,6 +675,24 @@ func (f *Forum) NewReplies() <-chan *Reply { return f.newReplies }
 // dolumu) kaldırılan konuların kimliklerini canlı olarak bildirir.
 func (f *Forum) DeletedPosts() <-chan string { return f.deletedPosts }
 
+// SilinenYanitlar, moderatör ya da kurucu silmesiyle kaldırılan yanıtları
+// canlı olarak bildirir (PostID'leri hangi konunun yenileneceğini söyler).
+func (f *Forum) SilinenYanitlar() <-chan *Reply { return f.silinenYanitlar }
+
+// ReplyByID, kimliği id olan yanıtı döner; yoksa nil.
+func (f *Forum) ReplyByID(id string) *Reply {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	for _, rs := range f.replies {
+		for _, r := range rs {
+			if r.ID == id {
+				return r
+			}
+		}
+	}
+	return nil
+}
+
 func (f *Forum) storePost(p *Post) {
 	if p.ExpiresAt.IsZero() {
 		p.ExpiresAt = p.CreatedAt.Add(postTTL)
@@ -747,6 +769,33 @@ func (f *Forum) removePostLocked(postID string) *Post {
 	return p
 }
 
+// removeReplyLocked, kimliği replyID olan yanıtı bellekten kaldırır ve yazar
+// sayacını düşürür; çağıran f.mu'yu tutmalıdır. Kaldırılan yanıtı, yoksa nil
+// döner. Yalnızca moderatör/kurucu silmesi yanıt kaldırır (applyModDelete).
+func (f *Forum) removeReplyLocked(replyID string) *Reply {
+	for postID, rs := range f.replies {
+		for i, r := range rs {
+			if r.ID != replyID {
+				continue
+			}
+			kalan := append(rs[:i:i], rs[i+1:]...)
+			if len(kalan) == 0 {
+				delete(f.replies, postID)
+			} else {
+				f.replies[postID] = kalan
+			}
+			f.decrAuthorReply(r.AuthorKey)
+			f.degisim.ekle(postID)
+			select {
+			case f.silinenYanitlar <- r:
+			default:
+			}
+			return r
+		}
+	}
+	return nil
+}
+
 // DeletePost is a low-level, LOCAL-ONLY removal primitive — no signature,
 // no network propagation, no tombstone. It does not survive a sync with
 // any peer that still has the post (bkz. storePost'un f.deleted kontrolü,
@@ -766,6 +815,9 @@ func (f *Forum) storeReply(r *Reply) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.byID[r.PostID]; !ok {
+		return
+	}
+	if _, silindi := f.deleted[r.ID]; silindi {
 		return
 	}
 	for _, ex := range f.replies[r.PostID] {
@@ -829,6 +881,9 @@ func (f *Forum) load() error {
 			ID: rr.ID, PostID: rr.PostID,
 			AuthorName: rr.AuthorName, AuthorKey: rr.AuthorKey,
 			Body: rr.Body, CreatedAt: rr.CreatedAt, Sig: rr.Sig,
+		}
+		if _, silindi := f.deleted[r.ID]; silindi {
+			continue
 		}
 		f.replies[r.PostID] = append(f.replies[r.PostID], r)
 		f.incrAuthorReply(r.AuthorKey, r.CreatedAt)
@@ -1153,12 +1208,19 @@ func (f *Forum) applyModDelete(d *ModDeleteMsg) bool {
 	}
 	f.deleted[d.PostID] = struct{}{}
 	existed := f.removePostLocked(d.PostID) != nil
+	// PostID bir konu değilse bir yanıtın kimliği olabilir: moderatör ve
+	// kurucu yanıtları da aynı mesajla siler. Eski sürümler bu kimliği
+	// tanımadıkları bir konunun tombstone'u sayar; zararsızdır.
+	yanitVardi := !existed && f.removeReplyLocked(d.PostID) != nil
 	delete(f.pendingDeletes, d.PostID)
 	f.mu.Unlock()
 
-	if existed {
+	switch {
+	case existed:
 		_ = f.db.DeletePostWithTombstone(d.PostID, string(msgJSON))
-	} else {
+	case yanitVardi:
+		_ = f.db.DeleteReplyWithTombstone(d.PostID, string(msgJSON))
+	default:
 		_ = f.db.InsertTombstone(d.PostID, string(msgJSON))
 	}
 	return true
@@ -1187,8 +1249,10 @@ func (f *Forum) IssueModDelete(ctx context.Context, postID, reason string, isFou
 	if err != nil {
 		return fmt.Errorf("forum: silme mesajı kodlanamadı: %w", err)
 	}
-	if err := f.topic.Publish(ctx, data); err != nil {
-		return fmt.Errorf("forum: silme yayınlanamadı: %w", err)
+	if f.topic != nil {
+		if err := f.topic.Publish(ctx, data); err != nil {
+			return fmt.Errorf("forum: silme yayınlanamadı: %w", err)
+		}
 	}
 	f.yerelDegisimiBildir()
 	return nil

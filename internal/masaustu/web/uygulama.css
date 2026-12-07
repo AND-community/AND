@@ -756,6 +756,7 @@ kbd {
 .yanit .avatar { box-shadow: 0 0 0 3px var(--zemin); }
 .yanit .icerik { flex: 1; min-width: 0; }
 .yanit .yazar-satiri { margin: 2px 0 5px; }
+.yazar-satiri .yanit-sil { margin-left: auto; height: 22px; padding: 0 8px; font-size: 11.5px; }
 
 .kod-blogu {
   margin: 12px 0; border-radius: var(--r); background: var(--kod-zemin);

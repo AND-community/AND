@@ -62,6 +62,7 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/forum/yanit", u.cekirdekle(u.yanitYaz))
 	m.HandleFunc("POST /api/forum/sil", u.cekirdekle(u.konuSil))
 	m.HandleFunc("GET /api/forum/profil", u.cekirdekle(u.yazarProfili))
+	m.HandleFunc("POST /api/moderator", u.cekirdekle(u.moderatorAta))
 	m.HandleFunc("GET /api/profil", u.cekirdekle(u.profilGetir))
 	m.HandleFunc("POST /api/profil", u.cekirdekle(u.profilKaydet))
 	m.HandleFunc("POST /api/profil/kurtarma-kodu", u.cekirdekle(u.profilKurtarmaKodu))
@@ -254,6 +255,8 @@ type konuOzeti struct {
 	SonEtkinlik  time.Time `json:"sonEtkinlik"`
 	Yanit        int       `json:"yanit"`
 	Kendi        bool      `json:"kendi,omitempty"`
+	// Silinebilir: kendi konusu ya da kurucu/moderatör yetkisiyle silinebilir.
+	Silinebilir bool `json:"silinebilir,omitempty"`
 }
 
 func kisaAnahtar(a string) string {
@@ -275,7 +278,8 @@ func (d *cekirdek) konuOzeti(p *forum.Post) konuOzeti {
 		ID: p.ID, Kategori: p.Category, KategoriAd: dil.T(p.Category),
 		Baslik: p.Title, Yazar: p.AuthorName, YazarAnahtar: p.AuthorKey, YazarKisa: kisaAnahtar(p.AuthorKey),
 		Rol: d.rol(p.AuthorKey), Zaman: p.CreatedAt, SonEtkinlik: son, Yanit: len(yanitlar),
-		Kendi: p.AuthorKey == d.anahtar,
+		Kendi:       p.AuthorKey == d.anahtar,
+		Silinebilir: p.AuthorKey == d.anahtar || d.Moderasyon.silebilir(p.AuthorKey),
 	}
 }
 
@@ -288,6 +292,7 @@ type yanitBilgisi struct {
 	Zaman        time.Time      `json:"zaman"`
 	Govde        []bbcode.Parca `json:"govde"`
 	Kendi        bool           `json:"kendi,omitempty"`
+	Silinebilir  bool           `json:"silinebilir,omitempty"`
 }
 
 // forumOzeti, kategorileri (konu sayılarıyla) ve seçilen kategorinin
@@ -339,7 +344,7 @@ func (u *Uygulama) konuGetir(w http.ResponseWriter, r *http.Request, d *cekirdek
 		liste[i] = yanitBilgisi{
 			ID: y.ID, Yazar: y.AuthorName, YazarAnahtar: y.AuthorKey, YazarKisa: kisaAnahtar(y.AuthorKey),
 			Rol: d.rol(y.AuthorKey), Zaman: y.CreatedAt, Govde: bbcode.Parcala(y.Body),
-			Kendi: y.AuthorKey == d.anahtar,
+			Kendi: y.AuthorKey == d.anahtar, Silinebilir: d.Moderasyon.silebilir(y.AuthorKey),
 		}
 	}
 	jsonYaz(w, map[string]any{
@@ -436,14 +441,24 @@ func (u *Uygulama) konuSil(w http.ResponseWriter, r *http.Request, d *cekirdek) 
 	}
 	p := d.Forum.PostByID(istek.ID)
 	if p == nil {
+		if y := d.Forum.ReplyByID(istek.ID); y != nil {
+			u.yanitSilIstegi(w, r, d, y)
+			return
+		}
 		hataYaz(w, http.StatusNotFound, dil.T("Konu bulunamadı; silinmiş ya da süresi dolmuş olabilir."))
 		return
 	}
-	if p.AuthorKey != d.anahtar {
+	var err error
+	switch {
+	case p.AuthorKey == d.anahtar:
+		err = d.Forum.DeleteOwnPost(r.Context(), istek.ID)
+	case d.Moderasyon.silebilir(p.AuthorKey):
+		err = d.Moderasyon.sil(r.Context(), istek.ID)
+	default:
 		hataYaz(w, http.StatusForbidden, "")
 		return
 	}
-	if err := d.Forum.DeleteOwnPost(r.Context(), istek.ID); err != nil {
+	if err != nil {
 		hataYaz(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -464,6 +479,10 @@ func (u *Uygulama) yazarProfili(w http.ResponseWriter, r *http.Request, d *cekir
 		"kisa":    kisaAnahtar(anahtar),
 		"rol":     d.rol(anahtar),
 		"kendi":   anahtar == d.anahtar,
+		// moderator: kurucunun verdiği geçerli bir sertifikası var;
+		// atayabilir: bu düğüm (kurucu) moderatörlük verip alabilir.
+		"moderator":  d.Moderasyon.moderatorMu(anahtar),
+		"atayabilir": d.Moderasyon.atayabilir(anahtar),
 	}
 	if d.Profil != nil {
 		if p := d.Profil.Get(anahtar); p != nil {

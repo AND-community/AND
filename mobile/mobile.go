@@ -350,6 +350,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	if err != nil {
 		return err
 	}
+	mod.SetSelfKey(myPubHex)
 
 	d.adimBildir("2/5 · P2P ağı")
 	node, err := network.Yeni(id, network.Secenekler{Gater: mod, VeriDizini: d.dir, Surum: updater.Version})
@@ -595,6 +596,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		Senkron:          senkron.Status,
 		OkunmamisDM:      dmBroker.OkunmamisSayisi,
 		Kurucu:           isFounder,
+		Moderasyon:       masaustu.YeniModerasyon(d.dir, mod, modTopic, id, isFounder, forumStore),
 		GomuluEklentiler: fabrikalar,
 		WebGiris:         d.webGiris,
 	})
