@@ -241,6 +241,10 @@ jobs:
           openssl pkeyutl -sign -inkey "${KEY}" -rawin -in dist/SHA256SUMS.txt -out dist/SHA256SUMS.txt.sig
           test "$(wc -c < dist/SHA256SUMS.txt.sig)" -eq 64
 
+      # Desenler birbiriyle örtüşmemeli: aynı dosya iki desene uyarsa iki kez,
+      # aynı anda yüklenir ve yüklemeler çakışıp yayını düşürür (v1.0.0'da
+      # and-plugin-<ad>.json hem "and-plugin-*" hem "*.json"a uyuyordu).
+      # Eklenti manifestleri "and-plugin-*" ile gelir.
       - name: GitHub Release yayınla
         uses: softprops/action-gh-release@v2
         with:
@@ -253,7 +257,6 @@ jobs:
             dist/and_*
             dist/andmod_*
             dist/and-plugin-*
-            dist/*.json
             dist/LICENSE.txt
             dist/THIRD_PARTY_NOTICES.txt
             dist/SHA256SUMS.txt
