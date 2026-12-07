@@ -19,6 +19,7 @@ import (
 
 	libp2pnet "github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/lucian95511/and/internal/dosya"
 	"github.com/lucian95511/and/internal/guvenli"
@@ -248,37 +249,11 @@ func (b *Broker) SendFile(ctx context.Context, peerIDStr, senderName, localPath 
 	tid := makeTransferID(senderName, filename, size)
 	totalChunks := uint32((size + int64(chunkBytes) - 1) / int64(chunkBytes))
 
-	var stream libp2pnet.Stream
-	for attempt := 0; attempt < 2; attempt++ {
-		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(4 * time.Second):
-			}
-		}
-		stream, err = b.node.Host.NewStream(ctx, pid, pluginapi.FileProtocol)
-		if err == nil {
-			break
-		}
-	}
+	stream, nextChunk, err := b.aktarimiBaslat(ctx, pid, tid, filename, size, totalChunks)
 	if err != nil {
-		return fmt.Errorf("peer'a bağlanılamadı: %w", err)
+		return err
 	}
 	defer stream.Close()
-
-	// ── INIT ──────────────────────────────────────────────────────────────
-	touch(stream)
-	if err := writeINIT(stream, tid, filename, size, chunkBytes, totalChunks, time.Now().UTC()); err != nil {
-		return fmt.Errorf("INIT yazılamadı: %w", err)
-	}
-
-	// ── RESUME ────────────────────────────────────────────────────────────
-	touch(stream)
-	nextChunk, err := readRESUME(stream)
-	if err != nil {
-		return fmt.Errorf("RESUME okunamadı: %w", err)
-	}
 	if nextChunk >= totalChunks {
 		return nil // karşı tarafda dosya zaten tam
 	}
@@ -319,6 +294,80 @@ func (b *Broker) SendFile(ctx context.Context, peerIDStr, senderName, localPath 
 	// ── DONE ──────────────────────────────────────────────────────────────
 	touch(stream)
 	return writeDONE(stream)
+}
+
+// aktarimiBaslat, pid'le bir aktarım akışı açar, INIT yazar ve RESUME'u
+// okur; akışı ve alıcının istediği ilk parçayı döndürür.
+//
+// Aynı hesap birden çok cihazda açık olabilir (Peer ID kimlik anahtarından
+// türer): pid'e birden çok doğrudan bağlantı varsa dosyayı kabul eden ilk
+// cihaz seçilir. Onayı gösterecek eklentisi olmayan (ör. DeltaX'siz bir
+// telefon) ya da aktarımı reddeden cihaz akışı RESUME göndermeden kapatır;
+// o zaman sıradaki bağlantı denenir. Eskiden libp2p'nin seçtiği tek
+// bağlantı reddeden cihaza gidince aktarım hiç ulaşmıyordu.
+func (b *Broker) aktarimiBaslat(ctx context.Context, pid peer.ID, tid, filename string, size int64, totalChunks uint32) (libp2pnet.Stream, uint32, error) {
+	baslat := func(s libp2pnet.Stream) (uint32, error) {
+		// ── INIT ──────────────────────────────────────────────────────────
+		touch(s)
+		if err := writeINIT(s, tid, filename, size, chunkBytes, totalChunks, time.Now().UTC()); err != nil {
+			return 0, fmt.Errorf("INIT yazılamadı: %w", err)
+		}
+		// ── RESUME ────────────────────────────────────────────────────────
+		touch(s)
+		next, err := readRESUME(s)
+		if err != nil {
+			return 0, fmt.Errorf("RESUME okunamadı: %w", err)
+		}
+		return next, nil
+	}
+
+	// Röle üzerinden sınırlı bağlantılar dosya için kullanılmaz (aşağıdaki
+	// tek bağlantı yolu da doğrudan bağlantı bekler).
+	if baglantilar := b.node.AcikBaglantilar(pid, false); len(baglantilar) > 1 {
+		var sonHata error
+		for _, c := range baglantilar {
+			s, err := network.BaglantidanAkisAc(ctx, c, protocol.ID(pluginapi.FileProtocol))
+			if err != nil {
+				sonHata = err
+				continue
+			}
+			next, err := baslat(s)
+			if err == nil {
+				return s, next, nil
+			}
+			_ = s.Reset()
+			sonHata = err
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		return nil, 0, sonHata
+	}
+
+	var stream libp2pnet.Stream
+	var err error
+	for attempt := range 2 {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, 0, ctx.Err()
+			case <-time.After(4 * time.Second):
+			}
+		}
+		stream, err = b.node.Host.NewStream(ctx, pid, pluginapi.FileProtocol)
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return nil, 0, fmt.Errorf("peer'a bağlanılamadı: %w", err)
+	}
+	next, err := baslat(stream)
+	if err != nil {
+		_ = stream.Reset()
+		return nil, 0, err
+	}
+	return stream, next, nil
 }
 
 func (b *Broker) handleStream(s libp2pnet.Stream) {

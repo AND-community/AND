@@ -50,7 +50,7 @@ Kullanıcı kimliği bir BIP-39 anımsatıcısından (12 sözcük) türetilen Ed
 | SQLite yerel depo | WAL modunda yüksek eşzamanlılık, şema versiyonlama |
 | Forum kategorileri | Python, Rust, Go, Siber Güvenlik, Yapay Zeka ve daha fazlası |
 | Kişisel site | Her kullanıcı, birbirinden bağımsız çok sayılı sayfa (slug ile adreslenen) yayınlayabileceği kendi "kişisel site"sini oluşturabilir — imzalı, GossipSub'la yayılan, geriye dönük senkronize edilen (bir sayfanın düzenlenmiş hali dahil) |
-| Özel mesajlaşma | libp2p stream (`/and/dm/1.0.0`) üzerinden P2P doğrudan mesaj |
+| Özel mesajlaşma | libp2p stream (`/and/dm/1.1.0`; eski sürümler `/and/dm/1.0.0`) üzerinden P2P doğrudan mesaj |
 | Dosya aktarımı | Yeniden başlatılabilir parçalı aktarım (`/and/file/2.0.0`); onay isteği dialog'u |
 | Moderasyon sistemi | Esnek süreli (1 saat–ömür boyu) ban/unban, devredilebilir/iptal edilebilir moderatör sertifikaları, Yönetici Paneli eklentisi + denetim geçmişi |
 | Dinamik eklenti sistemi | Kendi izinleriyle çalışan bağımsız programlar; resmi eklentiler isteğe bağlıdır, Ayarlar › Eklentiler'den tek tıkla ya da `and eklenti kur <ad>` ile kurulur; diğerleri `and eklenti kur` ile (klasör, arşiv ya da https adresi), ya da herkese açık SDK ve `and eklenti yeni` ile kendin yaz — bkz. [EKLENTILER.md](EKLENTILER.md) |
@@ -467,6 +467,14 @@ kimlik dosyasıdır; şifre ağdan geçmez ve yeni cihazda çözülür. Oturum t
 41740 portunu, aktarım rastgele bir TCP portunu kullanır. Yeni cihazda bir kimlik dosyası varsa
 silinmez, yanına yedek olarak alınır. Terminal arayüzünde bu ekranlar yoktur (orada Ayarlar ›
 Hesap bağlı cihazları gösterir ve masaüstü arayüzüne yönlendirir).
+
+**Hesabı aynı anda birden çok cihazda kullanmak:** ağda cihazların aynı eştir, çünkü Peer ID
+hesap anahtarından türer. Bu yüzden başka bir AND özel mesajı cihazlarından bağlı olduğu her
+birine gönderir (`/and/dm/1.1.0`; iki kez ulaşan mesajın cihaz bir kopyasını tutar), dosyayı
+ise cihazlarından onu ilk kabul edene, ör. DeltaX'in açık olduğu cihaza. Mesaj gönderildiğinde
+kapalı olan cihaz onu sonradan almaz: cihazların arasında (aynı ağda) yalnızca forum eşitlenir,
+özel mesajlar eşitlenmez. Eski bir AND cihazlarından yalnızca birine, genellikle en son bağlanana
+gönderir.
 
 ### Hesap güvenliği
 

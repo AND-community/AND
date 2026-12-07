@@ -224,9 +224,12 @@ func (b *Broker) SendDMQueued(ctx context.Context, peerIDStr, senderName, messag
 	b.mu.Lock()
 	kuyruktaVar := b.bekleyenVarLocked(pid)
 	b.mu.Unlock()
+	// İlk deneme yarıda kalsa da alıcıya ulaşmış olabilir: kuyruktaki
+	// yeniden deneme aynı kimliği taşır, alıcı mesajı bir kez gösterir.
+	id := yeniID()
 	if !kuyruktaVar {
 		denemeCtx, cancel := context.WithTimeout(ctx, ilkDenemeSuresi)
-		err = b.SendDM(denemeCtx, peerIDStr, senderName, message)
+		err = b.kimlikleGonder(denemeCtx, pid, id, senderName, message)
 		cancel()
 		if err == nil {
 			return nil
@@ -241,7 +244,7 @@ func (b *Broker) SendDMQueued(ctx context.Context, peerIDStr, senderName, messag
 		b.mu.Unlock()
 		return fmt.Errorf("giden kutusu dolu (%d mesaj); alıcılar bağlandıkça boşalır", maxGiden)
 	}
-	id, now := yeniID(), time.Now().UTC()
+	now := time.Now().UTC()
 	b.giden = append(b.giden, bekleyenDM{ID: id, PeerID: pid.String(), Ad: senderName, Text: message, At: now})
 	b.history = sinirla(append(b.history, pluginapi.DMRecord{
 		ID: id, PeerID: pid.String(), Text: message, At: now, Outgoing: true, Pending: true,
@@ -383,7 +386,7 @@ func (b *Broker) kuyruguGonder(baseCtx context.Context, pid peer.ID) {
 		b.mu.Unlock()
 
 		ctx, cancel := context.WithTimeout(baseCtx, 30*time.Second)
-		err := b.gonder(ctx, pid, d.Ad, d.Text, d.At)
+		err := b.gonder(ctx, pid, dmPacket{ID: d.ID, From: d.Ad, Text: d.Text, At: d.At})
 		cancel()
 		if err != nil {
 			b.mu.Lock()

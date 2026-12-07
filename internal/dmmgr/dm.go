@@ -3,6 +3,7 @@ package dmmgr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	libp2pnet "github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/lucian95511/and/internal/guvenli"
 	"github.com/lucian95511/and/internal/moderation"
@@ -22,11 +24,28 @@ import (
 
 const maxDMReadBytes = 16 * 1024
 
+// dmCokluCihaz, yinelenenleri ayıklayan DM protokolüdür (bkz.
+// protokol.DMCokluCihazProtokolu).
+const dmCokluCihaz = protocol.ID(protokol.DMCokluCihazProtokolu)
+
 type dmPacket struct {
+	// ID, gönderenin bu mesaja verdiği kimliktir; yeniden gönderilen ya da
+	// birden çok bağlantıdan gelen aynı mesaj alıcıda bir kez görünür. Eski
+	// sürümler göndermez (boş).
+	ID   string    `json:"id,omitempty"`
 	From string    `json:"from"`
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
 }
+
+const (
+	// maxPaketKimligi, dikkate alınan en uzun paket kimliğidir; daha uzunu
+	// kimliksiz sayılır.
+	maxPaketKimligi = 64
+	// gorulenSiniri, yinelenen ayıklaması için akılda tutulan en fazla paket
+	// kimliğidir; dolunca en eskisi unutulur.
+	gorulenSiniri = 2048
+)
 
 type Broker struct {
 	node *network.Node
@@ -50,6 +69,11 @@ type Broker struct {
 	gonderiliyor map[peer.ID]bool
 	gidenCtx     context.Context
 	gidenWG      sync.WaitGroup
+
+	// gorulen ve gorulenSira, son alınan paketlerin (gönderen|kimlik)
+	// anahtarlarıdır (bkz. yineleneniAyikla).
+	gorulen     map[string]struct{}
+	gorulenSira []string
 }
 
 // historyLimit, geçmişte tutulan en fazla insanlar arası mesaj sayısıdır.
@@ -121,6 +145,7 @@ func (b *Broker) History() []pluginapi.DMRecord {
 func New(node *network.Node) *Broker {
 	b := &Broker{node: node}
 	node.Host.SetStreamHandler(pluginapi.DMProtocol, b.handleStream)
+	node.Host.SetStreamHandler(dmCokluCihaz, b.handleStream)
 	// Bir eş bağlandığında giden kutusunda ona bekleyen mesajlar gönderilir.
 	// ConnectedF ağ katmanının goroutine'inde çağrılır; baglandi bloklamaz.
 	node.Host.Network().Notify(&libp2pnet.NotifyBundle{
@@ -180,18 +205,34 @@ func (b *Broker) SendDM(ctx context.Context, peerIDStr, senderName, message stri
 	if err != nil {
 		return fmt.Errorf("geçersiz peer ID: %w", err)
 	}
-	at := time.Now().UTC()
-	if err := b.gonder(ctx, pid, senderName, message, at); err != nil {
+	return b.kimlikleGonder(ctx, pid, yeniID(), senderName, message)
+}
+
+// kimlikleGonder, mesajı id paket kimliğiyle gönderir ve gönderildiyse
+// geçmişe yazar. Aynı mesajın yeniden denemeleri aynı kimliği taşır ki
+// alıcı onu bir kez göstersin.
+func (b *Broker) kimlikleGonder(ctx context.Context, pid peer.ID, id, senderName, message string) error {
+	pkt := dmPacket{ID: id, From: senderName, Text: message, At: time.Now().UTC()}
+	if err := b.gonder(ctx, pid, pkt); err != nil {
 		return err
 	}
 	if message != "" { // alıcı boş metni zaten yok sayar
-		b.record(pluginapi.DMRecord{PeerID: pid.String(), Text: message, At: at, Outgoing: true})
+		b.record(pluginapi.DMRecord{ID: pkt.ID, PeerID: pid.String(), Text: message, At: pkt.At, Outgoing: true})
 	}
 	return nil
 }
 
 // gonder, tek bir DM paketini pid'e iletir.
-func (b *Broker) gonder(ctx context.Context, pid peer.ID, senderName, message string, at time.Time) error {
+//
+// Aynı hesap birden çok cihazda açık olabilir: Peer ID kimlik anahtarından
+// türer, bilgisayar ve telefon ağda aynı eştir. libp2p bir akışı o eşe
+// bağlantılardan yalnızca birinden açar; eskiden mesaj o bağlantının
+// gittiği cihaza (çoğu zaman telefona) düşüyor, öteki cihaz hiç görmüyordu.
+// Bu yüzden paket, yinelenenleri ayıklayan protokolü konuşan her
+// bağlantıdan gönderilir (aynı cihaza giden ikinci kopyayı cihaz atar).
+// Yalnızca eski protokolü bilen bağlantılardan en fazla birine gider: eski
+// bir alıcı yinelenen mesajı iki kez gösterirdi.
+func (b *Broker) gonder(ctx context.Context, pid peer.ID, pkt dmPacket) error {
 	// İki düğüm birbirine yalnızca bir röle üzerinden ulaşabiliyorsa (delik
 	// açma başarısız: ör. simetrik NAT) aralarındaki bağlantı "sınırlı"dır
 	// (kısa süreli, az veri). libp2p böyle bir bağlantıda akış açmayı ancak
@@ -202,13 +243,108 @@ func (b *Broker) gonder(ctx context.Context, pid peer.ID, senderName, message st
 	// Alıcı bağlı değilse ve adresi unutulduysa, daha önce bağlanılmış bir AND
 	// düğümü olarak kayıtlı adresleri denenir.
 	b.node.AdresleriHatirla(pid)
-	stream, err := b.node.Host.NewStream(ctx, pid, pluginapi.DMProtocol)
-	if err != nil {
-		return fmt.Errorf("peer'a bağlanılamadı: %w", err)
+	var sonHata error
+	// İkinci tur: elimizdeki bağlantılar bu arada kapandıysa (ör. rölenin
+	// süresi doldu) bir kez yeniden çevrilir.
+	for range 2 {
+		baglantilar := b.node.AcikBaglantilar(pid, true)
+		if len(baglantilar) == 0 {
+			if _, err := b.node.Host.Network().DialPeer(ctx, pid); err != nil {
+				return fmt.Errorf("peer'a bağlanılamadı: %w", err)
+			}
+			baglantilar = b.node.AcikBaglantilar(pid, true)
+		}
+		ulasti, err := baglantilardanGonder(ctx, baglantilar, pkt)
+		if ulasti {
+			return nil
+		}
+		sonHata = err
+		if ctx.Err() != nil || len(b.node.AcikBaglantilar(pid, true)) > 0 {
+			break
+		}
 	}
-	defer stream.Close()
-	stream.SetDeadline(time.Now().Add(30 * time.Second)) //nolint:errcheck
-	return json.NewEncoder(stream).Encode(dmPacket{From: senderName, Text: message, At: at})
+	if sonHata == nil {
+		sonHata = errors.New("açık bağlantı yok")
+	}
+	return fmt.Errorf("peer'a bağlanılamadı: %w", sonHata)
+}
+
+// baglantilardanGonder, pkt'yi önce yinelenenleri ayıklayan protokolle her
+// bağlantıdan (aynı anda), sonra yalnızca eski protokolü bilen
+// bağlantılardan en fazla birine gönderir. En az bir cihaza ulaştıysa true
+// döner; ulaşmadıysa ilk hatayı da döndürür.
+func baglantilardanGonder(ctx context.Context, baglantilar []libp2pnet.Conn, pkt dmPacket) (bool, error) {
+	hatalar := make([]error, len(baglantilar))
+	var wg sync.WaitGroup
+	for i, c := range baglantilar {
+		wg.Go(func() { hatalar[i] = baglantiyaGonder(ctx, c, dmCokluCihaz, pkt) })
+	}
+	wg.Wait()
+
+	ulasti := false
+	var ilkHata error
+	var eskiler []libp2pnet.Conn
+	for i, err := range hatalar {
+		switch {
+		case err == nil:
+			ulasti = true
+		case network.ProtokolDesteklenmiyor(err):
+			eskiler = append(eskiler, baglantilar[i])
+		case ilkHata == nil:
+			ilkHata = err
+		}
+	}
+	for _, c := range eskiler {
+		err := baglantiyaGonder(ctx, c, protocol.ID(pluginapi.DMProtocol), pkt)
+		if err == nil {
+			ulasti = true
+			break
+		}
+		if ilkHata == nil {
+			ilkHata = err
+		}
+	}
+	return ulasti, ilkHata
+}
+
+// baglantiyaGonder, c üzerinde proto ile bir akış açıp pkt'yi yazar. Uç
+// proto'yu bilmiyorsa network.ProtokolDesteklenmiyor true olan bir hata döner.
+func baglantiyaGonder(ctx context.Context, c libp2pnet.Conn, proto protocol.ID, pkt dmPacket) error {
+	s, err := network.BaglantidanAkisAc(ctx, c, proto)
+	if err != nil {
+		return err
+	}
+	if err := json.NewEncoder(s).Encode(pkt); err != nil {
+		_ = s.Reset()
+		return err
+	}
+	_ = s.Close()
+	return nil
+}
+
+// yineleneniAyikla, from'dan id kimlikli bir paketin daha önce alınıp
+// alınmadığını söyler ve alınmadıysa onu hatırlar. Kimliksiz paketler
+// (eski sürümler) ayıklanmaz.
+func (b *Broker) yineleneniAyikla(from, id string) bool {
+	if id == "" || len(id) > maxPaketKimligi {
+		return false
+	}
+	anahtar := from + "|" + id
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if _, ok := b.gorulen[anahtar]; ok {
+		return true
+	}
+	if b.gorulen == nil {
+		b.gorulen = make(map[string]struct{})
+	}
+	if len(b.gorulenSira) >= gorulenSiniri {
+		delete(b.gorulen, b.gorulenSira[0])
+		b.gorulenSira = b.gorulenSira[1:]
+	}
+	b.gorulen[anahtar] = struct{}{}
+	b.gorulenSira = append(b.gorulenSira, anahtar)
+	return false
 }
 
 func (b *Broker) handleStream(s libp2pnet.Stream) {
@@ -231,6 +367,10 @@ func (b *Broker) handleStream(s libp2pnet.Stream) {
 		return
 	}
 	verifiedPeerID := s.Conn().RemotePeer().String()
+	// Aynı mesaj birden çok bağlantıdan ya da yeniden denemeyle gelebilir.
+	if b.yineleneniAyikla(verifiedPeerID, pkt.ID) {
+		return
+	}
 	from := combineIdentity(pkt.From, verifiedPeerID)
 	name := strings.TrimSpace(pkt.From)
 	if r := []rune(name); len(r) > maxHistoryNameRunes {

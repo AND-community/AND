@@ -50,7 +50,7 @@ A user's identity is an Ed25519 key pair derived from 128 bits of entropy (the e
 | Local SQLite store | WAL mode for high concurrency, schema versioning |
 | Forum categories | Python, Rust, Go, Cybersecurity, Artificial Intelligence and more (34 in total) |
 | Personal site | Every user can build a personal "site" of independent pages addressed by slug — signed, spread over GossipSub and synced retroactively (edited pages included) |
-| Private messages | Direct P2P messages over a libp2p stream (`/and/dm/1.0.0`) |
+| Private messages | Direct P2P messages over a libp2p stream (`/and/dm/1.1.0`; older versions `/and/dm/1.0.0`) |
 | File transfer | Resumable chunked transfer (`/and/file/2.0.0`) with a consent dialog |
 | Moderation | Flexible bans (1 hour to permanent) and unbans, delegable and revocable moderator certificates, an Admin Panel plugin and an audit history |
 | Dynamic plugins | Standalone programs with their own permissions; the official plugins are optional and installed with one click in Settings › Plugins or with `and plugin install <name>`; others with `and plugin install` (folder, archive or https address), or write your own with the public SDK and `and plugin new` — see [PLUGINS.md](PLUGINS.md) |
@@ -474,6 +474,14 @@ and is checked on the new device. A session allows one pending request, at most 
 a random TCP port. An identity file already on the new device is not deleted but kept next to the
 new one as a backup. The terminal interface has no linking screens (its Settings › Account tab
 lists linked devices and points to the desktop interface).
+
+**Using the account on several devices at once:** on the network your devices are the same peer,
+because the Peer ID comes from the account key. Another AND therefore sends a private message to
+every one of your devices it is connected to (`/and/dm/1.1.0`; a device keeps one copy of a
+message that reaches it twice), and a file to the first of your devices that accepts it, e.g. the
+one where DeltaX is open. A device that was off when the message was sent does not get it later:
+only the forum is synced between your devices (on the same network), not private messages. An
+older AND sends to only one of your devices, usually the one that connected most recently.
 
 ### Account security
 

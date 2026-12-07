@@ -17,6 +17,7 @@ func TestAgSabitleriDegismez(t *testing.T) {
 		"SohbetSenkronProtokolu": {SohbetSenkronProtokolu, "/and/chatsync/1.0.0"},
 		"SiteSenkronProtokolu":   {SiteSenkronProtokolu, "/and/sitesync/1.0.0"},
 		"DMProtokolu":            {DMProtokolu, "/and/dm/1.0.0"},
+		"DMCokluCihazProtokolu":  {DMCokluCihazProtokolu, "/and/dm/1.1.0"},
 		"DosyaProtokolu":         {DosyaProtokolu, "/and/file/2.0.0"},
 		"AramaProtokolu":         {AramaProtokolu, "/and-arama-motoru/1.0.0"},
 		"EsDegisimProtokolu":     {EsDegisimProtokolu, "/and/pex/1.0.0"},

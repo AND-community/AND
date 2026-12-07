@@ -16,7 +16,14 @@ const (
 	SohbetSenkronProtokolu = "/and/chatsync/1.0.0"
 	SiteSenkronProtokolu   = "/and/sitesync/1.0.0"
 	DMProtokolu            = "/and/dm/1.0.0"
-	DosyaProtokolu         = "/and/file/2.0.0"
+	// DMCokluCihazProtokolu, DMProtokolu ile aynı paketi taşır; paket bir
+	// kimlik ("id") içerir ve alıcı aynı göndericiden aynı kimlikle gelen
+	// ikinci paketi atar. Aynı hesap birden çok cihazda açık olabilir (Peer
+	// ID kimlik anahtarından türer): gönderen, bu protokolü konuşan her
+	// bağlantıdan gönderir ki mesaj her cihaza ulaşsın. Yalnızca 1.0.0'ı
+	// bilen alıcıya mesaj tek bağlantıdan gider.
+	DMCokluCihazProtokolu = "/and/dm/1.1.0"
+	DosyaProtokolu        = "/and/file/2.0.0"
 	// AramaProtokolu, arama motorlarının birbirine sorgu ilettiği protokoldür;
 	// AND düğümleri konuşmaz.
 	AramaProtokolu = "/and-arama-motoru/1.0.0"
