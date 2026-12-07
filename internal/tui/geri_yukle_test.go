@@ -215,7 +215,9 @@ func TestGiris_KucukTerminaldeFormKirpilmaz(t *testing.T) {
 	geri.eslesme = eslesmeFarkli
 	uyarili := geri
 	uyarili.err = errors.New("bu kod, bu cihazda son açılan kimlikten farklı bir kimlik üretiyor; kodu düzeltmek için esc, yine de devam etmek için tekrar enter")
-	for ad, m := range map[string]loginModel{"kayıt": kayit, "geri yükleme": geri, "uyarılı geri yükleme": uyarili} {
+	ayniSifre := uyarili
+	ayniSifre.restoreAyni = true
+	for ad, m := range map[string]loginModel{"kayıt": kayit, "geri yükleme": geri, "uyarılı geri yükleme": uyarili, "diğer cihaz şifresiyle uyarılı geri yükleme": ayniSifre} {
 		mm, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		duz := ansi.Strip(mm.(loginModel).View())
 		if !strings.Contains(duz, "❯ şifre (tekrar)") {

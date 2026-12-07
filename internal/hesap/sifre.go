@@ -116,6 +116,24 @@ func YeniSifreDenetle(sifre, tekrar, ad string) error {
 	return nil
 }
 
+// VarOlanSifreDenetle, kullanıcının diğer cihazında zaten kullandığı bir
+// şifreyi bu cihazda da kullanmak istediği durumdur (kurtarma koduyla geri
+// yüklerken "diğer cihazımdaki şifreyi kullan"). O şifre güç kuralı
+// gelmeden belirlenmiş olabilir ve bu cihaz onu diğer cihazla
+// karşılaştıramaz; bu yüzden yalnızca eski kural (en az 8 karakter) ve
+// yazım hatasına karşı tekrarıyla aynı olması aranır.
+func VarOlanSifreDenetle(sifre, tekrar string) error {
+	switch {
+	case sifre == "":
+		return SifreBos
+	case len([]rune(sifre)) < 8:
+		return SifreKisa
+	case sifre != tekrar:
+		return SifreEslesmiyor
+	}
+	return nil
+}
+
 //go:embed yaygin.txt
 var yayginMetni string
 

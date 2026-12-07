@@ -62,3 +62,25 @@ func TestSifreHatasiMetni(t *testing.T) {
 		}
 	}
 }
+
+// TestVarOlanSifreDenetle: diğer cihazda zaten kullanılan şifre için güç
+// kuralı aranmaz (o şifre kural gelmeden belirlenmiş olabilir); yalnızca
+// eski kural (en az 8 karakter) ve tekrarıyla aynı olması.
+func TestVarOlanSifreDenetle(t *testing.T) {
+	durumlar := []struct {
+		sifre, tekrar string
+		hata          error
+	}{
+		{"", "", SifreBos},
+		{"Ab1!", "Ab1!", SifreKisa},
+		{"umut1995", "umut1996", SifreEslesmiyor},
+		{"umut1995", "umut1995", nil},
+		{"12345678", "12345678", nil},
+		{"Kx9!vRt2", "Kx9!vRt2", nil},
+	}
+	for _, d := range durumlar {
+		if err := VarOlanSifreDenetle(d.sifre, d.tekrar); !errors.Is(err, d.hata) {
+			t.Errorf("VarOlanSifreDenetle(%q, %q) = %v, beklenen %v", d.sifre, d.tekrar, err, d.hata)
+		}
+	}
+}

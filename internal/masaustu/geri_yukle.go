@@ -104,8 +104,13 @@ func (u *Uygulama) geriYuklemeBilgisi(w http.ResponseWriter, _ *http.Request) {
 // gelir; yeni bir cihazda boş kalır ve çekirdek çalışınca ağdaki kendi konu
 // ve yanıtlarından öğrenilir (bkz. adOgren). Hiç bulunamazsa sonraki kilit
 // açmada sorulur.
+//
+// Ayni seçiliyse kullanıcı diğer cihazında zaten kullandığı şifreyi yazar:
+// o şifre güç kuralı gelmeden belirlenmiş olabilir, bu yüzden yalnızca en
+// az 8 karakter ve tekrarı aranır (bkz. hesap.VarOlanSifreDenetle).
 func (u *Uygulama) geriYukle(w http.ResponseWriter, r *http.Request) {
 	var istek struct {
+		Ayni   bool   `json:"ayni"`
 		Sifre  string `json:"sifre"`
 		Tekrar string `json:"tekrar"`
 	}
@@ -124,7 +129,11 @@ func (u *Uygulama) geriYukle(w http.ResponseWriter, r *http.Request) {
 	if durum, ozetAdi := tui.KimlikKarsilastir(u.dir, g.kimlik); durum == "ayni" {
 		ad = ozetAdi
 	}
-	if err := hesap.YeniSifreDenetle(istek.Sifre, istek.Tekrar, ad); err != nil {
+	denetle := func() error { return hesap.YeniSifreDenetle(istek.Sifre, istek.Tekrar, ad) }
+	if istek.Ayni {
+		denetle = func() error { return hesap.VarOlanSifreDenetle(istek.Sifre, istek.Tekrar) }
+	}
+	if err := denetle(); err != nil {
 		hataYaz(w, http.StatusBadRequest, err.Error())
 		return
 	}

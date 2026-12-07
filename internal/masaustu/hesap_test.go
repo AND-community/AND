@@ -73,6 +73,34 @@ func TestGeriYukleme_YeniCihazdaAdsiz(t *testing.T) {
 	}
 }
 
+// TestGeriYukleme_DigerCihazSifresi: "diğer cihazımdaki şifreyi kullan"
+// seçilince güç kuralı aranmaz (bilgisayardaki eski şifre kural gelmeden
+// belirlenmiş olabilir); en az 8 karakter ve tekrarı yine aranır. Seçilmezse
+// aynı zayıf şifre reddedilir.
+func TestGeriYukleme_DigerCihazSifresi(t *testing.T) {
+	d := yeniDeneme(t)
+	id, _ := stdcrypto.GenerateIdentity()
+	d.gonder("/api/geri-yukleme", map[string]bool{"geri": false})
+	if w := d.gonder("/api/geri-yukleme/kod", map[string]string{"kod": id.RecoveryCode()}); w.Code != http.StatusOK {
+		t.Fatalf("kod = %d", w.Code)
+	}
+	if w := d.gonder("/api/geri-yukleme/kaydet", map[string]any{"sifre": "umut1995", "tekrar": "umut1995"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("yeni şifre seçiliyken zayıf şifre = %d", w.Code)
+	}
+	if w := d.gonder("/api/geri-yukleme/kaydet", map[string]any{"ayni": true, "sifre": "umut", "tekrar": "umut"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("diğer cihaz şifresi 8 karakterden kısa = %d", w.Code)
+	}
+	if w := d.gonder("/api/geri-yukleme/kaydet", map[string]any{"ayni": true, "sifre": "umut1995", "tekrar": "umut1996"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("tekrarı tutmayan = %d", w.Code)
+	}
+	if w := d.gonder("/api/geri-yukleme/kaydet", map[string]any{"ayni": true, "sifre": "umut1995", "tekrar": "umut1995"}); w.Code != http.StatusOK {
+		t.Fatalf("diğer cihaz şifresi = %d %s", w.Code, w.Body.String())
+	}
+	if _, err := stdcrypto.LoadEncrypted(filepath.Join(d.u.dir, "identity.dat"), "umut1995"); err != nil {
+		t.Fatalf("kimlik diğer cihazdaki şifreyle açılmalı: %v", err)
+	}
+}
+
 // TestGiris_OzettekiAdSessizceYazilir: adsız geri yüklenmiş dosya, özette
 // aynı kimliğin adı varsa ilk kilit açmada ad sormadan o adla kaydedilir.
 func TestGiris_OzettekiAdSessizceYazilir(t *testing.T) {

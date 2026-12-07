@@ -21,6 +21,12 @@ package tui
 // ad özetten alınır; yeni bir cihazda kimlik adsız kaydedilir ve AND
 // açılınca adı ağdaki kendi konu ve yanıtlarından öğrenilir (bkz.
 // hesap.AdOgren).
+//
+// Şifre için iki seçenek vardır: bu cihaz için güç kuralına uyan yeni bir
+// şifre (varsayılan) ya da diğer cihazda zaten kullanılan şifre. İkincisi
+// kural gelmeden belirlenmiş olabileceğinden ve bu cihaz onu diğer cihazla
+// karşılaştıramadığından yalnızca en az 8 karakter ve tekrarı aranır (bkz.
+// hesap.VarOlanSifreDenetle).
 
 import (
 	"encoding/hex"
@@ -44,10 +50,12 @@ import (
 
 const kimlikOzetiDosyasi = "kimlik_ozeti.json"
 
-// Geri yükleme formunun alanları.
+// Geri yükleme formunun odak yerleri: iki şifre alanı (restoreInputs'taki
+// sıraları) ve üstlerindeki şifre seçeneği satırı.
 const (
 	geriSifre = iota
 	geriTekrar
+	geriSecim
 )
 
 // kimlikOzeti, bu cihazda en son açılan kimliğin şifresiz özetidir:
@@ -133,7 +141,7 @@ func (m loginModel) updateRestoreCode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // geriYuklemeFormu, kodu çözülen kimlik için yeni şifre formunu kurar.
 func (m loginModel) geriYuklemeFormu(id *stdcrypto.Identity) loginModel {
 	ozet := kimlikOzetiOku(m.dataDir)
-	m.restoreID, m.restoreConfirmed, m.restoreAd = id, false, ""
+	m.restoreID, m.restoreConfirmed, m.restoreAd, m.restoreAyni = id, false, "", false
 	m.eslesme = eslesmeBilinmiyor
 	if ozet != nil {
 		m.eslesme = eslesmeFarkli
@@ -178,17 +186,30 @@ func (m loginModel) updateRestoreForm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.stage = stageRestoreCode
 		return m, nil
 	case "tab", "down":
-		m.restoreFocus = (m.restoreFocus + 1) % len(m.restoreInputs)
+		// Sıra yukarıdan aşağı: seçenek → şifre → tekrar → seçenek.
+		m.restoreFocus = map[int]int{geriSecim: geriSifre, geriSifre: geriTekrar, geriTekrar: geriSecim}[m.restoreFocus]
 		return m.restoreRefocus(), nil
 	case "shift+tab", "up":
-		m.restoreFocus = (m.restoreFocus - 1 + len(m.restoreInputs)) % len(m.restoreInputs)
+		m.restoreFocus = map[int]int{geriSecim: geriTekrar, geriSifre: geriSecim, geriTekrar: geriSifre}[m.restoreFocus]
 		return m.restoreRefocus(), nil
 	case "enter":
-		if m.restoreFocus < len(m.restoreInputs)-1 {
-			m.restoreFocus++
+		switch m.restoreFocus {
+		case geriSecim:
+			m.restoreFocus = geriSifre
+			return m.restoreRefocus(), nil
+		case geriSifre:
+			m.restoreFocus = geriTekrar
 			return m.restoreRefocus(), nil
 		}
 		return m.geriYukle()
+	}
+	if m.restoreFocus == geriSecim {
+		switch msg.String() {
+		case " ", "left", "right", "h", "l":
+			m.restoreAyni = !m.restoreAyni
+			m.err = nil
+		}
+		return m, nil
 	}
 	var cmd tea.Cmd
 	m.restoreInputs[m.restoreFocus], cmd = m.restoreInputs[m.restoreFocus].Update(msg)
@@ -202,7 +223,11 @@ func (m loginModel) geriYukle() (tea.Model, tea.Cmd) {
 	ad := strings.TrimSpace(m.restoreAd)
 	sifre := m.restoreInputs[geriSifre].Value()
 	tekrar := m.restoreInputs[geriTekrar].Value()
-	if err := hesap.YeniSifreDenetle(sifre, tekrar, ad); err != nil {
+	denetle := func() error { return hesap.YeniSifreDenetle(sifre, tekrar, ad) }
+	if m.restoreAyni {
+		denetle = func() error { return hesap.VarOlanSifreDenetle(sifre, tekrar) }
+	}
+	if err := denetle(); err != nil {
 		m.err, m.restoreFocus = err, geriSifre
 		if err == hesap.SifreEslesmiyor {
 			m.restoreInputs[geriTekrar].SetValue("")
@@ -283,12 +308,34 @@ func (m loginModel) viewRestoreForm() string {
 	if m.restoreAd != "" {
 		ust = ui.S.Muted.Render(dil.T("Ad")+"      ") + ui.S.Bold.Render(m.restoreAd) + "\n" + ust
 	} else {
-		ust += "\n" + ui.S.Muted.Render(dil.T("Görünen adın, AND açılınca ağdaki konu ve yanıtlarından alınır."))
+		ust += "\n" + yardimci(ui.S.Muted.Render(ui.Wrap(dil.T("Görünen adın, AND açılınca ağdaki konu ve yanıtlarından alınır."), girisKartW)))
 	}
-	govde := ust + "\n\n" +
-		alan(girisKartW, dil.T("Şifre"), sifreGucuGostergesi(sifre), m.restoreInputs[geriSifre], m.restoreFocus == geriSifre) + "\n\n" +
+	etiket, not := dil.T("Şifre"), dil.T("Diğer cihazdaki şifren değişmez.")
+	if m.restoreAyni {
+		etiket, not = dil.T("Diğer cihazdaki şifren"), dil.T("Bu cihaz şifreni diğer cihazla karşılaştıramaz; dikkatli yaz. Güç kuralı aranmaz, en az 8 karakter yeter.")
+	}
+	govde := ust + "\n\n" + m.restoreSecenekleri() + "\n" + yardimci(ui.S.Muted.Render(ui.Wrap(not, girisKartW))) + "\n\n" +
+		alan(girisKartW, etiket, sifreGucuGostergesi(sifre), m.restoreInputs[geriSifre], m.restoreFocus == geriSifre) + "\n\n" +
 		alan(girisKartW, dil.T("Şifre (tekrar)"), eslesmeDurumu(sifre, tekrar), m.restoreInputs[geriTekrar], m.restoreFocus == geriTekrar)
+	ipuclari := []ui.Hint{ui.H("tab ↑↓", dil.T("alanlar arası"))}
+	if m.restoreFocus == geriSecim {
+		ipuclari = append(ipuclari, ui.H("space", dil.T("seç")))
+	}
+	ipuclari = append(ipuclari, ui.H("enter", dil.T("kaydet")), ui.H("esc", dil.T("koda dön")))
 	return m.ekran(-1, dil.T("Yeni şifre belirle"),
-		dil.T("Kimliğin kurtarma kodundan yeniden üretildi; bu cihazda kullanacağın şifreyi belirle."), govde,
-		ui.H("tab ↑↓", dil.T("alanlar arası")), ui.H("enter", dil.T("kaydet")), ui.H("esc", dil.T("koda dön")))
+		dil.T("Kimliğin kurtarma kodundan yeniden üretildi; bu cihazda kullanacağın şifreyi belirle."), govde, ipuclari...)
+}
+
+// restoreSecenekleri, şifre seçeneğinin iki satırıdır: seçili olan ● ile
+// işaretlenir, satır odaktayken seçili olan vurgulanır.
+func (m loginModel) restoreSecenekleri() string {
+	satir := func(secili bool, metin string) string {
+		isaret := ui.C("○ ", ui.P.Subtle)
+		if secili {
+			isaret = ui.C("● ", colorAccent)
+		}
+		return ui.Row(girisKartW, m.restoreFocus == geriSecim && secili, isaret, ui.T(metin))
+	}
+	return satir(m.restoreAyni, dil.T("Diğer cihazımdaki şifreyi kullan")) + "\n" +
+		satir(!m.restoreAyni, dil.T("Bu cihaz için yeni şifre belirle"))
 }

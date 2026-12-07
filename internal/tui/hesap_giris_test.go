@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
@@ -129,5 +130,49 @@ func TestGeriYukle_ZayifSifreReddedilir(t *testing.T) {
 	var sh hesap.SifreHatasi
 	if m.stage != stageRestoreForm || !errors.As(m.err, &sh) {
 		t.Fatalf("zayıf şifre reddedilmeli: aşama %v, hata %v", m.stage, m.err)
+	}
+}
+
+// TestGeriYukle_DigerCihazSifresi: şifre alanlarının üstündeki seçenekten
+// "Diğer cihazımdaki şifreyi kullan" seçilince güç kuralı aranmaz (diğer
+// cihazdaki şifre kural gelmeden belirlenmiş olabilir); en az 8 karakter ve
+// tekrarı yine aranır. Varsayılan, kurala uyan yeni bir şifredir.
+func TestGeriYukle_DigerCihazSifresi(t *testing.T) {
+	asil, _ := stdcrypto.GenerateIdentity()
+	yol := filepath.Join(t.TempDir(), "identity.dat")
+	m := newLoginModel(yol, true)
+	m = geriYuklemeFormunaGel(t, m, asil.RecoveryCode())
+	duz := ansi.Strip(m.View())
+	for _, s := range []string{"Diğer cihazımdaki şifreyi kullan", "Bu cihaz için yeni şifre belirle"} {
+		if !strings.Contains(duz, s) {
+			t.Fatalf("seçenek %q görünmeli:\n%s", s, duz)
+		}
+	}
+	if m.restoreAyni {
+		t.Fatal("varsayılan, bu cihaz için yeni şifre olmalı")
+	}
+	// İmleç şifre alanında başlar; yukarıdaki seçeneğe çıkılıp boşlukla seçilir.
+	m = tusGir(t, m, tea.KeyMsg{Type: tea.KeyShiftTab}, tea.KeyMsg{Type: tea.KeySpace})
+	if !m.restoreAyni {
+		t.Fatal("boşluk, diğer cihazdaki şifre seçeneğini seçmeli")
+	}
+	if duz := ansi.Strip(m.View()); !strings.Contains(duz, "Diğer cihazdaki şifren") {
+		t.Fatalf("alan etiketi diğer cihazdaki şifreyi sormalı:\n%s", duz)
+	}
+	m = tusGir(t, m, tusEnter)
+	if m.restoreFocus != geriSifre {
+		t.Fatal("seçenekte enter şifre alanına geçmeli")
+	}
+
+	m = tusGir(t, formuDoldur(m, "umut", "umut"), tusEnter)
+	if m.stage != stageRestoreForm || !errors.Is(m.err, hesap.SifreKisa) {
+		t.Fatalf("8 karakterden kısa reddedilmeli: %v", m.err)
+	}
+	m = tusGir(t, formuDoldur(m, "umut1995", "umut1995"), tusEnter)
+	if m.stage != stageDone {
+		t.Fatalf("diğer cihazdaki zayıf şifre kabul edilmeli: aşama %v, hata %v", m.stage, m.err)
+	}
+	if _, err := stdcrypto.LoadEncrypted(yol, "umut1995"); err != nil {
+		t.Fatalf("kimlik diğer cihazdaki şifreyle açılmalı: %v", err)
 	}
 }

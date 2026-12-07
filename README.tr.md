@@ -356,7 +356,7 @@ doğrudan konan bir `and-plugin-*` binary'si yalnızca yanında aynı adlı bir 
 Sonraki açılışlarda yalnızca parolanı girmen yeterlidir.  
 Parolanı unuttuysan ya da başka bir bilgisayara geçtiysen giriş ekranında `ctrl+r` ile kurtarma kodunu
 yaz (tire ve boşluk önemsiz; eski sürümlerin 12 kelimelik kodu da olur): kimliğin geri üretilir ve yeni
-bir parolayla kaydedilir; görünen ad sorulmaz (bkz. [Hesap güvenliği](#hesap-güvenliği)). Şifresi unutulan eski kimlik dosyası silinmez, `identity.dat.eski-<tarih>` olarak
+bir parolayla (istersen diğer cihazındaki parolayla) kaydedilir; görünen ad sorulmaz (bkz. [Hesap güvenliği](#hesap-güvenliği)). Şifresi unutulan eski kimlik dosyası silinmez, `identity.dat.eski-<tarih>` olarak
 kenara alınır. Kodun sağlama toplamı olmadığından yanlış yazılmış bir hane başka bir kimlik üretir; AND bu
 cihazda son açılan kimliği (`kimlik_ozeti.json`) hatırlar ve kod ondan farklı bir kimlik üretirse uyarır.  
 Kimlik dosyası: `%APPDATA%\and\identity.dat` (Linux: `~/.config/and/identity.dat`, macOS:
@@ -452,8 +452,8 @@ Hesap bağlı cihazları gösterir ve masaüstü arayüzüne yönlendirir).
 
 ### Hesap güvenliği
 
-- **Güçlü şifre:** yeni bir şifre (kayıt, geri yükleme, şifre değiştirme, Cihaz ekle'de ayrı
-  şifre) en az 8 karakter ve en az "orta" güçte olmalı. Çok yaygın şifreler (harf yerine rakam ya
+- **Güçlü şifre:** yeni bir şifre (kayıt, geri yüklemede yeni şifre, şifre değiştirme, Cihaz ekle'de
+  ayrı şifre) en az 8 karakter ve en az "orta" güçte olmalı. Çok yaygın şifreler (harf yerine rakam ya
   da simge konmuş biçimleri de), klavye ve alfabe dizileri, tekrarlar ve görünen adı içeren
   şifreler reddedilir.
 - **Deneme bekletmesi:** kilit açma, şifre değiştirme, kurtarma kodunu gösterme ve Cihaz ekle'de
@@ -468,6 +468,13 @@ Hesap bağlı cihazları gösterir ve masaüstü arayüzüne yönlendirir).
 - **Geri yüklemede ad sorulmaz:** kurtarma kodu bu cihazda daha önce açılan kimliği üretiyorsa
   ad oradan alınır; yeni bir cihazda ad, AND açılınca ağdaki kendi konu ve yanıtlarından öğrenilir
   ve bir sonraki kilit açmada kimlik dosyasına yazılır.
+- **Geri yüklemede şifre seçimi:** kurtarma koduyla geri yüklerken (masaüstü, mobil ve terminal
+  arayüzünde) iki seçenek vardır: **Bu cihaz için yeni şifre belirle** (varsayılan; yukarıdaki
+  güç kuralı uygulanır) ya da **Diğer cihazımdaki şifreyi kullan**. İkincisinde diğer cihazdaki
+  şifre güç kuralı gelmeden belirlenmiş olabileceğinden yalnızca en az 8 karakter ve tekrarının
+  aynı olması aranır; bu cihaz şifreyi diğer cihazla karşılaştıramaz. Şifrenin diğer cihazla
+  karşılaştırılarak aynısının kullanılması için [Hesabı başka bir cihaza almak](#hesabı-başka-bir-cihaza-almak)
+  bölümündeki yolu kullan.
 
 ### AND ile giriş
 

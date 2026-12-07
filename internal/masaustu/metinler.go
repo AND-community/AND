@@ -295,7 +295,6 @@ var arayuzKaynaklari = []string{
 	dil.K("Diğer cihazımdaki hesabı al"),
 	dil.K("Diğer cihazımdaki hesapla gir"),
 	dil.K("Diğer cihazındaki hesapla gir"),
-	dil.K("Diğer cihazındaki şifrenle aynı da olabilir, farklı da."),
 	dil.K("En az 8 karakter; uzun bir cümle ya da harf, rakam ve simge karışımı seç. Yalnızca bu cihazda kullanılır."),
 	dil.K("Giriş ekranında \"Diğer cihazımdaki hesapla gir\"e dokun."),
 	dil.K("Görünen adın ağdaki konularından bulundu: %s"),
@@ -330,6 +329,10 @@ var arayuzKaynaklari = []string{
 	dil.K("Yeni şifre (tekrar)"),
 	dil.K("Yeniden ara"),
 	dil.K("Diğer cihazdaki istek kapandı; oradan yeniden denenebilir."),
+	dil.K("Bilgisayarında ya da diğer cihazında AND'ı açtığın şifreyi yaz; iki cihazda aynı şifreyle açarsın."),
+	dil.K("Bu cihaz şifreni diğer cihazla karşılaştıramaz; dikkatli yaz. Güç kuralı aranmaz, en az 8 karakter yeter."),
+	dil.K("Diğer cihazımdaki şifreyi kullan"),
+	dil.K("Güçlü bir şifre seç; en az 8 karakter."),
 }
 
 // arayuzMetinleri, arayüz metinlerinin etkin dildeki karşılıklarıdır.

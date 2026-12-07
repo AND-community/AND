@@ -908,6 +908,26 @@
     const hata = hataAlani();
     const uyari = el("div", { class: "uyari-kutusu gizli" });
     const dugme = el("button", { class: "dugme birincil", type: "submit" }, t("Geri yükle"));
+    // Şifre için iki seçenek: bu cihaza kurala uyan yeni bir şifre
+    // (varsayılan) ya da diğer cihazda zaten kullanılan şifre. İkincisi
+    // kural gelmeden belirlenmiş olabilir ve bu cihaz onu denetleyemez;
+    // sunucu yalnızca en az 8 karakter ve tekrarını arar.
+    const sifreKutusu = sifreAlani(sifre, guc, "");
+    const sifreEtiketi = sifreKutusu.querySelector("label");
+    const sifreNotu = el("div", { class: "alan-not" });
+    sifreKutusu.appendChild(sifreNotu);
+    const secimUygula = (ayni) => {
+      sifreEtiketi.textContent = ayni ? t("Diğer cihazdaki şifren") : t("Şifre");
+      sifreNotu.textContent = ayni
+        ? t("Bu cihaz şifreni diğer cihazla karşılaştıramaz; dikkatli yaz. Güç kuralı aranmaz, en az 8 karakter yeter.")
+        : t("Diğer cihazdaki şifren değişmez.");
+      hata.goster("");
+    };
+    const secenek = (deger, baslik, aciklama, secili) => {
+      const r = el("input", { type: "radio", name: "geri-sifre", value: deger, checked: secili });
+      r.addEventListener("change", () => secimUygula(deger === "ayni"));
+      return el("label", { class: "secenek" }, r, el("div", null, el("b", null, baslik), el("span", null, aciklama)));
+    };
     // Ad sorulmaz: bu cihazda daha önce açıldıysa bilinir, yoksa AND ağdaki
     // kendi konu ve yanıtlarından öğrenir.
     const form = el("form", { class: "kart" },
@@ -919,16 +939,21 @@
           el("div", { class: "es-aralikli" }, bilgi.kimlik || ""),
           el("div", { class: "cok-soluk" }, bilgi.eslesmeMetni || ""),
           bilgi.ad ? null : el("div", { class: "cok-soluk" }, t("Görünen adın, AND açılınca ağdaki konu ve yanıtlarından alınır.")))),
+      el("div", { class: "secenekler", role: "radiogroup", "aria-label": t("Bu cihazda") },
+        secenek("ayni", t("Diğer cihazımdaki şifreyi kullan"), t("Bilgisayarında ya da diğer cihazında AND'ı açtığın şifreyi yaz; iki cihazda aynı şifreyle açarsın."), false),
+        secenek("ayri", t("Bu cihaz için yeni şifre belirle"), t("Güçlü bir şifre seç; en az 8 karakter."), true)),
       hata, uyari,
-      sifreAlani(sifre, guc, t("Diğer cihazındaki şifrenle aynı da olabilir, farklı da.")),
+      sifreKutusu,
       alan(t("Şifre (tekrar)"), tekrar),
       el("div", { class: "dugme-satiri" },
         el("button", { class: "dugme", type: "button", on: { click: () => geriYuklemeyeGec(true) } }, ikon("geri"), tb("koda dön")),
         dugme));
+    secimUygula(false);
     gonderilebilir(form, dugme, async () => {
       hata.goster("");
+      const ayni = form.querySelector("input[name=geri-sifre]:checked").value === "ayni";
       try {
-        const r = await asamaIste("/api/geri-yukleme/kaydet", { sifre: sifre.value, tekrar: tekrar.value });
+        const r = await asamaIste("/api/geri-yukleme/kaydet", { ayni, sifre: sifre.value, tekrar: tekrar.value });
         if (r.onayGerekli) {
           bosalt(uyari, ikon("uyari"), el("div", null, r.uyari));
           uyari.classList.remove("gizli");

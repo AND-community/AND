@@ -358,7 +358,8 @@ A new identity is created on the first start:
 On later starts you only need your password.  
 If you forgot your password or moved to another computer, press `ctrl+r` on the login screen and
 type your recovery code (dashes and spaces don't matter; the 12-word codes of older versions work
-too): your identity is regenerated and saved with a new password; your display name is not asked
+too): your identity is regenerated and saved with a new password (or, if you choose, the password
+from your other device); your display name is not asked
 for (see [Account security](#account-security)). The old identity file whose
 password was forgotten is not deleted but moved aside as `identity.dat.eski-<date>`. The code has
 no checksum, so a mistyped character produces a different identity; AND remembers the last
@@ -461,8 +462,8 @@ lists linked devices and points to the desktop interface).
 
 ### Account security
 
-- **Strong passwords:** a new password (registration, restore, password change, a separate
-  password in Add device) must be at least 8 characters and at least "fair" in strength. Very
+- **Strong passwords:** a new password (registration, a new password when restoring, password
+  change, a separate password in Add device) must be at least 8 characters and at least "fair" in strength. Very
   common passwords (including versions with digits or symbols in place of letters), keyboard and
   alphabet runs, repetitions and passwords containing your display name are rejected.
 - **Attempt delay:** for unlocking, changing the password, showing the recovery code and Add
@@ -478,6 +479,13 @@ lists linked devices and points to the desktop interface).
   this device, the name is taken from there; on a new device the name is learned from your own
   posts and replies on the network once AND is running, and written to the identity file at the
   next unlock.
+- **Choosing the password when restoring:** when restoring from the recovery code (in the
+  desktop, mobile and terminal interfaces) there are two options: **Set a new password for this
+  device** (the default; the strength rule above applies) or **Use the password from my other
+  device**. With the second, the password on the other device may predate the strength rule, so
+  only at least 8 characters and a matching repetition are required; this device cannot check the
+  password against the other one. To reuse the password with that check, use
+  [Moving your account to another device](#moving-your-account-to-another-device) instead.
 
 ### Sign in with AND
 

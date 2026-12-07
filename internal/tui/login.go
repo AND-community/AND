@@ -61,7 +61,8 @@ type loginModel struct {
 	// formunkilerden ayrıdır: esc ile dönüldüğünde o form olduğu gibi kalır.
 	restoreCode      textinput.Model
 	restoreInputs    []textinput.Model // şifre, şifre tekrarı (bkz. geriSifre)
-	restoreFocus     int
+	restoreFocus     int  // geriSifre, geriTekrar ya da geriSecim
+	restoreAyni      bool // diğer cihazdaki şifre kullanılır (güç kuralı aranmaz)
 	restoreID        *stdcrypto.Identity
 	restoreAd        string // bu cihazda bilinen ad; yoksa boş (ağdan öğrenilir)
 	eslesme          kimlikEslesmesi
@@ -595,7 +596,7 @@ func (m loginModel) ekran(adim int, baslik, aciklama, govde string, hints ...ui.
 	// formun son alanı görünmez olurdu. Kart sığana kadar adım adım
 	// sıkıştırılır (bkz. kart).
 	kart := m.kart(adim, baslik, aciklama, govde, 0)
-	for seviye := 1; seviye <= 3 && !sigar(kart); seviye++ {
+	for seviye := 1; seviye <= 4 && !sigar(kart); seviye++ {
 		kart = m.kart(adim, baslik, aciklama, govde, seviye)
 	}
 
@@ -612,10 +613,44 @@ func (m loginModel) ekran(adim int, baslik, aciklama, govde string, hints ...ui.
 	return ui.Page(m.width, m.height, blok, alt)
 }
 
+// yardimciIsareti, gövdedeki yardımcı (açıklayıcı) satırların başına konur:
+// kart en son sıkıştırma seviyesinde bu satırları atar, diğerlerinde
+// işareti siler. Alanlar ve seçenekler hiçbir zaman atılmaz.
+const yardimciIsareti = "\x1f"
+
+// yardimci, (çok satırlı olabilen) metnin her satırını yardımcı olarak
+// işaretler.
+func yardimci(s string) string {
+	satirlar := strings.Split(s, "\n")
+	for i := range satirlar {
+		satirlar[i] = yardimciIsareti + satirlar[i]
+	}
+	return strings.Join(satirlar, "\n")
+}
+
+// yardimciAyikla, gövdedeki yardımcı satırları atar (at) ya da yalnızca
+// işaretlerini siler.
+func yardimciAyikla(g string, at bool) string {
+	if !strings.Contains(g, yardimciIsareti) {
+		return g
+	}
+	var kalan []string
+	for s := range strings.SplitSeq(g, "\n") {
+		if strings.HasPrefix(s, yardimciIsareti) {
+			if at {
+				continue
+			}
+			s = strings.TrimPrefix(s, yardimciIsareti)
+		}
+		kalan = append(kalan, s)
+	}
+	return strings.Join(kalan, "\n")
+}
+
 // kart, ekran'ın form kartıdır. sikistir arttıkça kart kısalır: 1 → iç
 // boşluk yok; 2 → açıklama yok ve hata bildirimi başlığın hemen altında
 // (kırpılsa bile en son kırpılsın); 3 → alanlar arasındaki boş satırlar da
-// yok.
+// yok; 4 → yardımcı satırlar da yok (bkz. yardimci).
 func (m loginModel) kart(adim int, baslik, aciklama, govde string, sikistir int) string {
 	var k strings.Builder
 	if adim >= 0 {
@@ -635,7 +670,7 @@ func (m loginModel) kart(adim int, baslik, aciklama, govde string, sikistir int)
 	case sikistir < 2 && aciklama != "":
 		k.WriteString(ui.S.Muted.Render(ui.Wrap(aciklama, girisKartW)) + "\n")
 	}
-	g := strings.TrimRight(govde, "\n")
+	g := yardimciAyikla(strings.TrimRight(govde, "\n"), sikistir >= 4)
 	if sikistir >= 3 {
 		g = strings.ReplaceAll(g, "\n\n", "\n")
 	}
