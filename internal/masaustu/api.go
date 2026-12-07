@@ -9,7 +9,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -594,7 +593,7 @@ func (u *Uygulama) hakkinda(w http.ResponseWriter, r *http.Request) {
 		jsonYaz(w, map[string]any{
 			"bilgiler": [][2]string{
 				{dil.T("Sürüm"), updater.Version},
-				{dil.T("Derleme"), runtime.Version() + " · " + runtime.GOOS + "/" + runtime.GOARCH},
+				{dil.T("Derleme"), updater.DerlemeSatiri()},
 				{dil.T("Lisans"), lisans.Ad},
 				{dil.T("Kaynak kodu"), lisans.KaynakKodu},
 				{dil.T("Veri dizini"), u.dir},

@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -127,7 +126,7 @@ func (m appModel) hakkindaIcerik(w int) string {
 	case hakkindaSekmeGenel:
 		lw := etiketGenisligi(14, "Sürüm", "Derleme", "Lisans", "Kaynak kodu", "Veri dizini")
 		b.WriteString(ui.KV(lw, dil.T("Sürüm"), updater.Version) + "\n")
-		b.WriteString(ui.KV(lw, dil.T("Derleme"), runtime.Version()+" · "+runtime.GOOS+"/"+runtime.GOARCH) + "\n")
+		b.WriteString(ui.KV(lw, dil.T("Derleme"), updater.DerlemeSatiri()) + "\n")
 		b.WriteString(ui.KV(lw, dil.T("Lisans"), lisans.Ad) + "\n")
 		b.WriteString(ui.KV(lw, dil.T("Kaynak kodu"), lisans.KaynakKodu) + "\n")
 		if m.dataDir != "" {

@@ -77,7 +77,7 @@ jobs:
           go get -tool golang.org/x/mobile/cmd/gobind
           go get golang.org/x/mobile/bind
           set +e
-          gomobile bind -v -target=android/arm64,android/arm -androidapi 26 -ldflags="-checklinkname=0" -o mobile/android/app/libs/andmobile.aar ./mobile 2>&1 | tee /tmp/gomobile.log
+          gomobile bind -v -target=android/arm64,android/arm -androidapi 26 -ldflags="-checklinkname=0 -X github.com/lucian95511/and/internal/updater.Derleme=${GITHUB_SHA}" -o mobile/android/app/libs/andmobile.aar ./mobile 2>&1 | tee /tmp/gomobile.log
           rc=${PIPESTATUS[0]}
           set -e
           if [ "$rc" -ne 0 ]; then
