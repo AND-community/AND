@@ -44,6 +44,10 @@ type forumHataMsg string
 type forumBildirimTemizleMsg struct{}
 type forumSilMsg struct{ err error }
 
+// forumKonuSilindiMsg: konu bu düğümden kaldırıldı (başka cihazda silindi,
+// yazarı ya da bir moderatör sildi, süresi doldu ya da burada silindi).
+type forumKonuSilindiMsg struct{ id string }
+
 type forumModel struct {
 	ctx          context.Context
 	identity     *stdcrypto.Identity
@@ -195,8 +199,39 @@ func (m forumModel) Init() tea.Cmd {
 	return tea.Batch(
 		forumDinleKonu(m.forum.NewPosts()),
 		forumDinleYanit(m.forum.NewReplies()),
+		forumDinleSilinen(m.forum.DeletedPosts()),
 		textinput.Blink,
 	)
+}
+
+func forumDinleSilinen(ch <-chan string) tea.Cmd {
+	return func() tea.Msg {
+		id, ok := <-ch
+		if !ok {
+			return nil
+		}
+		return forumKonuSilindiMsg{id: id}
+	}
+}
+
+// konulariYenile, açık kategorinin konu listesini forumdan yeniden okur.
+// Seçim listenin sonunu aşmaz: son konu silinince enter dizinin dışına
+// çıkmasın.
+func (m forumModel) konulariYenile() forumModel {
+	if m.forum == nil || m.kategori == "" {
+		return m
+	}
+	m.konular = m.forum.PostsByCategory(m.kategori)
+	if m.konuIdx >= len(m.konular) {
+		m.konuIdx = len(m.konular) - 1
+	}
+	if m.konuIdx < 0 {
+		m.konuIdx = 0
+	}
+	if m.konuScrollOff > m.konuIdx {
+		m.konuScrollOff = m.konuIdx
+	}
+	return m
 }
 
 func forumDinleKonu(ch <-chan *forum.Post) tea.Cmd {
@@ -330,10 +365,36 @@ func (m forumModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, forumBildirimTemizle()
 		}
 		m.aktifKonu = nil
-		m.konular = m.forum.PostsByCategory(m.kategori)
+		m = m.konulariYenile()
 		m.ekran = fEkKonular
 		m.okMsg = dil.T("Konu silindi")
 		return m, forumBildirimTemizle()
+
+	case forumKonuSilindiMsg:
+		dinle := forumDinleSilinen(m.forum.DeletedPosts())
+		m = m.konulariYenile()
+		if m.aktifKonu == nil || m.aktifKonu.ID != msg.id {
+			return m, dinle
+		}
+		// Açık konu başka bir cihazda (ya da yazarınca, moderatörce) silindi:
+		// silinmiş konuda kalınmaz.
+		m.aktifKonu = nil
+		m.silOnay = false
+		switch m.ekran {
+		case fEkKonu, fEkYanit:
+			if m.ekran == fEkYanit {
+				m.taslaklar.kaydet()
+				m.yanitAlan.Blur()
+			}
+			m.ekran = fEkKonular
+			m.okMsg = dil.T("Konu silindi")
+			return m, tea.Batch(dinle, forumBildirimTemizle())
+		case fEkProfil:
+			if m.profilOnceki == fEkKonu || m.profilOnceki == fEkYanit {
+				m.profilOnceki = fEkKonular
+			}
+		}
+		return m, dinle
 
 	case tea.KeyMsg:
 		if msg.String() != "" {

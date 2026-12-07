@@ -121,8 +121,9 @@ type Forum struct {
 	rl       *rateLimiter
 	mod      atomic.Pointer[moderation.Moderator]
 
-	newPosts   chan *Post
-	newReplies chan *Reply
+	newPosts     chan *Post
+	newReplies   chan *Reply
+	deletedPosts chan string
 
 	// degisim, eklentilerin uzun yoklaması için değişim sayacıdır (bkz.
 	// degisim.go).
@@ -181,6 +182,7 @@ func New(id *stdcrypto.Identity, topic *network.Topic, dbPath string) (*Forum, e
 		rl:             newRateLimiter(filepath.Dir(dbPath)),
 		newPosts:       make(chan *Post, 512),
 		newReplies:     make(chan *Reply, 512),
+		deletedPosts:   make(chan string, 512),
 	}
 
 	if err := f.load(); err != nil {
@@ -242,6 +244,11 @@ func (f *Forum) cleanup() {
 				}
 				delete(f.replies, p.ID)
 				f.decrAuthorPost(p.AuthorKey)
+				f.degisim.ekle(p.ID)
+				select {
+				case f.deletedPosts <- p.ID:
+				default:
+				}
 			}
 		}
 		f.posts = kept
@@ -657,6 +664,10 @@ func (f *Forum) NewPosts() <-chan *Post { return f.newPosts }
 
 func (f *Forum) NewReplies() <-chan *Reply { return f.newReplies }
 
+// DeletedPosts, ağdan (kendi-silme, moderatör silmesi, senkron veya süre
+// dolumu) kaldırılan konuların kimliklerini canlı olarak bildirir.
+func (f *Forum) DeletedPosts() <-chan string { return f.deletedPosts }
+
 func (f *Forum) storePost(p *Post) {
 	if p.ExpiresAt.IsZero() {
 		p.ExpiresAt = p.CreatedAt.Add(postTTL)
@@ -726,6 +737,10 @@ func (f *Forum) removePostLocked(postID string) *Post {
 	}
 	f.posts = kept
 	f.degisim.ekle(postID)
+	select {
+	case f.deletedPosts <- postID:
+	default:
+	}
 	return p
 }
 

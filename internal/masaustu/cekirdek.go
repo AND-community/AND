@@ -102,10 +102,11 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 	var (
 		konular     <-chan *forum.Post
 		yanitlar    <-chan *forum.Reply
+		silinenler  <-chan string
 		bildirimler <-chan bildirim.Olay
 	)
 	if d.Forum != nil {
-		konular, yanitlar = d.Forum.NewPosts(), d.Forum.NewReplies()
+		konular, yanitlar, silinenler = d.Forum.NewPosts(), d.Forum.NewReplies(), d.Forum.DeletedPosts()
 	}
 	if d.Bildirim != nil {
 		var birak func()
@@ -146,6 +147,12 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 					})
 				}
 			}
+		case id, ok := <-silinenler:
+			if !ok {
+				silinenler = nil
+				continue
+			}
+			u.yayin.gonder("forum", map[string]string{"tur": "silindi", "konu": id})
 		case o, ok := <-bildirimler:
 			if !ok {
 				bildirimler = nil
