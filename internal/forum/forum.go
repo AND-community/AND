@@ -437,6 +437,9 @@ func (f *Forum) handleMessage(data []byte) {
 		if !verifyDeleteMsg(d) {
 			return
 		}
+		if f.silmeBiliniyor(d.PostID, d.AuthorKey) {
+			return
+		}
 		if !f.rl.allowDelete(d.AuthorKey) {
 			f.rl.recordViolation(d.AuthorKey)
 			return
@@ -960,6 +963,23 @@ func verifyDeleteMsg(d *DeleteMsg) bool {
 		return false
 	}
 	return ed25519.Verify(ed25519.PublicKey(pub), deleteMsgPayload(d), sig)
+}
+
+// silmeBiliniyor, postID için authorKey'in silmesinin bu düğümde zaten
+// uygulanmış (tombstone) ya da konunun gelmesini bekliyor olduğunu söyler.
+// Eşitleme her turda bütün silme kayıtlarını yeniden gönderir, gossip de
+// aynı iletiyi tekrar getirebilir: bilinen bir silme yazarın silme
+// kotasından (allowDelete) düşmemeli. Yoksa aynı hesabın sık eşitlenen iki
+// cihazında birkaç eski silme kotayı bir dakikada doldurur ve öbür cihazda
+// yapılan yeni silme reddedilir (bkz. applyModDelete'teki aynı erken çıkış).
+func (f *Forum) silmeBiliniyor(postID, authorKey string) bool {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	if _, ok := f.deleted[postID]; ok {
+		return true
+	}
+	pd, ok := f.pendingDeletes[postID]
+	return ok && pd.authorKey == authorKey
 }
 
 func (f *Forum) applyDelete(postID, authorKey string, msgJSON []byte) {

@@ -98,7 +98,8 @@ func (f *Forum) senkronYanitiHazirla(req syncRequest, postSiniri int) syncRespon
 			if f.rl.muted(d.AuthorKey) || f.authorBanned(d.AuthorKey) {
 				continue
 			}
-			if f.rl.allowDelete(d.AuthorKey) {
+			// Bilinen silme kotadan düşmez (bkz. silmeBiliniyor).
+			if !f.silmeBiliniyor(d.PostID, d.AuthorKey) && f.rl.allowDelete(d.AuthorKey) {
 				f.applyDelete(d.PostID, d.AuthorKey, []byte(tsJSON))
 			}
 			continue
@@ -278,8 +279,8 @@ func (f *Forum) senkronYanitiUygula(resp syncResponse) {
 	for _, tsJSON := range resp.Tombstones {
 		var d DeleteMsg
 		if json.Unmarshal([]byte(tsJSON), &d) == nil && !f.rl.muted(d.AuthorKey) && !f.authorBanned(d.AuthorKey) && verifyDeleteMsg(&d) {
-			// bkz. handleSyncStream'deki aynı kontrolün yorumu.
-			if f.rl.allowDelete(d.AuthorKey) {
+			// bkz. senkronYanitiHazirla'daki aynı kontrol.
+			if !f.silmeBiliniyor(d.PostID, d.AuthorKey) && f.rl.allowDelete(d.AuthorKey) {
 				f.applyDelete(d.PostID, d.AuthorKey, []byte(tsJSON))
 			}
 			continue
