@@ -61,8 +61,8 @@ type loginModel struct {
 	// formunkilerden ayrıdır: esc ile dönüldüğünde o form olduğu gibi kalır.
 	restoreCode      textinput.Model
 	restoreInputs    []textinput.Model // şifre, şifre tekrarı (bkz. geriSifre)
-	restoreFocus     int  // geriSifre, geriTekrar ya da geriSecim
-	restoreAyni      bool // diğer cihazdaki şifre kullanılır (güç kuralı aranmaz)
+	restoreFocus     int               // geriSifre, geriTekrar ya da geriSecim
+	restoreAyni      bool              // diğer cihazdaki şifre kullanılır (güç kuralı aranmaz)
 	restoreID        *stdcrypto.Identity
 	restoreAd        string // bu cihazda bilinen ad; yoksa boş (ağdan öğrenilir)
 	eslesme          kimlikEslesmesi
