@@ -194,8 +194,88 @@ func TestSilmeKotasi_EsCihazSikEsitleme(t *testing.T) {
 	}
 }
 
-// Kota yeni silmeler için hâlâ geçerli:saatte 20'den fazla farklı silme
-// reddedilir.
+// TestSilmeKotasi_KendiHesabimKotayaTakilmaz: kendi kimliğinle imzalı silme
+// yalnızca kendi cihazlarından gelebilir; kota (ör. eski hatanın diske
+// yazdığı dolu kota ya da yoğun deneme) onu durdurmaz. Kullanıcının
+// cihazlarında kota 18:21'de eski silmelerin tekrarıyla dolmuştu ve bir saat
+// boyunca öbür cihazdaki silmeler reddedildi.
+func TestSilmeKotasi_KendiHesabimKotayaTakilmaz(t *testing.T) {
+	ctx, iptal := context.WithCancel(context.Background())
+	defer iptal()
+	id, err := stdcrypto.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc, err := New(id, nil, filepath.Join(t.TempDir(), "pc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	telefon, err := New(id, nil, filepath.Join(t.TempDir(), "tel.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer telefon.Close()
+	esPC, err := pc.EsCihazSenkronBaslat(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer esPC.Close()
+	esTel, err := telefon.EsCihazSenkronBaslat(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer esTel.Close()
+	telAdres := fmt.Sprintf("127.0.0.1:%d", esTel.Port())
+	esitle := func() {
+		t.Helper()
+		if err := esPC.Senkronla(ctx, telAdres); err != nil {
+			t.Fatalf("eşitleme: %v", err)
+		}
+	}
+
+	benim := hex.EncodeToString(id.PublicKey())
+	for _, f := range []*Forum{pc, telefon} {
+		for i := 0; i < rlMaxDeletes; i++ {
+			f.rl.allowDelete(benim) // diskten yüklenen dolu kota
+		}
+	}
+	pPC, err := pc.CreatePost(ctx, "General", "PC'de açılıp silinecek", "metin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pTel, err := telefon.CreatePost(ctx, "General", "Telefonda açılıp silinecek", "metin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	esitle()
+	if err := pc.DeleteOwnPost(ctx, pPC.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := telefon.DeleteOwnPost(ctx, pTel.ID); err != nil {
+		t.Fatal(err)
+	}
+	esitle()
+	if telefon.PostByID(pPC.ID) != nil {
+		t.Error("PC'de silinen konu telefonda kaldı (kota kendi silmeni durdurdu)")
+	}
+	if pc.PostByID(pTel.ID) != nil {
+		t.Error("telefonda silinen konu PC'de kaldı (kota kendi silmeni durdurdu)")
+	}
+
+	// Ağdan (gossip) gelen kendi silmen de kotaya takılmaz.
+	ben := silmeYazari{pub: id.PublicKey(), priv: id.PrivateKey(), key: benim}
+	p3, _ := ben.konuVeSilme(t, 3)
+	pc.storePost(p3)
+	d := newSignedDelete(t, ben.priv, benim, p3.ID)
+	pc.handleMessage(envJSON(t, envelope{Type: "delete", Delete: d}))
+	if pc.PostByID(p3.ID) != nil {
+		t.Error("ağdan gelen kendi silmen kotaya takıldı")
+	}
+}
+
+// Kota başkalarının yeni silmeleri için hâlâ geçerli: saatte 20'den fazla
+// farklı silme reddedilir.
 func TestSilmeKotasi_YeniSilmelerHalaSinirli(t *testing.T) {
 	f := newTestForum(t)
 	y := yeniSilmeYazari(t)

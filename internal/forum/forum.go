@@ -440,7 +440,7 @@ func (f *Forum) handleMessage(data []byte) {
 		if f.silmeBiliniyor(d.PostID, d.AuthorKey) {
 			return
 		}
-		if !f.rl.allowDelete(d.AuthorKey) {
+		if !f.silmeKotasiIzin(d.AuthorKey) {
 			f.rl.recordViolation(d.AuthorKey)
 			return
 		}
@@ -980,6 +980,19 @@ func (f *Forum) silmeBiliniyor(postID, authorKey string) bool {
 	}
 	pd, ok := f.pendingDeletes[postID]
 	return ok && pd.authorKey == authorKey
+}
+
+// silmeKotasiIzin, authorKey'in yeni bir silmesinin uygulanıp
+// uygulanmayacağına karar verir. Bu düğümün kendi kimliğiyle imzalı silme
+// yalnızca kullanıcının kendi cihazlarından (aynı hesap) gelebilir ve
+// kotaya takılmaz: yoksa bir cihazda silinen konu öbüründe kalırdı (ör.
+// yoğun denemede ya da diskte dolu kalmış bir kotayla). Başkalarının
+// silmeleri saatlik kotaya tabidir (bkz. rlMaxDeletes).
+func (f *Forum) silmeKotasiIzin(authorKey string) bool {
+	if f.identity != nil && authorKey == hex.EncodeToString(f.identity.PublicKey()) {
+		return true
+	}
+	return f.rl.allowDelete(authorKey)
 }
 
 func (f *Forum) applyDelete(postID, authorKey string, msgJSON []byte) {
