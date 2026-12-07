@@ -25,10 +25,11 @@ gerekmez.
 ## Eklenti kurmak
 
 ```sh
+and eklenti kur site                                # AND'ın resmi bir eklentisi, adıyla
 and eklenti kur ./hava                              # bir klasörden
 and eklenti kur hava-1.0.0.zip                      # bir .zip ya da .tar.gz arşivinden
 and eklenti kur https://ornek.org/hava-1.0.0.zip --sha256 <yazarın-yayımladığı-özet>
-and eklenti liste                                   # AND'la gelenler ve dışarıdan kurulanlar
+and eklenti liste                                   # kurulu ve kurulabilecek eklentiler
 and eklenti dogrula hava-1.0.0.zip                  # kurmadan denetle
 and eklenti kaldir hava
 ```
@@ -45,7 +46,8 @@ SHA-256 özetlerini ve istediği izinleri gösterip onay ister (`-e`/`--evet` so
   dosya başlığından okunur; **kurarken hiçbir şey çalıştırılmaz.**
 - Arşivdeki yollar paketin dışına çıkamaz; bağlantılar, aygıt dosyaları ve 512 MB'ı aşan paketler
   reddedilir. https dışındaki adreslerden indirilmez.
-- AND'la gelen bir eklentinin adını taşıyan paket kurulmaz (ör. sahte bir `forum`).
+- Resmi bir eklentinin (`admin`, `DeltaX`, `ozel_chat`, `site`) ya da AND'ın klasöründeki bir
+  eklentinin adını taşıyan paket kurulmaz (ör. sahte bir `site`).
 
 Eklenti veri dizinindeki `eklentiler/<ad>/` klasörüne kurulur (Windows'ta `%APPDATA%\and\eklentiler`,
 Linux'ta `~/.config/and/eklentiler`, macOS'ta `~/Library/Application Support/and/eklentiler`); AND
@@ -463,7 +465,9 @@ değilsen bir hukukçuya danış.
 
 ## AND deposundaki eklentiler
 
-Bu depodaki eklentiler (`Eklentiler/`) AND'la birlikte gelir ve AND'ın sürümleriyle güncellenir.
+Bu depodaki eklentiler (`Eklentiler/`) AND'ın resmi eklentileridir: her sürümle tek tek yayımlanır,
+kullanıcı istediğini `and eklenti kur <ad>` ya da Ayarlar › Eklentiler ile kurar ve kurulanlar AND'ın
+sürümleriyle güncellenir.
 Kaynaktan derlerken her biri kendi klasörüne, `plugin.json`'ın yanına derlenir (bkz.
 [README.tr.md](README.tr.md#kaynaktan-derleme)). [Eklentiler/ornek](Eklentiler/ornek/) AND'ın iç
 paketlerini de kullanan daha ayrıntılı bir örnektir; yeni bir eklentiye `and eklenti yeni` ile başla.

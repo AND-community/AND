@@ -69,6 +69,8 @@ type Uygulama struct {
 	// baslatmaMu, bir eklentinin içeride iki kez başlatılmasını önler (bkz.
 	// icerideBaslat).
 	baslatmaMu sync.Mutex
+	// resmi, resmi eklentilerin kataloğu ve kurulumlarıdır (bkz. resmi.go).
+	resmi resmiDurum
 
 	// guncelleme, indirilen yeni sürümün bildirimidir (boşsa yok).
 	guncelleme atomic.Pointer[string]

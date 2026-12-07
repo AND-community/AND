@@ -60,11 +60,10 @@ type pluginsState struct {
 const stateFile = "plugins_state.json"
 
 func Discover() []Plugin {
-	exePath, err := os.Executable()
+	andDir, err := andDizini()
 	if err != nil {
 		return nil
 	}
-	andDir := filepath.Dir(exePath)
 
 	// Önce Eklentiler/ alt dizinlerini tara (her eklenti kendi klasöründe)
 	eklentilerDir := filepath.Join(andDir, "Eklentiler")

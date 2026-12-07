@@ -155,6 +155,14 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
   `UPDATE_SIGNING_KEY` sırrındadır. Genel anahtar dosyası varken sır eksikse ya da eşleşmiyorsa sürüm
   yayınlanmaz; böylece imzasız, dolayısıyla güncellenemeyen bir sürüm çıkmaz. Kurulum komutları
   `.github/workflows/release.yml`'deki "Özet dosyasını imzala" adımındadır.
+- **Resmi eklentiler** sürüm arşivine girmez; kullanıcı `and eklenti kur <ad>` ya da Ayarlar ›
+  Eklentiler ile kurar. AND yalnızca kendi sürümünün (gömülü sürüm etiketi) yayınından indirir: önce
+  `SHA256SUMS.txt`'nin imzasını doğrular, sonra eklentinin bu bilgisayar için derlenmiş dosyasını ve
+  manifest'ini o özetlere karşı denetler; tutmayan hiçbir şey diske yazılmaz. Program önce geçici bir
+  dosyaya iner, `plugin.json` en son yazılır; yarım kalan bir kurulum eklenti sayılmaz. Kurulabilecek
+  adlar koda gömülü bir listeyle (`pluginmgr.ResmiAdlar`) sınırlıdır; masaüstü arayüzü başka bir adı
+  ya da yol içeren bir adı reddeder. İmza anahtarı gömülü olmayan (kaynaktan derlenmiş) bir AND resmi
+  eklenti indirmez.
 - AND güncellenince aynı sürümle yayınlanan eklentiler de güncellenir; her eklenti dosyası ve manifest'i
   aynı (imzası doğrulanmış) `SHA256SUMS.txt`'ye karşı denetlenir. Ayrı depodaki DeltaX de
   sürüm iş akışında derlenip aynı sürüme konur. Sürümde dosyası olmayan eklentilere
@@ -242,8 +250,8 @@ Web sitelerinin "AND ile kaydol" düğmesi (bkz. `internal/webgiris`, `giris/PRO
   okunur. Arşivlerde paketin dışına çıkan yollar (`..`, mutlak yollar, sürücü harfleri, Windows aygıt
   adları), sembolik/sabit bağlantılar ve aygıt dosyaları reddedilir; açılmış boyut 512 MB, dosya sayısı
   4000 ile sınırlıdır. Adresten kurulum yalnızca https'tir (yönlendirmeler dahil); `--sha256` verilirse
-  arşivin özeti eşleşmelidir. AND'la gelen bir eklentinin adı (harf büyüklüğü fark etmeksizin)
-  dışarıdan kullanılamaz. Kurulan eklenti veri dizinindeki `eklentiler/<ad>/`'a gider;
+  arşivin özeti eşleşmelidir. Resmi eklentilerin ve AND'ın klasöründeki eklentilerin adları (harf
+  büyüklüğü fark etmeksizin) dışarıdan kullanılamaz. Kurulan eklenti veri dizinindeki `eklentiler/<ad>/`'a gider;
   `eklentiler/kurulumlar.json` programın ve `plugin.json`'ın SHA-256'sını tutar ve AND her başlatmadan
   önce ikisini yeniden denetler: kurulumdan sonra değişen (ya da kaydı olmayan) bir eklenti başlatılmaz.
   İlk kurulum aynı adla daha önce verilmiş izin onaylarını siler; güncelleme korur. AND'ın güncelleyicisi

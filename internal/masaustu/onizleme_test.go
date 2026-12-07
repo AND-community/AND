@@ -35,6 +35,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -51,6 +52,7 @@ import (
 	"github.com/lucian95511/and/internal/profile"
 	"github.com/lucian95511/and/internal/storage"
 	"github.com/lucian95511/and/internal/tui"
+	"github.com/lucian95511/and/internal/updater"
 	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/pluginapi/pluginapitest"
@@ -140,6 +142,11 @@ func TestOnizleme(t *testing.T) {
 		{Manifest: pluginapi.Manifest{Name: "admin", Label: "Yönetici Paneli", Version: "4.2.0", Author: "AND", Category: pluginapi.KategoriYonetim, Description: "Konu yönetimi, yasaklar ve moderatörler.", Permissions: []string{pluginapi.IzinModerasyon}}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "DeltaX", Label: "DeltaX", Version: "0.9.0", Author: "AND", Category: pluginapi.KategoriGelistirme, Description: "Eşler arası sürüm denetimi."}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "hava", Label: "Hava durumu", Version: "0.1.0", Author: "Ayşe"}, Enabled: false, Harici: true},
+	}
+	// ONIZLEME_RESMI: Ayarlar › Eklentiler'deki "Resmi eklentiler" bölümü
+	// sahte bir sürümle denenir (bkz. onizlemeResmi).
+	if os.Getenv("ONIZLEME_RESMI") != "" {
+		eklentiler = onizlemeResmi(t, eklentiler)
 	}
 	// ONIZLEME_TERMINAL, "--deneme" kipi olan bir eklenti programıdır (ör.
 	// "and eklenti yeni" iskeletinden derlenen): AND'ın içinde, Araçlar
@@ -459,4 +466,63 @@ func onizlemeWebGiris(t *testing.T, ben *stdcrypto.Identity) *webgiris.Servis {
 		}()
 	}
 	return wg
+}
+
+// onizlemeResmi, resmi eklentileri GitHub yerine sahte bir sürümden sunar:
+// Özel Chat ile Yönetici Paneli AND'ın Eklentiler klasöründe kuruludur
+// (Kaldır düğmesi), Site ile DeltaX kurulabilir. Kurulum, "Kuruluyor…"
+// görünsün diye iki saniye sürer.
+func onizlemeResmi(t *testing.T, eklentiler []pluginmgr.Plugin) []pluginmgr.Plugin {
+	andDir := t.TempDir()
+	t.Cleanup(pluginmgr.AndDiziniAyarla(andDir))
+	ek := ""
+	if runtime.GOOS == "windows" {
+		ek = ".exe"
+	}
+	yerlestir := func(dizin, ad string, manifest []byte) (string, error) {
+		klasor := filepath.Join(dizin, ad)
+		if err := os.MkdirAll(klasor, 0o755); err != nil {
+			return "", err
+		}
+		exe := filepath.Join(klasor, "and-plugin-"+ad+ek)
+		if err := os.WriteFile(exe, []byte("onizleme"), 0o755); err != nil {
+			return "", err
+		}
+		return exe, os.WriteFile(filepath.Join(klasor, "plugin.json"), manifest, 0o644)
+	}
+	var katalog []updater.ResmiEklenti
+	var kalan []pluginmgr.Plugin
+	for _, p := range eklentiler {
+		if p.Harici {
+			kalan = append(kalan, p)
+			continue
+		}
+		veri, err := json.Marshal(p.Manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		katalog = append(katalog, updater.ResmiEklenti{Ad: p.Name(), Manifest: veri})
+		if p.Name() == "ozel_chat" || p.Name() == "admin" {
+			if p.ExePath, err = yerlestir(filepath.Join(andDir, "Eklentiler"), p.Name(), veri); err != nil {
+				t.Fatal(err)
+			}
+			kalan = append(kalan, p)
+		}
+	}
+	resmiSurumuAl = func(context.Context) (*updater.ReleaseInfo, error) {
+		return &updater.ReleaseInfo{TagName: "v1.1.0"}, nil
+	}
+	resmiKatalogAl = func(context.Context, *updater.ReleaseInfo, []string) ([]updater.ResmiEklenti, error) {
+		return katalog, nil
+	}
+	resmiEklentiyiKur = func(_ context.Context, _ *updater.ReleaseInfo, ad, dizin string) (string, error) {
+		time.Sleep(2 * time.Second)
+		for _, k := range katalog {
+			if k.Ad == ad {
+				return yerlestir(dizin, ad, k.Manifest)
+			}
+		}
+		return "", fmt.Errorf("%s bu sürümde yok", ad)
+	}
+	return kalan
 }

@@ -53,8 +53,8 @@ A user's identity is an Ed25519 key pair derived from 128 bits of entropy (the e
 | Private messages | Direct P2P messages over a libp2p stream (`/and/dm/1.0.0`) |
 | File transfer | Resumable chunked transfer (`/and/file/2.0.0`) with a consent dialog |
 | Moderation | Flexible bans (1 hour to permanent) and unbans, delegable and revocable moderator certificates, an Admin Panel plugin and an audit history |
-| Dynamic plugins | Standalone programs with their own permissions; install one with `and plugin install` (folder, archive or https address) or write your own with the public SDK and `and plugin new` — see [PLUGINS.md](PLUGINS.md) |
-| Automatic updates | Official release builds update themselves in the background from GitHub Releases, together with the bundled plugins, only if the release's signature is valid; builds made from source never replace themselves |
+| Dynamic plugins | Standalone programs with their own permissions; the official plugins are optional and installed with one click in Settings › Plugins or with `and plugin install <name>`; others with `and plugin install` (folder, archive or https address), or write your own with the public SDK and `and plugin new` — see [PLUGINS.md](PLUGINS.md) |
+| Automatic updates | Official release builds update themselves in the background from GitHub Releases, together with the official plugins you installed, only if the release's signature is valid; builds made from source never replace themselves |
 | Desktop interface | The default: AND opens in its own window (WebView2 on Windows, the default browser elsewhere) and draws plugins that support it with its own components — see [Desktop interface](#desktop-interface) |
 | Terminal interface | Full-screen TUI built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) (`and --terminal`); AND, its plugins and the AND Search Engine share one design system (`ui`) |
 | Themes | 10 built-in themes (Classic, Turquoise, Night Purple, Amber, Forest, Rose, Ocean, Sunset, Lavender, Mono), a custom accent colour in the desktop interface, plus theme plugins; the chosen theme also applies to plugins and the VS Code panel |
@@ -230,10 +230,14 @@ Every release on the [Releases](https://github.com/AND-community/AND/releases) p
 archive for each platform: `AND-<version>-windows-amd64.zip`, `AND-<version>-linux-amd64.tar.gz`,
 `AND-<version>-linux-arm64.tar.gz`, `AND-<version>-darwin-amd64.tar.gz` and
 `AND-<version>-darwin-arm64.tar.gz`. Extract it anywhere and run `and` (`and.exe` on Windows) in the
-extracted folder; the moderation tool `andmod` and all the plugins (in `Eklentiler/`) are already in
-place. You can check a download against the release's `SHA256SUMS.txt`, and that file's signature
-(`SHA256SUMS.txt.sig`) against the public key in [SECURITY.md](SECURITY.md). A release build keeps
-itself and its plugins up to date automatically.
+extracted folder; the moderation tool `andmod` is next to it. The archive contains no plugins: install
+the ones you want from **Settings › Plugins › Official plugins** or with `and plugin install <name>`
+(`admin`, `DeltaX`, `ozel_chat`, `site`). AND downloads the plugin built for this computer from its
+own release, checks it against the signed `SHA256SUMS.txt` and puts it into `Eklentiler/<name>/` next
+to `and`, so that folder must be writable. You can check a download against the release's
+`SHA256SUMS.txt`, and that file's signature (`SHA256SUMS.txt.sig`) against the public key in
+[SECURITY.md](SECURITY.md). A release build keeps itself and the plugins you installed up to date
+automatically.
 
 ### Requirements
 
@@ -340,8 +344,9 @@ At startup AND looks in the `Eklentiler/*/` folders next to its own binary for a
 and an `and-plugin-<name>` binary (`<name>` is the `name` field of plugin.json). An
 `and-plugin-*` binary placed directly next to `and` is loaded only if a manifest with the same
 name sits beside it (`and-plugin-x.json`); a file without a manifest is never executed, for
-security reasons. Plugins you install yourself with `and plugin install` go into `eklentiler/` in
-the data directory instead (see [Installing plugins](#installing-plugins)).
+security reasons. Official plugins installed from Settings › Plugins or with `and plugin install
+<name>` go into this `Eklentiler/` folder; other plugins you install with `and plugin install` go
+into `eklentiler/` in the data directory instead (see [Installing plugins](#installing-plugins)).
 
 ### First run
 
@@ -675,7 +680,7 @@ standard library) and in the `dil/ceviriler/*.json` files. The Turkish source te
 text without a translation is shown in Turkish. In code, texts are marked with `dil.T("…")`,
 formatted ones with `dil.F("%d konu", n)` and package-level tables with `dil.K("…")`. The `dil`
 tests check that every marked text in the sources, every forum category and the names and
-descriptions of the bundled plugins are translated into all languages, and that the translations
+descriptions of the official plugins are translated into all languages, and that the translations
 carry the same format verbs (`%s`, `%d`); the `internal/tui` tests also draw the screens in every
 language and verify that the full-screen layout holds and that no Turkish text is left over. A
 skeleton of the missing translations of a new text is produced like this:
@@ -684,7 +689,7 @@ skeleton of the missing translations of a new text is produced like this:
 DIL_ISKELET=eksik.json go test ./dil -run Kapsam
 ```
 
-All bundled plugins (Forum, DeltaX, Özel Chat, Site, Admin Panel, Example Plugin) open in
+Forum and all of AND's own plugins (DeltaX, Özel Chat, Site, Admin Panel, Example Plugin) open in
 AND's language: AND passes the active language to the plugin it starts through `AND_DIL`, and the
 plugin calls `dil.OrtamdanAyarla()` at startup. Each plugin keeps its own catalog in its own
 folder:
@@ -906,7 +911,22 @@ The READMEs of the plugins inside this repository are in Turkish.
 
 ### Installing plugins
 
-Plugins that don't come with AND are installed from a folder, a `.zip`/`.tar.gz` archive or an https
+AND's official plugins (`admin`, `DeltaX`, `ozel_chat`, `site`) are optional and not part of the
+release archive. Install the ones you want with the **Install** button under Settings › Plugins ›
+Official plugins, or from the command line:
+
+```bash
+and plugin install site        # an official plugin, by name
+and plugin remove site
+```
+
+AND downloads the plugin from the release of the AND version you are running, checks it against the
+release's signed `SHA256SUMS.txt` and installs it into `Eklentiler/<name>/` next to `and`; it is then
+updated together with AND. Removing it deletes only the program; files the plugin saved itself are
+kept. Builds made from source can't install official plugins this way; build them as shown in
+[Building from source](#building-from-source).
+
+Other plugins are installed from a folder, a `.zip`/`.tar.gz` archive or an https
 address:
 
 ```bash
@@ -918,7 +938,7 @@ and plugin remove weather
 
 (`and eklenti kur`, `liste` and `kaldir` are the same commands under their Turkish names.) AND checks the
 package without running anything: the manifest, a program built for this computer (read from its file
-header), paths that stay inside the package, and a name that doesn't impersonate a bundled plugin. It
+header), paths that stay inside the package, and a name that doesn't impersonate an official plugin. It
 then shows the plugin, its author, SHA-256 hashes and requested permissions and asks for confirmation.
 Installed plugins live in `eklentiler/<name>/` in the data directory, so AND's own folder doesn't have to
 be writable; AND records the hashes of the program and `plugin.json` and refuses to start a plugin whose

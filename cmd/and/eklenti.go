@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -97,10 +98,21 @@ func eklentiKomutu(args []string, in io.Reader, out io.Writer) error {
 		if len(b.konum) != 1 {
 			return kullanim("kur", kaynakYeri(), "[--sha256 "+yer(dil.T("özet"))+"]", "[-e]")
 		}
+		// Resmi bir eklentinin adı (ve öyle bir klasör ya da dosya yoksa):
+		// AND'ın sürümünden kurulur.
+		if ad, ok := pluginmgr.ResmiAd(b.konum[0]); ok && b.sha256 == "" && !yolVar(b.konum[0]) {
+			return eklentiResmiKur(ad, b.evet, in, out)
+		}
 		return eklentiKur(b.konum[0], b, in, out)
 	case "kaldir", "kaldır", "remove", "uninstall":
 		if len(b.konum) != 1 {
 			return kullanim("kaldir", yer(dil.T("ad")), "[-e]")
+		}
+		if p, ok := kuruluResmi(b.konum[0]); ok {
+			return eklentiResmiKaldir(p, b.evet, in, out)
+		}
+		if ad, ok := pluginmgr.ResmiAd(b.konum[0]); ok && !resmiAdBaskaYerde(ad) {
+			return errors.New(dil.F("%s kurulu değil.", ad))
 		}
 		return eklentiKaldir(b.konum[0], b.evet, in, out)
 	case "dogrula", "doğrula", "check":
@@ -143,10 +155,11 @@ func eklentiYardimi() string {
 		dil.T("Komutların Türkçe ve İngilizce adları aynı işi görür: liste = list, kur = install, kaldir = remove, dogrula = check, yeni = new."),
 		"",
 		satir(k("liste"), dil.T("kurulu eklentileri listeler")),
+		satir(k("kur", yer(dil.T("ad"))), dil.F("resmi bir eklentiyi kurar: %s", strings.Join(pluginmgr.ResmiAdlar, ", "))),
 		satir(k("kur", kaynakYeri()), dil.T("dışarıdan bir eklenti kurar ya da günceller")),
 		satir("    --sha256 "+yer(dil.T("özet")), dil.T("arşivin yayımlanan SHA-256 özetiyle eşleşmesini ister")),
 		satir("    -e, --evet, -y, --yes", dil.T("onay sormaz")),
-		satir(k("kaldir", yer(dil.T("ad"))), dil.T("dışarıdan kurulmuş bir eklentiyi kaldırır")),
+		satir(k("kaldir", yer(dil.T("ad"))), dil.T("kurulu bir eklentiyi kaldırır")),
 		satir(k("dogrula", kaynakYeri()), dil.T("bir paketi kurmadan denetler")),
 		satir(k("yeni", yer(dil.T("ad")), "["+dil.T("klasör")+"]"), dil.T("yeni bir eklenti projesi oluşturur")),
 		satir("    --modul "+yer(dil.T("yol")), dil.F("Go modül yolu (varsayılan %s)", "example.com/"+yer(dil.T("ad")))),
@@ -193,7 +206,18 @@ func eklentiListe(out io.Writer) error {
 		_ = tw.Flush()
 	}
 	if len(yerlesik) > 0 {
-		tablo(dil.T("AND'la gelen eklentiler:"), yerlesik)
+		tablo(dil.T("AND'ın Eklentiler klasöründekiler:"), yerlesik)
+		fmt.Fprintln(out)
+	}
+	var kurulabilir []string
+	for _, ad := range pluginmgr.ResmiAdlar {
+		if !slices.ContainsFunc(yerlesik, func(p pluginmgr.Plugin) bool { return p.Name() == ad }) {
+			kurulabilir = append(kurulabilir, ad)
+		}
+	}
+	if len(kurulabilir) > 0 {
+		fmt.Fprintln(out, dil.F("Kurulabilecek resmi eklentiler: %s (kurmak için: %s)",
+			strings.Join(kurulabilir, ", "), pluginmgr.Komut("kur", yer(dil.T("ad")))))
 		fmt.Fprintln(out)
 	}
 	if len(harici) == 0 {

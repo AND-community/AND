@@ -95,6 +95,7 @@
     goz: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
     gozKapali: "M17.94 17.94A10.1 10.1 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24M3 3l18 18",
     masaustu: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zM8 21h8M12 17v4",
+    indir: "M12 4v11M7 10l5 5 5-5M5 20h14",
   };
 
   function svgEl(etiket, ozellik, ...cocuklar) {
@@ -2934,6 +2935,30 @@
 
   async function eklentilerSekmesi(ic) {
     const [r, h] = await Promise.all([api("/api/eklentiler"), api("/api/harici").catch(() => null)]);
+    const menuyuYenile = (menu) => {
+      D.oturum.menu = menu || [];
+      gezinmeCiz();
+      bildirimleriYukle();
+    };
+    // Resmi bir eklenti kaldırılırken açıksa önce kapatılır.
+    const kaldir = async (e, dugme) => {
+      const evet = await onayla(tf("%s kaldırılsın mı?", e.etiket),
+        t("Eklenti bu bilgisayardan silinir; kendi kaydettiği dosyalar kalır. İstediğin zaman Resmi eklentiler bölümünden yeniden kurabilirsin."),
+        tb("kaldır"), true);
+      if (!evet) return;
+      dugme.disabled = true;
+      try {
+        await terminaliAt(e.ad);
+        arayuzuAt(e.ad);
+        const s = await api("/api/eklenti/kaldir", { ad: e.ad });
+        menuyuYenile(s.menu);
+        bildir(s.mesaj, "iyi");
+        sayfaCiz();
+      } catch (err) {
+        dugme.disabled = false;
+        bildir(err.message, "hata");
+      }
+    };
     const kart = (e) => {
       const anahtar = el("input", { type: "checkbox", checked: e.etkin, "aria-label": t("Etkin") });
       anahtar.addEventListener("change", async () => {
@@ -2954,6 +2979,8 @@
           bildir(err.message, "hata");
         }
       });
+      const kaldirDugmesi = e.resmi ? el("button", { class: "dugme kucuk tehlike", title: tb("kaldır") }, tb("kaldır")) : null;
+      if (kaldirDugmesi) kaldirDugmesi.addEventListener("click", () => kaldir(e, kaldirDugmesi));
       return el("div", { class: "eklenti-karti" },
         el("div", { class: "eklenti-simgesi" }, ikon(kategoriIkonu(e.kategoriKodu))),
         el("div", { class: "bilgi" },
@@ -2963,8 +2990,40 @@
           e.izinler && e.izinler.length ? el("div", { class: "izinler" }, e.izinler.map((iz) => el("span", { class: "rozet kategori", title: iz.aciklama }, iz.baslik))) : null),
         el("div", { class: "islemler" },
           el("label", { class: "anahtar" }, anahtar, el("span")),
-          e.etkin && !e.tema ? el("button", { class: "dugme kucuk", on: { click: () => eklentiGoster(e.ad) } }, ikon(kategoriIkonu(e.kategoriKodu)), tb("aç")) : null));
+          e.etkin && !e.tema ? el("button", { class: "dugme kucuk", on: { click: () => eklentiGoster(e.ad) } }, ikon(kategoriIkonu(e.kategoriKodu)), tb("aç")) : null,
+          kaldirDugmesi));
     };
+    // Resmi eklentiler AND'la gelmez; kullanıcı istediğini buradan kurar.
+    // Liste GitHub'dan geldiği için sekme beklemeden çizilir, liste sonra dolar.
+    const resmiKart = (e) => {
+      const dugme = el("button", { class: "dugme kucuk birincil" }, ikon("indir"), tb("kur"));
+      dugme.addEventListener("click", async () => {
+        dugme.disabled = true;
+        bosalt(dugme, ikon("indir"), t("Kuruluyor…"));
+        try {
+          const s = await api("/api/eklenti/kur", { ad: e.ad });
+          menuyuYenile(s.menu);
+          bildir(s.mesaj, "iyi");
+          sayfaCiz();
+        } catch (err) {
+          dugme.disabled = false;
+          bosalt(dugme, ikon("indir"), tb("kur"));
+          bildir(err.message, "hata");
+        }
+      });
+      return el("div", { class: "eklenti-karti" },
+        el("div", { class: "eklenti-simgesi" }, ikon(kategoriIkonu(e.kategoriKodu))),
+        el("div", { class: "bilgi" },
+          el("div", { class: "ad" }, e.etiket),
+          el("div", { class: "ust-bilgi" }, [e.surum && "v" + e.surum, e.kategori].filter(Boolean).join(" · ")),
+          e.aciklama ? el("p", { class: "aciklama" }, e.aciklama) : null,
+          e.izinler && e.izinler.length ? el("div", { class: "izinler" }, e.izinler.map((iz) => el("span", { class: "rozet kategori", title: iz.aciklama }, iz.baslik))) : null),
+        el("div", { class: "islemler" }, dugme));
+    };
+    const resmiListesi = el("div", { class: "kutu kutu-ic soluk" }, t("Resmi eklentiler yükleniyor…"));
+    const resmiBolumu = el("div", { class: "bolum" }, el("h3", null, t("Resmi eklentiler")),
+      el("p", { class: "paragraf soluk" }, t("AND geliştiricilerinin yayımladığı eklentiler. İstediğini kur: AND onu kendi sürümünün yayınından indirir, imzasını doğrular ve kendisiyle birlikte günceller.")),
+      resmiListesi);
     // Kategoriler sütunlara akar (gazete sütunu gibi): geniş pencerede yan
     // yana dizilir, sayfanın sağı boş kalmaz.
     bosalt(ic, h && h.var ? hariciBolumu(h) : null, el("div", { class: "bolum" }, el("h3", null, t("Kurulu eklentiler")),
@@ -2973,7 +3032,19 @@
         ? el("div", { class: "eklenti-akisi" }, bolumle(r.eklentiler).map((g) => el("div", { class: "eklenti-bolumu" },
           el("h4", null, ikon(kategoriIkonu(g.ogeler[0].kategoriKodu)), g.kategori, el("span", { class: "sayi" }, String(g.ogeler.length))),
           el("div", { class: "kutu" }, g.ogeler.map(kart)))))
-        : bosDurum("eklenti", t("Eklenti yok"))));
+        : bosDurum("eklenti", t("Eklenti yok"), t("Aşağıdaki resmi eklentilerden istediğini kurabilirsin."))),
+      resmiBolumu);
+    let rr;
+    try {
+      rr = await api("/api/eklentiler/resmi");
+    } catch (err) {
+      rr = { eklentiler: [], hata: err.message };
+    }
+    if (!resmiListesi.isConnected) return;
+    const kurulabilir = rr.eklentiler.filter((e) => !e.kurulu);
+    resmiListesi.replaceWith(rr.hata ? el("div", { class: "kutu kutu-ic soluk" }, rr.hata)
+      : kurulabilir.length ? el("div", { class: "kutu" }, kurulabilir.map(resmiKart))
+        : el("div", { class: "kutu kutu-ic soluk" }, t("Bütün resmi eklentiler kurulu.")));
   }
 
   function kvSatiri(s) {

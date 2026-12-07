@@ -27,10 +27,11 @@ same as `and eklenti kur`).
 ## Installing a plugin
 
 ```sh
+and plugin install site                               # one of AND's official plugins, by name
 and plugin install ./weather                          # from a folder
 and plugin install weather-1.0.0.zip                  # from a .zip or .tar.gz archive
 and plugin install https://example.org/weather-1.0.0.zip --sha256 <hash-published-by-the-author>
-and plugin list                                       # bundled and externally installed plugins
+and plugin list                                       # installed and installable plugins
 and plugin check weather-1.0.0.zip                    # inspect without installing
 and plugin remove weather
 ```
@@ -46,7 +47,8 @@ program's platform, the SHA-256 hashes and the permissions it asks for, and asks
   header; **nothing is executed while installing.**
 - Paths in the archive cannot point outside the package; links, device files and packages over 512 MB
   are rejected. Downloads use https only.
-- A package that uses the name of a plugin bundled with AND is refused (e.g. a fake `forum`).
+- A package that uses the name of an official plugin (`admin`, `DeltaX`, `ozel_chat`, `site`) or of a
+  plugin in AND's own folder is refused (e.g. a fake `site`).
 
 The plugin is installed into `eklentiler/<name>/` in the data directory (`%APPDATA%\and\eklentiler` on
 Windows, `~/.config/and/eklentiler` on Linux, `~/Library/Application Support/and/eklentiler` on macOS),
@@ -353,7 +355,7 @@ off in Settings or AND is not running, requests fail with a connection error.
 ## Look and feel
 
 Don't hand-pick colours and boxes; use the `ui` package. It is painted with AND's active theme and every
-bundled plugin uses it.
+official plugin uses it.
 
 ```go
 if theme, err := client.GetTheme(); err == nil {
@@ -470,7 +472,9 @@ and only uses the API over HTTP may be considered a separate work; if in doubt, 
 
 ## Plugins in AND's repository
 
-The plugins in this repository (`Eklentiler/`) come with AND and are updated with AND's releases. When
+The plugins in this repository (`Eklentiler/`) are AND's official plugins: each release publishes them
+separately, users install the ones they want with `and plugin install <name>` or Settings › Plugins,
+and installed ones are updated with AND's releases. When
 building from source, each is built into its own folder next to its `plugin.json` (see
 [README.md](README.md#building-from-source)). [Eklentiler/ornek](Eklentiler/ornek/) is a more detailed
 example that also uses AND's internal packages; start a new plugin with `and plugin new`.

@@ -62,10 +62,11 @@ func KullaniciDizini(dataDir string) string {
 	return filepath.Join(dataDir, kullaniciDizinAdi)
 }
 
-// yerlesikAdlar, AND'la birlikte gelen eklentilerin adlarıdır; testler
-// değiştirir.
+// yerlesikAdlar, dışarıdan kurulan bir eklentinin alamayacağı adlardır:
+// resmi eklentilerin adları (kurulu olmasalar da) ve AND'ın yanındaki
+// Eklentiler/ klasöründe bulunanlar; testler değiştirir.
 var yerlesikAdlar = func() []string {
-	var adlar []string
+	adlar := append([]string(nil), ResmiAdlar...)
 	for _, p := range Discover() {
 		adlar = append(adlar, p.Name())
 	}
@@ -119,7 +120,7 @@ func Kur(dataDir string, p *Paket) (k Kurulum, guncelleme bool, err error) {
 	ad := p.Manifest.Name
 	for _, y := range yerlesikAdlar() {
 		if strings.EqualFold(y, ad) {
-			return Kurulum{}, false, errors.New(dil.F("%s adlı bir eklenti AND'la birlikte geliyor; aynı adla dışarıdan eklenti kurulamaz", ad))
+			return Kurulum{}, false, errors.New(dil.F("%s adı AND'ın kendi eklentilerinden birine ait; aynı adla dışarıdan eklenti kurulamaz", ad))
 		}
 	}
 	kayitlar := Kurulumlar(dataDir)
@@ -216,7 +217,7 @@ func Kaldir(dataDir, ad string) error {
 	if _, ok := kayitlar[ad]; !ok {
 		for _, y := range yerlesikAdlar() {
 			if strings.EqualFold(y, ad) {
-				return errors.New(dil.F("%s AND'la birlikte geliyor ve kaldırılamaz; Ayarlar › Eklentiler'den kapatabilirsin", y))
+				return errors.New(dil.F("%s AND'ın kendi klasöründe duruyor; bu komut onu kaldıramaz, Ayarlar › Eklentiler'den kapatabilirsin", y))
 			}
 		}
 		return ErrKuruluDegil
@@ -312,7 +313,8 @@ func discoverHarici(dataDir string, yerlesik []Plugin) []Plugin {
 				break
 			}
 		}
-		if cakisiyor || yerlesikEklentiMi(ad) || !GecerliAd(ad) || filepath.Base(k.Program) != k.Program {
+		_, resmi := ResmiAd(ad)
+		if cakisiyor || resmi || yerlesikEklentiMi(ad) || !GecerliAd(ad) || filepath.Base(k.Program) != k.Program {
 			continue
 		}
 		klasor := filepath.Join(dizin, ad)

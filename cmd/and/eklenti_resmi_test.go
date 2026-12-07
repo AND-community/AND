@@ -1,0 +1,129 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/lucian95511/and/internal/pluginmgr"
+	"github.com/lucian95511/and/internal/updater"
+)
+
+// resmiTestOrtami, AND'ın klasörünü geçici bir klasör yapar ve GitHub yerine
+// "site" eklentisini sunan sahte bir sürüm kurar.
+func resmiTestOrtami(t *testing.T, surumHatasi error) string {
+	t.Helper()
+	eklentiTestOrtami(t)
+	andDir := t.TempDir()
+	geriAl := pluginmgr.AndDiziniAyarla(andDir)
+	eskiSurum, eskiKatalog, eskiKur := resmiSurumuAl, resmiKatalogAl, resmiEklentiyiKur
+	resmiSurumuAl = func(context.Context) (*updater.ReleaseInfo, error) {
+		if surumHatasi != nil {
+			return nil, surumHatasi
+		}
+		return &updater.ReleaseInfo{TagName: "v9.0.0"}, nil
+	}
+	resmiKatalogAl = func(_ context.Context, _ *updater.ReleaseInfo, adlar []string) ([]updater.ResmiEklenti, error) {
+		if len(adlar) != 1 || adlar[0] != "site" {
+			return nil, nil
+		}
+		return []updater.ResmiEklenti{{Ad: "site", Manifest: []byte(`{"name":"site","label":"Site","version":"1.0.0","description":"Kişisel site","permissions":["site"]}`)}}, nil
+	}
+	resmiEklentiyiKur = func(_ context.Context, _ *updater.ReleaseInfo, ad, dizin string) (string, error) {
+		klasor := filepath.Join(dizin, ad)
+		if err := os.MkdirAll(klasor, 0o755); err != nil {
+			return "", err
+		}
+		ek := ""
+		if runtime.GOOS == "windows" {
+			ek = ".exe"
+		}
+		exe := filepath.Join(klasor, "and-plugin-"+ad+ek)
+		if err := os.WriteFile(exe, []byte("program"), 0o755); err != nil {
+			return "", err
+		}
+		return exe, os.WriteFile(filepath.Join(klasor, "plugin.json"), []byte(`{"name":"site","label":"Site","version":"1.0.0"}`), 0o644)
+	}
+	t.Cleanup(func() {
+		resmiSurumuAl, resmiKatalogAl, resmiEklentiyiKur = eskiSurum, eskiKatalog, eskiKur
+		geriAl()
+	})
+	return andDir
+}
+
+func TestEklentiKomutu_ResmiKurListeKaldir(t *testing.T) {
+	andDir := resmiTestOrtami(t, nil)
+	klasor := filepath.Join(andDir, "Eklentiler", "site")
+
+	cikti, err := eklentiCalistir(t, "", "liste")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icermeli(t, cikti, "Kurulabilecek resmi eklentiler: admin, DeltaX, ozel_chat, site")
+
+	cikti, err = eklentiCalistir(t, "h\n", "kur", "Site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icermeli(t, cikti, "Site (site) v1.0.0", "AND v9.0.0 resmi sürümü", "Kurulsun mu?", "Kurulmadı.")
+	if _, err := os.Stat(klasor); !os.IsNotExist(err) {
+		t.Fatal("onaysız kurulum yapılmamalı")
+	}
+
+	cikti, err = eklentiCalistir(t, "", "kur", "site", "-e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icermeli(t, cikti, "✓ site kuruldu: "+klasor, "ilk açtığında sorulacak")
+
+	cikti, err = eklentiCalistir(t, "", "liste")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icermeli(t, cikti, "AND'ın Eklentiler klasöründekiler:", "site", "Kurulabilecek resmi eklentiler: admin, DeltaX, ozel_chat (")
+	cikti, err = eklentiCalistir(t, "", "kur", "site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icermeli(t, cikti, "site zaten kurulu.")
+
+	cikti, err = eklentiCalistir(t, "", "kaldir", "site", "-e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icermeli(t, cikti, "✓ site kaldırıldı.")
+	if _, err := os.Stat(klasor); !os.IsNotExist(err) {
+		t.Fatal("klasör silinmeli")
+	}
+	if _, err := eklentiCalistir(t, "", "kaldir", "site", "-e"); err == nil || !strings.Contains(err.Error(), "site kurulu değil.") {
+		t.Fatalf("kurulu olmayan resmi eklenti: %v", err)
+	}
+}
+
+func TestEklentiKomutu_ResmiKaynaktanDerlenmis(t *testing.T) {
+	resmiTestOrtami(t, updater.ErrResmiSurumDegil)
+	_, err := eklentiCalistir(t, "", "kur", "site", "-e")
+	if err == nil || !strings.Contains(err.Error(), "hazır sürüm") {
+		t.Fatalf("kaynaktan derlenmiş AND resmi eklenti kuramaz demeli: %v", err)
+	}
+}
+
+func TestEklentiKomutu_ResmiYayimlanmamis(t *testing.T) {
+	resmiTestOrtami(t, nil)
+	_, err := eklentiCalistir(t, "", "kur", "admin", "-e")
+	if err == nil || !strings.Contains(err.Error(), "yayımlanmamış") {
+		t.Fatalf("sürümde olmayan eklenti: %v", err)
+	}
+}
+
+func TestEklentiKomutu_YardimResmi(t *testing.T) {
+	eklentiTestOrtami(t)
+	cikti, err := eklentiCalistir(t, "", "yardim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icermeli(t, cikti, "kur <ad>", "resmi bir eklentiyi kurar: admin, DeltaX, ozel_chat, site")
+}

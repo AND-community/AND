@@ -345,6 +345,16 @@ var arayuzKaynaklari = []string{
 	dil.K("Bilgisayarın güvenlik duvarı AND için izin sorarsa izin ver."),
 	dil.K("Bilgisayarında AND açık olmalı (şifrenle giriş yapılmış)."),
 	dil.K("İki cihaz aynı Wi-Fi'a bağlı olmalı."),
+	dil.K("%s kaldırılsın mı?"),
+	dil.K("Eklenti bu bilgisayardan silinir; kendi kaydettiği dosyalar kalır. İstediğin zaman Resmi eklentiler bölümünden yeniden kurabilirsin."),
+	dil.K("kaldır"),
+	dil.K("kur"),
+	dil.K("Kuruluyor…"),
+	dil.K("Resmi eklentiler yükleniyor…"),
+	dil.K("Resmi eklentiler"),
+	dil.K("AND geliştiricilerinin yayımladığı eklentiler. İstediğini kur: AND onu kendi sürümünün yayınından indirir, imzasını doğrular ve kendisiyle birlikte günceller."),
+	dil.K("Aşağıdaki resmi eklentilerden istediğini kurabilirsin."),
+	dil.K("Bütün resmi eklentiler kurulu."),
 }
 
 // arayuzMetinleri, arayüz metinlerinin etkin dildeki karşılıklarıdır.

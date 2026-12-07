@@ -53,8 +53,8 @@ Kullanıcı kimliği bir BIP-39 anımsatıcısından (12 sözcük) türetilen Ed
 | Özel mesajlaşma | libp2p stream (`/and/dm/1.0.0`) üzerinden P2P doğrudan mesaj |
 | Dosya aktarımı | Yeniden başlatılabilir parçalı aktarım (`/and/file/2.0.0`); onay isteği dialog'u |
 | Moderasyon sistemi | Esnek süreli (1 saat–ömür boyu) ban/unban, devredilebilir/iptal edilebilir moderatör sertifikaları, Yönetici Paneli eklentisi + denetim geçmişi |
-| Dinamik eklenti sistemi | Kendi izinleriyle çalışan bağımsız programlar; `and eklenti kur` ile kur (klasör, arşiv ya da https adresi) ya da herkese açık SDK ve `and eklenti yeni` ile kendin yaz — bkz. [EKLENTILER.md](EKLENTILER.md) |
-| Otomatik güncelleme | Resmi sürümler GitHub Releases'tan, paketle gelen eklentilerle birlikte, yalnızca sürümün imzası doğrulanırsa arka planda güncellenir; kaynaktan derlenenler kendini hiç değiştirmez |
+| Dinamik eklenti sistemi | Kendi izinleriyle çalışan bağımsız programlar; resmi eklentiler isteğe bağlıdır, Ayarlar › Eklentiler'den tek tıkla ya da `and eklenti kur <ad>` ile kurulur; diğerleri `and eklenti kur` ile (klasör, arşiv ya da https adresi), ya da herkese açık SDK ve `and eklenti yeni` ile kendin yaz — bkz. [EKLENTILER.md](EKLENTILER.md) |
+| Otomatik güncelleme | Resmi sürümler GitHub Releases'tan, kurduğun resmi eklentilerle birlikte, yalnızca sürümün imzası doğrulanırsa arka planda güncellenir; kaynaktan derlenenler kendini hiç değiştirmez |
 | Masaüstü arayüzü | Varsayılan: AND kendi penceresinde açılır (Windows'ta WebView2, öteki sistemlerde varsayılan tarayıcı) ve destekleyen eklentileri kendi bileşenleriyle çizer — bkz. [Masaüstü arayüzü](#masaüstü-arayüzü) |
 | Terminal arayüzü | [Bubbletea](https://github.com/charmbracelet/bubbletea) tabanlı, tam ekran TUI (`and --terminal`); AND, eklentiler ve AND Arama Motoru aynı tasarım sistemini paylaşır (`ui`) |
 | Temalar | 10 yerleşik tema (Klasik, Turkuaz, Gece Moru, Kehribar, Orman, Gül, Okyanus, Gün Batımı, Lavanta, Mono), masaüstü arayüzünde özel vurgu rengi + tema eklentileri; seçilen tema eklentilere ve VS Code paneline de yansır |
@@ -229,10 +229,14 @@ AND ağdan gelen her şeyi güvenilmez kabul eder ve tek bir hatanın bütün d�
 açılıp çalıştırılmaya hazır bir arşiv bulunur: `AND-<sürüm>-windows-amd64.zip`,
 `AND-<sürüm>-linux-amd64.tar.gz`, `AND-<sürüm>-linux-arm64.tar.gz`, `AND-<sürüm>-darwin-amd64.tar.gz`
 ve `AND-<sürüm>-darwin-arm64.tar.gz`. Arşivi herhangi bir yere aç ve açılan klasördeki `and`'ı
-(Windows'ta `and.exe`) çalıştır; moderasyon aracı `andmod` ve bütün eklentiler (`Eklentiler/` içinde)
-zaten yerindedir. İndirdiğin dosyayı sürümün `SHA256SUMS.txt`'sine, o dosyanın imzasını
-(`SHA256SUMS.txt.sig`) da [SECURITY.md](SECURITY.md)'deki genel anahtara karşı denetleyebilirsin. Hazır
-bir sürüm kendini ve eklentilerini otomatik olarak güncel tutar.
+(Windows'ta `and.exe`) çalıştır; moderasyon aracı `andmod` da yanındadır. Arşivde eklenti yoktur:
+istediklerini **Ayarlar › Eklentiler › Resmi eklentiler** bölümünden ya da `and eklenti kur <ad>` ile
+kur (`admin`, `DeltaX`, `ozel_chat`, `site`). AND eklentinin bu bilgisayar için derlenmiş hâlini kendi
+sürümünün yayınından indirir, imzalı `SHA256SUMS.txt`'ye karşı doğrular ve `and`'ın yanındaki
+`Eklentiler/<ad>/` klasörüne koyar; bu yüzden o klasöre yazılabilmelidir. İndirdiğin dosyayı sürümün
+`SHA256SUMS.txt`'sine, o dosyanın imzasını (`SHA256SUMS.txt.sig`) da [SECURITY.md](SECURITY.md)'deki
+genel anahtara karşı denetleyebilirsin. Hazır bir sürüm kendini ve kurduğun eklentileri otomatik
+olarak güncel tutar.
 
 ### Gereksinimler
 
@@ -338,8 +342,9 @@ AND başlangıçta kendi binary'sinin yanındaki `Eklentiler/*/` klasörlerinde 
 `and-plugin-<ad>` çiftini bulur (`<ad>`, plugin.json'daki `name` alanı). `and`'ın yanına
 doğrudan konan bir `and-plugin-*` binary'si yalnızca yanında aynı adlı bir manifest varsa
 (`and-plugin-x.json`) yüklenir; manifesti olmayan bir dosya güvenlik gereği hiç çalıştırılmaz.
-`and eklenti kur` ile kurduğun eklentiler ise veri dizinindeki `eklentiler/` klasörüne gider (bkz.
-[Eklenti kurmak](#eklenti-kurmak)).
+Ayarlar › Eklentiler'den ya da `and eklenti kur <ad>` ile kurulan resmi eklentiler bu `Eklentiler/`
+klasörüne, `and eklenti kur` ile kurduğun diğer eklentiler ise veri dizinindeki `eklentiler/`
+klasörüne gider (bkz. [Eklenti kurmak](#eklenti-kurmak)).
 
 ### İlk çalıştırma
 
@@ -653,7 +658,7 @@ Intelligence" diye gösterilir — farklı dillerdeki eşler aynı konuları gö
 dosyalarındadır. Türkçe kaynak metin anahtardır; çevirisi olmayan bir metin Türkçe gösterilir.
 Kodda metinler `dil.T("…")`, biçimli olanlar `dil.F("%d konu", n)`, paket düzeyindeki tablolar
 `dil.K("…")` ile işaretlenir. `dil` testleri, kaynaklardaki her işaretli metnin, her forum
-kategorisinin ve paketle gelen eklentilerin ad/açıklamalarının bütün dillerde çevrildiğini ve
+kategorisinin ve resmi eklentilerin ad/açıklamalarının bütün dillerde çevrildiğini ve
 çevirilerin aynı biçim fiillerini (`%s`, `%d`) taşıdığını denetler; `internal/tui` testleri de
 ekranları her dilde çizip tam ekran düzeninin bozulmadığını ve Türkçe metin kalmadığını
 doğrular. Yeni bir metnin eksik çevirilerinin iskeleti şöyle alınır:
@@ -662,7 +667,7 @@ doğrular. Yeni bir metnin eksik çevirilerinin iskeleti şöyle alınır:
 DIL_ISKELET=eksik.json go test ./dil -run Kapsam
 ```
 
-Paketle gelen bütün eklentiler (Forum, DeltaX, Özel Chat, Site, Yönetici Paneli,
+Forum ve AND'ın kendi eklentilerinin hepsi (DeltaX, Özel Chat, Site, Yönetici Paneli,
 Örnek Eklenti) AND'ın diliyle açılır: AND etkin dili başlattığı eklentiye `AND_DIL` ile iletir,
 eklenti açılışta `dil.OrtamdanAyarla()` çağırır. Her eklentinin kendi kataloğu kendi klasöründedir:
 
@@ -889,8 +894,22 @@ otomatik/hatalı bir kullanımda devreye girip `429 Too Many Requests` döner.
 
 ### Eklenti kurmak
 
-AND'la gelmeyen eklentiler bir klasörden, `.zip`/`.tar.gz` arşivinden ya da bir https adresinden
-kurulur:
+AND'ın resmi eklentileri (`admin`, `DeltaX`, `ozel_chat`, `site`) isteğe bağlıdır ve sürüm arşivinde
+gelmez. İstediklerini Ayarlar › Eklentiler › Resmi eklentiler altındaki **Kur** düğmesiyle ya da komut
+satırından kur:
+
+```bash
+and eklenti kur site        # resmi bir eklenti, adıyla
+and eklenti kaldir site
+```
+
+AND eklentiyi çalışan AND sürümünün yayınından indirir, sürümün imzalı `SHA256SUMS.txt`'sine karşı
+doğrular ve `and`'ın yanındaki `Eklentiler/<ad>/` klasörüne kurar; eklenti bundan sonra AND'la birlikte
+güncellenir. Kaldırmak yalnızca programı siler; eklentinin kendi kaydettiği dosyalar kalır. Kaynaktan
+derlenen AND resmi eklentileri bu yolla kuramaz; onları [Kaynaktan derleme](#kaynaktan-derleme)'deki
+gibi derle.
+
+Diğer eklentiler bir klasörden, `.zip`/`.tar.gz` arşivinden ya da bir https adresinden kurulur:
 
 ```bash
 and eklenti kur hava-1.0.0.zip
@@ -901,7 +920,7 @@ and eklenti kaldir hava
 
 (İngilizce adları da çalışır: `and plugin install`, `list`, `remove`.) AND paketi hiçbir şey
 çalıştırmadan denetler: manifest, bu bilgisayar için derlenmiş bir program (dosya başlığından okunur),
-paketin dışına çıkmayan yollar ve AND'la gelen bir eklentiyi taklit etmeyen bir ad. Sonra eklentiyi,
+paketin dışına çıkmayan yollar ve resmi bir eklentiyi taklit etmeyen bir ad. Sonra eklentiyi,
 yazarını, SHA-256 özetlerini ve istediği izinleri gösterip onay ister. Kurulan eklentiler veri
 dizinindeki `eklentiler/<ad>/` klasöründedir, bu yüzden AND'ın kendi klasörüne yazma izni gerekmez. AND
 programın ve `plugin.json`'ın özetlerini kaydeder; kurulduktan sonra dosyaları değişen bir eklentiyi

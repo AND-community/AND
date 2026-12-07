@@ -32,15 +32,18 @@ type izinOzeti struct {
 }
 
 type eklentiBilgisi struct {
-	Ad       string      `json:"ad"`
-	Etiket   string      `json:"etiket"`
-	Aciklama string      `json:"aciklama,omitempty"`
-	Surum    string      `json:"surum,omitempty"`
-	Yazar    string      `json:"yazar,omitempty"`
-	Etkin    bool        `json:"etkin"`
-	Harici   bool        `json:"harici,omitempty"`
-	Tema     bool        `json:"tema,omitempty"`
-	Izinler  []izinOzeti `json:"izinler,omitempty"`
+	Ad       string `json:"ad"`
+	Etiket   string `json:"etiket"`
+	Aciklama string `json:"aciklama,omitempty"`
+	Surum    string `json:"surum,omitempty"`
+	Yazar    string `json:"yazar,omitempty"`
+	Etkin    bool   `json:"etkin"`
+	Harici   bool   `json:"harici,omitempty"`
+	// Resmi, eklentinin Ayarlar'dan kaldırılabilen bir resmi eklenti
+	// olmasıdır (bkz. resmi.go).
+	Resmi   bool        `json:"resmi,omitempty"`
+	Tema    bool        `json:"tema,omitempty"`
+	Izinler []izinOzeti `json:"izinler,omitempty"`
 	// Kategori, eklentinin bölümünün etkin dildeki başlığıdır (bkz.
 	// pluginapi.EklentiKategorileri); liste bölüm sırasına göre dizilir.
 	Kategori     string `json:"kategori"`
@@ -114,7 +117,7 @@ func (u *Uygulama) eklentiListesi(w http.ResponseWriter, _ *http.Request, d *cek
 		liste = append(liste, eklentiBilgisi{
 			Ad: p.Name(), Etiket: etiketi(p), Aciklama: dil.T(pluginui.Safe(p.Manifest.Description)),
 			Surum: pluginui.Safe(p.Manifest.Version), Yazar: pluginui.Safe(p.Manifest.Author),
-			Etkin: p.Enabled, Harici: p.Harici, Tema: p.Manifest.Category == pluginapi.KategoriTema,
+			Etkin: p.Enabled, Harici: p.Harici, Resmi: pluginmgr.ResmiMi(p), Tema: p.Manifest.Category == pluginapi.KategoriTema,
 			Izinler: izinOzetleri(p.Manifest.Permissions), Kategori: kat, KategoriKodu: p.Manifest.Category, sira: sira,
 		})
 	}

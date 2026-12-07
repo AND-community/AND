@@ -15,7 +15,9 @@ jobs:
     env:
       # Sürüme giren eklentiler, "klasör:ad" çiftleri. Ad, eklentinin
       # plugin.json'daki name alanıdır; AND eklentiyi ve güncelleyici sürüm
-      # dosyasını bu adla bulur.
+      # dosyasını bu adla bulur. Adlar internal/pluginmgr/resmi.go'daki
+      # ResmiAdlar listesiyle aynı olmalı: kullanıcı yalnızca o listedekileri
+      # "and eklenti kur <ad>" ya da Ayarlar › Eklentiler ile kurabilir.
       EKLENTILER: "admin:admin ozel_chat:ozel_chat DeltaX:DeltaX site:site"
     strategy:
       matrix:
@@ -130,32 +132,25 @@ jobs:
           done
 
       # Elle kurulum için platform başına, açılıp çalıştırılmaya hazır bir
-      # arşiv: AND, andmod ve eklentiler AND'ın aradığı düzende
-      # (Eklentiler/<klasör>/plugin.json + and-plugin-<ad>), lisans
-      # bildirimleri ve README'lerle. Tek tek dosyalar otomatik güncelleme
-      # için ayrıca yayımlanır; arşivden kurulan AND da onlarla güncellenir.
+      # arşiv: AND ve andmod, lisans bildirimleri ve README'lerle. Eklentiler
+      # pakete girmez; kullanıcı istediğini "and eklenti kur <ad>" ya da
+      # Ayarlar › Eklentiler ile kurar ve AND onu bu sürümün tek tek
+      # yayımlanan and-plugin-<ad>_<os>_<arch> dosyasından imzasını
+      # doğrulayarak indirir. Aynı dosyalar otomatik güncellemeye de yarar.
       - name: Kuruluma hazır paket
         run: |
           OS="${{ matrix.goos }}"
           ARCH="${{ matrix.goarch }}"
           SUFFIX="${{ matrix.suffix }}"
           PAKET="AND-${{ github.ref_name }}-${OS}-${ARCH}"
-          mkdir -p "${PAKET}/Eklentiler"
+          mkdir -p "${PAKET}"
           cp "and_${OS}_${ARCH}${SUFFIX}" "${PAKET}/and${SUFFIX}"
           cp "andmod_${OS}_${ARCH}${SUFFIX}" "${PAKET}/andmod${SUFFIX}"
           if [ -f "and-masaustu_${OS}_${ARCH}${SUFFIX}" ]; then
             cp "and-masaustu_${OS}_${ARCH}${SUFFIX}" "${PAKET}/and-masaustu${SUFFIX}"
           fi
-          for e in ${EKLENTILER}; do
-            klasor="${e%%:*}"
-            ad="${e##*:}"
-            [ -f "and-plugin-${ad}_${OS}_${ARCH}${SUFFIX}" ] || continue
-            mkdir -p "${PAKET}/Eklentiler/${klasor}"
-            cp "and-plugin-${ad}_${OS}_${ARCH}${SUFFIX}" "${PAKET}/Eklentiler/${klasor}/and-plugin-${ad}${SUFFIX}"
-            cp "Eklentiler/${klasor}/plugin.json" "${PAKET}/Eklentiler/${klasor}/plugin.json"
-          done
           # Linux/macOS'ta arşivden çıkan programlar doğrudan çalışabilsin.
-          chmod 755 "${PAKET}/and${SUFFIX}" "${PAKET}/andmod${SUFFIX}" "${PAKET}"/Eklentiler/*/and-plugin-*
+          chmod 755 "${PAKET}/and${SUFFIX}" "${PAKET}/andmod${SUFFIX}"
           cp LICENSE "${PAKET}/LICENSE.txt"
           cp internal/lisans/ucuncu_taraf.txt "${PAKET}/THIRD_PARTY_NOTICES.txt"
           cp README.md README.tr.md "${PAKET}/"
