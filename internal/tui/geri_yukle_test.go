@@ -1,7 +1,11 @@
 package tui
 
 import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,6 +14,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/esle"
+	"github.com/lucian95511/and/internal/hesap"
 )
 
 // Kurtarma koduyla geri yükleme: kayıt ekranında kurtarma kodu "kimliğini
@@ -39,11 +45,166 @@ func geriYuklemeFormunaGel(t *testing.T, m loginModel, kod string) loginModel {
 	if m.stage != stageRestoreCode {
 		t.Fatalf("ctrl+r kurtarma kodu aşamasını açmalı, aşama %v", m.stage)
 	}
-	m = tusGir(t, m, harfGir(kod), tusEnter)
+	m = tusGir(t, m, harfGir(kod))
+	yeni, cmd := m.Update(tusEnter)
+	m = yeni.(loginModel)
 	if m.stage != stageRestoreForm {
 		t.Fatalf("geçerli kod şifre formuna geçmeli, aşama %v, hata %v", m.stage, m.err)
 	}
-	return m
+	if m.restoreUzakDurum != "araniyor" || cmd == nil {
+		t.Fatalf("kod kabul edilince diğer cihaz aranmalı, durum %q", m.restoreUzakDurum)
+	}
+	return aramaSonucu(t, m, cmd)
+}
+
+// aramaSonucu, diğer cihaz arama komutunu (kimlikAl kancasıyla) çalıştırır
+// ve sonucunu modele verir.
+func aramaSonucu(t *testing.T, m loginModel, cmd tea.Cmd) loginModel {
+	t.Helper()
+	msg, ok := cmd().(restoreUzakMsg)
+	if !ok {
+		t.Fatal("arama komutu restoreUzakMsg döndürmeli")
+	}
+	yeni, _ := m.Update(msg)
+	return yeni.(loginModel)
+}
+
+// Testlerde ağ aranmaz: varsayılan olarak diğer cihaz bulunamaz.
+func TestMain(m *testing.M) {
+	kimlikAl = func(context.Context, ed25519.PrivateKey) (esle.Paket, error) {
+		return esle.Paket{}, esle.ErrKimlikYok
+	}
+	os.Exit(m.Run())
+}
+
+// bilgisayarKur, hesabın "Umut" adıyla ve bilgisayar-sifresi ile açık
+// olduğu bir bilgisayarı taklit eder: kimlikAl, oradaki kimlik dosyasını
+// (esle.KimlikAl'ın getirdiği paketi) döndürür.
+func bilgisayarKur(t *testing.T) *stdcrypto.Identity {
+	t.Helper()
+	pc, _ := stdcrypto.GenerateIdentity()
+	pc.SetName("Umut")
+	yol := filepath.Join(t.TempDir(), "identity.dat")
+	if err := pc.SaveEncrypted(yol, "bilgisayar-sifresi"); err != nil {
+		t.Fatal(err)
+	}
+	blob, err := os.ReadFile(yol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	onceki := kimlikAl
+	t.Cleanup(func() { kimlikAl = onceki })
+	kimlikAl = func(_ context.Context, anahtar ed25519.PrivateKey) (esle.Paket, error) {
+		if !bytes.Equal(anahtar.Public().(ed25519.PublicKey), pc.PublicKey()) {
+			return esle.Paket{}, esle.ErrKimlikYok
+		}
+		return esle.Paket{Kimlik: blob, Ad: "Umut", Gonderen: "MASAUSTU"}, nil
+	}
+	return pc
+}
+
+// TestGeriYukle_BilgisayardanAdVeAyniSifre: kodla geri yüklemede ad
+// bilgisayardan gelir ("adsız" kalmaz), "İki cihazda aynı şifre" kendiliğinden
+// seçilir ve yazılan şifre bilgisayardaki kimlik dosyasıyla denetlenir:
+// yanlışı kabul edilmez, doğrusuyla girilir; tekrarı sorulmaz.
+func TestGeriYukle_BilgisayardanAdVeAyniSifre(t *testing.T) {
+	pc := bilgisayarKur(t)
+	dir := t.TempDir()
+	yol := filepath.Join(dir, "identity.dat")
+	m := newLoginModel(yol, true)
+	m.dataDir = dir
+
+	m = geriYuklemeFormunaGel(t, m, pc.RecoveryCode())
+	if m.restoreUzakDurum != "bulundu" || m.restoreAd != "Umut" || !m.restoreAyni {
+		t.Fatalf("bilgisayar bulunmalı, ad gelmeli, aynı şifre seçilmeli: durum %q ad %q aynı %v", m.restoreUzakDurum, m.restoreAd, m.restoreAyni)
+	}
+	gorunum := ansi.Strip(m.View())
+	if !strings.Contains(gorunum, "Umut") || !strings.Contains(gorunum, "MASAUSTU") || strings.Contains(gorunum, "şifre (tekrar)") {
+		t.Fatalf("ad ve kaynak cihaz görünmeli, tekrar alanı görünmemeli:\n%s", gorunum)
+	}
+
+	m.restoreInputs[geriSifre].SetValue("yanlis-sifre-1")
+	m = tusGir(t, m, tusEnter)
+	if m.stage != stageRestoreForm || m.err == nil || !strings.Contains(m.err.Error(), "şifre yanlış") {
+		t.Fatalf("yanlış şifre kabul edilmemeli, aşama %v, hata %v", m.stage, m.err)
+	}
+	if m.restoreInputs[geriSifre].Value() != "" {
+		t.Fatal("yanlış şifre alanı temizlenmeli")
+	}
+
+	m.restoreInputs[geriSifre].SetValue("bilgisayar-sifresi")
+	m = tusGir(t, m, tusEnter)
+	if m.stage != stageDone || m.identity == nil || m.identity.Name() != "Umut" {
+		t.Fatalf("doğru şifreyle girilmeli, aşama %v, hata %v", m.stage, m.err)
+	}
+	acilan, err := stdcrypto.LoadEncrypted(yol, "bilgisayar-sifresi")
+	if err != nil || acilan.Name() != "Umut" || !bytes.Equal(acilan.PublicKey(), pc.PublicKey()) {
+		t.Fatalf("dosya bilgisayardaki şifreyle ve adla açılmalı: %v", err)
+	}
+	if c := hesap.CihazlarOku(dir); len(c) != 1 || c[0].Ad != "MASAUSTU" || c[0].Yon != hesap.YonBuraya {
+		t.Fatalf("bilgisayar bağlı cihazlara yazılmalı: %+v", c)
+	}
+}
+
+// TestGeriYukle_BilgisayardanAdFarkliSifre: bilgisayar bulunsa da "İki
+// cihazda farklı şifre" seçilirse bu cihaza yeni bir şifre (tekrarıyla)
+// belirlenir; ad yine bilgisayardan gelir.
+func TestGeriYukle_BilgisayardanAdFarkliSifre(t *testing.T) {
+	pc := bilgisayarKur(t)
+	dir := t.TempDir()
+	yol := filepath.Join(dir, "identity.dat")
+	m := newLoginModel(yol, true)
+	m.dataDir = dir
+
+	m = geriYuklemeFormunaGel(t, m, pc.RecoveryCode())
+	m.restoreFocus = geriSecim
+	m = tusGir(t, m, tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" ")})
+	if m.restoreAyni || m.tekrarGizli() {
+		t.Fatal("boşluk farklı şifreyi seçmeli ve tekrar alanını göstermeli")
+	}
+	m = formuDoldur(m, "telefon-sifresi-9", "telefon-sifresi-9")
+	m = tusGir(t, m, tusEnter)
+	if m.stage != stageDone || m.identity.Name() != "Umut" {
+		t.Fatalf("farklı şifreyle geri yüklenmeli, aşama %v, hata %v", m.stage, m.err)
+	}
+	if _, err := stdcrypto.LoadEncrypted(yol, "telefon-sifresi-9"); err != nil {
+		t.Fatalf("dosya yeni şifreyle açılmalı: %v", err)
+	}
+}
+
+// TestGeriYukle_BilgisayarYok: diğer cihaz bulunamazsa bu söylenir, ctrl+r
+// yeniden arar; aranırken kayıt yapılmaz.
+func TestGeriYukle_BilgisayarYok(t *testing.T) {
+	asil, _ := stdcrypto.GenerateIdentity()
+	m := newLoginModel(filepath.Join(t.TempDir(), "identity.dat"), true)
+	m = geriYuklemeFormunaGel(t, m, asil.RecoveryCode())
+	if m.restoreUzakDurum != "yok" || m.restoreAyni {
+		t.Fatalf("bulunamadı denmeli ve farklı şifre seçili kalmalı: durum %q", m.restoreUzakDurum)
+	}
+	if g := ansi.Strip(m.View()); !strings.Contains(g, "bulunamadı") || !strings.Contains(g, "ctrl+r") {
+		t.Fatalf("bulunamadı ve yeniden ara görünmeli:\n%s", g)
+	}
+	yeni, cmd := m.Update(tusCtrlR)
+	m = yeni.(loginModel)
+	if m.restoreUzakDurum != "araniyor" || cmd == nil {
+		t.Fatalf("ctrl+r yeniden aramalı, durum %q", m.restoreUzakDurum)
+	}
+	eskiArama := m.restoreArama - 1
+	m = formuDoldur(m, "yeni-sifre-123", "yeni-sifre-123")
+	m = tusGir(t, m, tusEnter)
+	if m.stage != stageRestoreForm || m.err == nil {
+		t.Fatalf("aranırken kayıt yapılmamalı, aşama %v", m.stage)
+	}
+	// Önceki aramanın geç gelen sonucu yok sayılır.
+	yeni, _ = m.Update(restoreUzakMsg{arama: eskiArama, paket: esle.Paket{Ad: "eski"}})
+	if m = yeni.(loginModel); m.restoreUzakDurum != "araniyor" {
+		t.Fatalf("eski arama sonucu yok sayılmalı, durum %q", m.restoreUzakDurum)
+	}
+	m = aramaSonucu(t, m, cmd)
+	m = tusGir(t, m, tusEnter)
+	if m.stage != stageDone {
+		t.Fatalf("arama bitince kayıt yapılmalı, aşama %v, hata %v", m.stage, m.err)
+	}
 }
 
 func harfGir(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }

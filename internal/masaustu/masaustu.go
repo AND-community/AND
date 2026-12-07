@@ -24,6 +24,7 @@ import (
 	"time"
 
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/esle"
 	"github.com/lucian95511/and/internal/hesap"
 	"github.com/lucian95511/and/internal/tui"
 )
@@ -222,6 +223,16 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	// İzinleri onaylı eklentiler AND açılınca arka planda başlar (bkz.
 	// eklentileriBaslat).
 	go u.eklentileriBaslat(d)
+	// Kimliğini kurtarma koduyla geri yükleyen yeni bir cihaz (ör. telefon)
+	// görünen adı ve şifreli kimlik dosyasını aynı ağdaki bu cihazdan alır
+	// (bkz. hesap.KimlikYanitlayici, esle/kimlik.go).
+	if c.Kimlik != nil {
+		if y, err := hesap.KimlikYanitlayici(c.Kimlik, u.giris.dosya, kimlikYanitAyarla); err != nil {
+			log.Printf("masaustu: kimlik yanıtlayıcısı açılamadı: %v", err)
+		} else {
+			defer y.Kapat()
+		}
+	}
 
 	select {
 	case <-ctx.Done():
@@ -229,6 +240,10 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	}
 	return nil
 }
+
+// kimlikYanitAyarla, testlerin ve önizlemenin yanıtlayıcıyı yalnızca
+// 127.0.0.1'de ve keşifsiz açması içindir.
+var kimlikYanitAyarla = func(*esle.KimlikAyar) {}
 
 // Kapat, pencereyi ve sunucuyu kapatır; AND'ın içinde çalışan eklentiler de
 // kapanır (ekranları bu pencereydi). Ayrı pencerede açılanlar sürer.

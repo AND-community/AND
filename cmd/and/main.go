@@ -669,6 +669,14 @@ func run() error {
 				}
 			})
 		}
+		// Kimliğini kurtarma koduyla geri yükleyen yeni bir cihaz (ör. telefon)
+		// görünen adı ve şifreli kimlik dosyasını aynı ağdaki bu cihazdan alır
+		// (masaüstünde de; bkz. hesap.KimlikYanitlayici).
+		if y, err := hesap.KimlikYanitlayici(id, identityFile, nil); err != nil {
+			log.Printf("kimlik yanıtlayıcısı açılamadı: %v", err)
+		} else {
+			defer y.Kapat()
+		}
 		err = tui.Run(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dir, mod, modTopic, updateCh, themeCh)
 	}
 	if m := olumcul.Load(); m != nil {

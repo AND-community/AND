@@ -47,6 +47,7 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/geri-yukleme/kod", u.geriYuklemeKodu)
 	m.HandleFunc("GET /api/geri-yukleme/bilgi", u.geriYuklemeBilgisi)
 	m.HandleFunc("POST /api/geri-yukleme/kaydet", u.geriYukle)
+	m.HandleFunc("POST /api/geri-yukleme/ara", u.geriYuklemeAra)
 	m.HandleFunc("POST /api/esle", u.esleyeGec)
 	m.HandleFunc("POST /api/esle/ara", u.esleAra)
 	m.HandleFunc("POST /api/esle/baglan", u.esleBaglan)

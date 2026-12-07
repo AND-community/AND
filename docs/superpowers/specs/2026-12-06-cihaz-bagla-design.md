@@ -96,6 +96,17 @@ kalkar**. Ad şöyle bulunur:
 Şifre: bu yolda telefon bilgisayardaki şifreyi doğrulayamaz; alanın notu "bilgisayardakiyle aynı da
 olabilir" der. Gerçek "aynı şifre" seçeneği Bilgisayardan bağla yolundadır.
 
+**Güncelleme (2026-12-07, kullanıcının isteği ve seçimi "Bilgisayardan otomatik al"):** kod kabul
+edilince telefon aynı ağda hesabın açık olduğu cihazı arka planda arar (and-kimlik-v1, UDP 41741;
+sorgu yalnızca genel anahtardan türetilen etiketi taşır). Bağlantı eşleme kanalının aynısıdır; iki
+taraf kanal bağına (`kanal.bag`) Ed25519 imzası atarak aynı hesabın anahtarını taşıdığını kanıtlar,
+bilgisayar onay sormadan şifreli kimlik dosyasını ve adı gönderir. Ad oradan gelir (1–4 yalnızca
+bulunamazsa geçerlidir). Şifre için iki seçenek: **İki cihazda aynı şifre** (bilgisayar bulunduysa
+gelen dosyayla gerçekten denetlenir, tekrar sorulmaz, yanlış denemeler bekletme sayacına sayılır;
+bulunamadıysa eski davranış: en az 8 karakter + tekrar) ve **İki cihazda farklı şifre** (güçlü şifre
+kuralı). Bilgisayar bulununca "aynı şifre" kendiliğinden seçilir. Yanıtlayıcı masaüstünde
+(`masaustu.Calistir`) ve terminal arayüzünde çalışır.
+
 ### Bağlı cihazlar
 
 Veri dizininde `cihazlar.json`: bu cihazdan bağlanan cihazlar (ad, tarih) ve bu cihaz bir başkasından

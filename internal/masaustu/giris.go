@@ -63,6 +63,13 @@ type giris struct {
 	eslePaket *esle.Paket
 	esleMetin string
 	esleIptal context.CancelFunc
+
+	// Kurtarma koduyla geri yüklemede aynı ağdaki diğer cihazdan gelen
+	// hesap (bkz. geriUzakAra); uzakDurum: "" | araniyor | bulundu | yok.
+	uzak      *esle.Paket
+	uzakDurum string
+	uzakBitti chan struct{}
+	uzakIptal context.CancelFunc
 }
 
 func yeniGiris(dosya string) *giris {

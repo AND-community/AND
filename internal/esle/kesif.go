@@ -18,6 +18,7 @@ import (
 type kesifMesaji struct {
 	P    string `json:"p"`
 	S    string `json:"s,omitempty"` // "ara"
+	E    string `json:"e,omitempty"` // and-kimlik-v1: aranan kimliğin etiketi
 	Ad   string `json:"ad,omitempty"`
 	Port int    `json:"port,omitempty"`
 }
@@ -100,6 +101,12 @@ func Ara(ctx context.Context, ek []string, port int, sure time.Duration) []Bulun
 	if port == 0 {
 		port = KesifPortu
 	}
+	return arastir(ctx, ek, port, sure, kesifMesaji{P: Protokol, S: "ara"})
+}
+
+// arastir, soruyu yayınlar ve sure boyunca aynı protokolden gelen
+// yanıtları toplar (Ara ve KimlikAl ortak kullanır).
+func arastir(ctx context.Context, ek []string, port int, sure time.Duration, soruMesaji kesifMesaji) []Bulunan {
 	conn, err := net.ListenPacket("udp4", araDinle)
 	if err != nil {
 		return nil
@@ -108,7 +115,7 @@ func Ara(ctx context.Context, ek []string, port int, sure time.Duration) []Bulun
 	dur := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Unix(1, 0)) })
 	defer dur()
 
-	soru, _ := json.Marshal(kesifMesaji{P: Protokol, S: "ara"})
+	soru, _ := json.Marshal(soruMesaji)
 	// Hedefler bir kez hesaplanır: tekrar soran zamanlayıcı paket
 	// değişkenlerini (varsayilanYayinlar) ayrı bir goroutine'den okumaz.
 	ipler := hedefler(ek)
@@ -133,7 +140,7 @@ func Ara(ctx context.Context, ek []string, port int, sure time.Duration) []Bulun
 		}
 		u, ok := kaynak.(*net.UDPAddr)
 		var m kesifMesaji
-		if !ok || json.Unmarshal(buf[:n], &m) != nil || m.P != Protokol || m.S != "" || m.Port <= 0 || m.Port > 65535 {
+		if !ok || json.Unmarshal(buf[:n], &m) != nil || m.P != soruMesaji.P || m.S != "" || m.Port <= 0 || m.Port > 65535 {
 			continue
 		}
 		adres := net.JoinHostPort(u.IP.String(), strconv.Itoa(m.Port))

@@ -444,11 +444,7 @@ func (b *Baglanti) Bekle(ctx context.Context) (Paket, error) {
 	switch m.Tur {
 	case "paket":
 		if m.Paket != nil {
-			// Ad, kısa kimlik ve cihaz adı ekranda gösterilir ve bağlı
-			// cihazlar listesine yazılır (terminal arayüzünde de).
-			p := *m.Paket
-			p.Ad, p.KisaKimlik, p.Gonderen = gosterilebilir(p.Ad, 64), gosterilebilir(p.KisaKimlik, 40), temizAd(p.Gonderen)
-			return p, nil
+			return paketTemizle(*m.Paket), nil
 		}
 	case "red":
 		return Paket{}, ErrReddedildi
@@ -456,6 +452,14 @@ func (b *Baglanti) Bekle(ctx context.Context) (Paket, error) {
 		return Paket{}, &UzakHata{Metin: gosterilebilir(m.Metin, 200)}
 	}
 	return Paket{}, fmt.Errorf("%w: beklenmeyen mesaj", ErrProtokol)
+}
+
+// paketTemizle, karşı cihazdan gelen paketin metinlerini arındırır: ad,
+// kısa kimlik ve cihaz adı ekranda gösterilir ve bağlı cihazlar listesine
+// yazılır (terminal arayüzünde de).
+func paketTemizle(p Paket) Paket {
+	p.Ad, p.KisaKimlik, p.Gonderen = gosterilebilir(p.Ad, 64), gosterilebilir(p.KisaKimlik, 40), temizAd(p.Gonderen)
+	return p
 }
 
 // Tamam, paketin kaydedildiğini hesabı veren cihaza bildirir.

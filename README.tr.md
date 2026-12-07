@@ -465,16 +465,32 @@ Hesap bağlı cihazları gösterir ve masaüstü arayüzüne yönlendirir).
   kimlik dosyasını korur; diğer cihazlardaki şifreler değişmez.
 - **Bağlı cihazlar:** Ayarlar › Hesap, hesabın verildiği ve alındığı cihazları listeler
   (`cihazlar.json`). Listeden kaldırmak o cihazdaki hesabı kapatmaz.
-- **Geri yüklemede ad sorulmaz:** kurtarma kodu bu cihazda daha önce açılan kimliği üretiyorsa
-  ad oradan alınır; yeni bir cihazda ad, AND açılınca ağdaki kendi konu ve yanıtlarından öğrenilir
-  ve bir sonraki kilit açmada kimlik dosyasına yazılır.
+- **Geri yüklemede ad ve şifre diğer cihazdan:** kurtarma kodu yalnızca anahtarı üretir; ad ve
+  diğer cihazdaki şifre oradaki kimlik dosyasındadır. Kod kabul edilince AND, aynı ağda bu
+  hesabın açık olduğu cihazı (ör. bilgisayarındaki AND) arka planda arar ve oradan kimlik
+  dosyasını (şifreli hâliyle) ve adı alır; onay sorulmaz. Ekranda "Adın ve hesabın … cihazından
+  alındı" yazar; ad hiçbir zaman "adsız" kalmaz.
+  - Arama UDP 41741'den yalnızca bu hesabın genel anahtarından türetilen bir etiketle yapılır;
+    etiketi tanıyan cihaz yanıt verir. Aktarım [eşleme](#hesabı-başka-bir-cihaza-almak) ile aynı
+    şifreli kanaldan (and-kimlik-v1) gider ve iki taraf, kanala bağlı birer Ed25519 imzasıyla
+    aynı hesabın anahtarını taşıdığını kanıtlar: kurtarma kodu olmayan biri dosyayı alamaz,
+    sahte bir cihaz da kendini o hesap gibi gösteremez. Dosya ağda yine şifrenle şifreli kalır.
+  - Diğer cihaz bulunamazsa (kapalı ya da başka ağda) "Yeniden ara" ile tekrar aranır; ad bu
+    cihazda daha önce açılan kimliğin özetinden ya da AND açılınca ağdaki kendi konu ve
+    yanıtlarından öğrenilir ve bir sonraki kilit açmada kimlik dosyasına yazılır.
 - **Geri yüklemede şifre seçimi:** kurtarma koduyla geri yüklerken (masaüstü, mobil ve terminal
-  arayüzünde) iki seçenek vardır: **Bu cihaz için yeni şifre belirle** (varsayılan; yukarıdaki
-  güç kuralı uygulanır) ya da **Diğer cihazımdaki şifreyi kullan**. İkincisinde diğer cihazdaki
-  şifre güç kuralı gelmeden belirlenmiş olabileceğinden yalnızca en az 8 karakter ve tekrarının
-  aynı olması aranır; bu cihaz şifreyi diğer cihazla karşılaştıramaz. Şifrenin diğer cihazla
-  karşılaştırılarak aynısının kullanılması için [Hesabı başka bir cihaza almak](#hesabı-başka-bir-cihaza-almak)
-  bölümündeki yolu kullan.
+  arayüzünde) iki seçenek vardır:
+  - **İki cihazda aynı şifre:** diğer cihazda AND'ı açtığın şifreyi yazarsın. Diğer cihaz
+    bulunduysa şifre oradan gelen kimlik dosyasıyla denetlenir: yanlışı kabul edilmez (yanlış
+    denemeler giriş ekranındaki bekletme sayacına sayılır), tekrarı sorulmaz ve bu cihaz
+    "Bağlı cihazlar"a eklenir. Bulunamadıysa şifre denetlenemez; güç kuralı gelmeden belirlenmiş
+    olabileceğinden yalnızca en az 8 karakter ve tekrarının aynı olması aranır.
+  - **İki cihazda farklı şifre:** bu cihaz için yukarıdaki güç kuralına uyan yeni bir şifre
+    belirlersin; diğer cihazdaki şifren değişmez.
+
+  Diğer cihaz bulununca "İki cihazda aynı şifre" kendiliğinden seçilir (seçime dokunmadıysan);
+  bulunamazsa varsayılan "İki cihazda farklı şifre"dir. Terminal arayüzünde yeniden arama
+  ctrl+r'dir. Yanıt veren cihazdaki AND bu sürüm (ya da sonrası) olmalıdır.
 
 ### AND ile giriş
 

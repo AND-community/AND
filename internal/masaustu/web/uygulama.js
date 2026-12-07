@@ -505,6 +505,8 @@
     // Bilgisayardan bağla: bu cihazda (hesabı alan) diğer cihazın kararı;
     // Ayarlar › Hesap › Cihaz ekle'de (hesabı veren) istek ve sonuç.
     k.addEventListener("esle", () => { if (D.asama === "esle") esleCiz(); });
+    // Kurtarma koduyla geri yüklemede diğer cihaz araması bitti.
+    k.addEventListener("geri", (e) => { if (geriDinleyici) geriDinleyici(JSON.parse(e.data)); });
     k.addEventListener("cihaz-ekle", (e) => { if (cihazEkleDinleyici) cihazEkleDinleyici(JSON.parse(e.data)); });
     // Kurtarma koduyla adsız geri yüklenen kimliğin adı ağdan öğrenildi.
     k.addEventListener("ad", (e) => {
@@ -687,7 +689,7 @@
       zaman = setTimeout(async () => {
         try {
           const r = await api("/api/sifre-gucu", { sifre: girdi.value });
-          cubuk.className = "guc-cubugu guc-" + r.puan;
+          cubuk.className = "guc-cubugu guc-" + r.puan + (cubuk.classList.contains("gizli") ? " gizli" : "");
           etiket.textContent = r.etiket;
         } catch { /* gösterge isteğe bağlı */ }
       }, 120);
@@ -892,6 +894,16 @@
     girisSayfasi(form);
   }
 
+  // geriDinleyici, açık geri yükleme formunun "geri" olayı işleyicisidir
+  // (diğer cihaz araması bitti).
+  let geriDinleyici = null;
+
+  // Ad ve şifre: kurtarma kodu yalnızca anahtarı üretir. AND aynı ağda bu
+  // hesabın açık olduğu cihazı (ör. bilgisayar) arka planda arar; bulursa ad
+  // oradan gelir ve "İki cihazda aynı şifre" seçildiğinde yazılan şifre
+  // oradan gelen hesapla denetlenir (tekrarı sorulmaz). Bulamazsa ad bu
+  // cihazdaki özetten ya da ağdaki konu ve yanıtlarından öğrenilir; aynı
+  // şifre denetlenemez, yalnızca en az 8 karakter ve tekrarı aranır.
   async function geriYuklemeFormu(bilgi) {
     if (!bilgi || !bilgi.kimlik) {
       try {
@@ -908,64 +920,121 @@
     const hata = hataAlani();
     const uyari = el("div", { class: "uyari-kutusu gizli" });
     const dugme = el("button", { class: "dugme birincil", type: "submit" }, t("Geri yükle"));
-    // Şifre için iki seçenek: bu cihaza kurala uyan yeni bir şifre
-    // (varsayılan) ya da diğer cihazda zaten kullanılan şifre. İkincisi
-    // kural gelmeden belirlenmiş olabilir ve bu cihaz onu denetleyemez;
-    // sunucu yalnızca en az 8 karakter ve tekrarını arar.
     const sifreKutusu = sifreAlani(sifre, guc, "");
     const sifreEtiketi = sifreKutusu.querySelector("label");
     const sifreNotu = el("div", { class: "alan-not" });
     sifreKutusu.appendChild(sifreNotu);
-    const secimUygula = (ayni) => {
+    const tekrarKutusu = alan(t("Şifre (tekrar)"), tekrar);
+    const adSatiri = el("div");
+    const durumSatiri = el("div", { class: "geri-uzak", "aria-live": "polite" });
+    let secimDokunuldu = false;
+    const bulundu = () => bilgi.bilgisayar === "bulundu";
+    const ayniSecili = () => form.querySelector("input[name=geri-sifre]:checked").value === "ayni";
+    const secimUygula = () => {
+      const ayni = ayniSecili();
       sifreEtiketi.textContent = ayni ? t("Diğer cihazdaki şifren") : t("Şifre");
-      sifreNotu.textContent = ayni
-        ? t("Bu cihaz şifreni diğer cihazla karşılaştıramaz; dikkatli yaz. Güç kuralı aranmaz, en az 8 karakter yeter.")
-        : t("Diğer cihazdaki şifren değişmez.");
+      sifreNotu.textContent = !ayni
+        ? t("Güçlü bir şifre seç; en az 8 karakter.")
+        : bulundu()
+          ? t("Şifren, diğer cihazdan gelen hesapla denetlenir; yanlışsa kabul edilmez.")
+          : t("Bu cihaz şifreni diğer cihazla karşılaştıramaz; dikkatli yaz. Güç kuralı aranmaz, en az 8 karakter yeter.");
+      tekrarKutusu.classList.toggle("gizli", ayni && bulundu());
+      // Var olan şifrenin gücü sorulmaz; gösterge yalnızca yeni şifrede.
+      guc.cubuk.classList.toggle("gizli", ayni);
+      guc.etiket.classList.toggle("gizli", ayni);
       hata.goster("");
     };
-    const secenek = (deger, baslik, aciklama, secili) => {
-      const r = el("input", { type: "radio", name: "geri-sifre", value: deger, checked: secili });
-      r.addEventListener("change", () => secimUygula(deger === "ayni"));
+    const secenek = (deger, baslik, aciklama) => {
+      const r = el("input", { type: "radio", name: "geri-sifre", value: deger, checked: deger === "ayri" });
+      r.addEventListener("change", () => { secimDokunuldu = true; secimUygula(); });
       return el("label", { class: "secenek" }, r, el("div", null, el("b", null, baslik), el("span", null, aciklama)));
     };
-    // Ad sorulmaz: bu cihazda daha önce açıldıysa bilinir, yoksa AND ağdaki
-    // kendi konu ve yanıtlarından öğrenir.
+    const yenidenAra = async () => {
+      try {
+        bilgiUygula(await api("/api/geri-yukleme/ara", {}));
+      } catch (e) {
+        hata.goster(e.message);
+      }
+    };
+    let yedekZamanlayici = null;
+    // bilgiUygula, sunucudan gelen bilgiyi (ad ve diğer cihaz durumu)
+    // formu yeniden kurmadan uygular; yazılan şifreler korunur.
+    const bilgiUygula = (b) => {
+      if (!b || !form.isConnected) return;
+      bilgi = b;
+      D.geriBilgi = b;
+      bosalt(adSatiri, b.ad ? el("b", null, b.ad) : null);
+      clearTimeout(yedekZamanlayici);
+      switch (b.bilgisayar) {
+        case "araniyor":
+          bosalt(durumSatiri, el("div", { class: "donen kucuk" }), el("span", null, t("Aynı ağda bu hesabın açık olduğu cihaz aranıyor…")));
+          // Olay kaçarsa (bağlantı koptuysa) durum yine de sorulur.
+          yedekZamanlayici = setTimeout(async () => {
+            try { if (form.isConnected) bilgiUygula(await api("/api/geri-yukleme/bilgi")); } catch { /* olay beklenir */ }
+          }, 10000);
+          break;
+        case "bulundu":
+          bosalt(durumSatiri, ikon("tamam"), el("span", null, tf("Adın ve hesabın %s cihazından alındı.", b.gonderen || "?")));
+          break;
+        case "yok":
+          bosalt(durumSatiri, el("span", null,
+            t("Hesabın açık olduğu cihaz bulunamadı."), " ",
+            t("Bilgisayarında (ya da diğer cihazında) AND açık olmalı ve iki cihaz aynı Wi-Fi'a bağlı olmalı."), " ",
+            el("button", { class: "baglanti-dugme", type: "button", on: { click: yenidenAra } }, t("Yeniden ara"))));
+          if (!b.ad) durumSatiri.append(el("div", { class: "cok-soluk" }, t("Görünen adın, AND açılınca ağdaki konu ve yanıtlarından alınır.")));
+          break;
+        default:
+          bosalt(durumSatiri, b.ad ? null : el("span", { class: "cok-soluk" }, t("Görünen adın, AND açılınca ağdaki konu ve yanıtlarından alınır.")));
+      }
+      durumSatiri.classList.toggle("bulundu", b.bilgisayar === "bulundu");
+      // Diğer cihaz bulununca, kullanıcı seçime dokunmadıysa "aynı şifre"
+      // öne çıkar: bilgisayarındaki şifreyle girer.
+      if (b.bilgisayar === "bulundu" && !secimDokunuldu) {
+        form.querySelector("input[name=geri-sifre][value=ayni]").checked = true;
+      }
+      secimUygula();
+    };
     const form = el("form", { class: "kart" },
-      el("h2", null, t("Yeni şifre belirle")),
-      el("p", { class: "aciklama" }, t("Kimliğin kurtarma kodundan yeniden üretildi; bu cihazda kullanacağın şifreyi belirle.")),
+      el("h2", null, t("Adın ve şifren")),
+      el("p", { class: "aciklama" }, t("Kimliğin kurtarma kodundan yeniden üretildi. Adın, hesabın açık olduğu diğer cihazından alınır; şifre için birini seç.")),
       el("div", { class: "kimlik-ozeti" }, ikon("profil"),
-        el("div", null,
-          bilgi.ad ? el("div", null, el("b", null, bilgi.ad)) : null,
+        el("div", { class: "kimlik-ozeti-ic" },
+          adSatiri,
           el("div", { class: "es-aralikli" }, bilgi.kimlik || ""),
           el("div", { class: "cok-soluk" }, bilgi.eslesmeMetni || ""),
-          bilgi.ad ? null : el("div", { class: "cok-soluk" }, t("Görünen adın, AND açılınca ağdaki konu ve yanıtlarından alınır.")))),
+          durumSatiri)),
       el("div", { class: "secenekler", role: "radiogroup", "aria-label": t("Bu cihazda") },
-        secenek("ayni", t("Diğer cihazımdaki şifreyi kullan"), t("Bilgisayarında ya da diğer cihazında AND'ı açtığın şifreyi yaz; iki cihazda aynı şifreyle açarsın."), false),
-        secenek("ayri", t("Bu cihaz için yeni şifre belirle"), t("Güçlü bir şifre seç; en az 8 karakter."), true)),
+        secenek("ayni", t("İki cihazda aynı şifre"), t("Bilgisayarında ya da diğer cihazında AND'ı açtığın şifreyi yaz; bu cihazda da onunla girersin.")),
+        secenek("ayri", t("İki cihazda farklı şifre"), t("Bu cihaz için yeni bir şifre belirle; diğer cihazdaki şifren değişmez."))),
       hata, uyari,
       sifreKutusu,
-      alan(t("Şifre (tekrar)"), tekrar),
+      tekrarKutusu,
       el("div", { class: "dugme-satiri" },
         el("button", { class: "dugme", type: "button", on: { click: () => geriYuklemeyeGec(true) } }, ikon("geri"), tb("koda dön")),
         dugme));
-    secimUygula(false);
     gonderilebilir(form, dugme, async () => {
       hata.goster("");
-      const ayni = form.querySelector("input[name=geri-sifre]:checked").value === "ayni";
+      const ayni = ayniSecili();
+      const tekrarYok = ayni && bulundu();
       try {
-        const r = await asamaIste("/api/geri-yukleme/kaydet", { ayni, sifre: sifre.value, tekrar: tekrar.value });
+        const r = await asamaIste("/api/geri-yukleme/kaydet", { ayni, sifre: sifre.value, tekrar: tekrarYok ? "" : tekrar.value });
         if (r.onayGerekli) {
           bosalt(uyari, ikon("uyari"), el("div", null, r.uyari));
           uyari.classList.remove("gizli");
           return;
         }
         D.geriBilgi = null;
+        geriDinleyici = null;
         ciz();
       } catch (e) {
         hata.goster(e.message);
+        bekletmeUygula(dugme, e.bekle);
+        if (e.durum === 401) { sifre.value = ""; sifre.focus(); }
       }
     });
+    geriDinleyici = (b) => { if (D.asama === "geri-form") bilgiUygula(b); };
     girisSayfasi(form);
+    bilgiUygula(bilgi);
   }
 
   // ── Bilgisayardan bağla (bu cihaz hesabı alıyor) ─────────────────────

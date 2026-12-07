@@ -3,6 +3,7 @@ package masaustu
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/arayuz/arayuztest"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/esle"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/tui"
@@ -553,6 +555,13 @@ func TestMain(m *testing.M) {
 		fmt.Printf("sahte eklenti gomulu=%s\n", os.Getenv(ui.GomuluOrtamDegiskeni))
 		time.Sleep(time.Hour)
 		return
+	}
+	// Testler ve önizleme gerçek ağda dinlemez (güvenlik duvarı sorulmasın).
+	kimlikYanitAyarla = func(a *esle.KimlikAyar) { a.Dinle, a.UDPPort = "127.0.0.1", -1 }
+	// Kurtarma koduyla geri yüklemede aynı ağdaki diğer cihaz aranmaz;
+	// isteyen test (bkz. bilgisayarli) gerçek yanıtlayıcıya yönlendirir.
+	kimlikAl = func(context.Context, ed25519.PrivateKey, []string) (esle.Paket, error) {
+		return esle.Paket{}, esle.ErrKimlikYok
 	}
 	os.Exit(m.Run())
 }

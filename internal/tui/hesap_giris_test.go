@@ -134,16 +134,17 @@ func TestGeriYukle_ZayifSifreReddedilir(t *testing.T) {
 }
 
 // TestGeriYukle_DigerCihazSifresi: şifre alanlarının üstündeki seçenekten
-// "Diğer cihazımdaki şifreyi kullan" seçilince güç kuralı aranmaz (diğer
-// cihazdaki şifre kural gelmeden belirlenmiş olabilir); en az 8 karakter ve
-// tekrarı yine aranır. Varsayılan, kurala uyan yeni bir şifredir.
+// "İki cihazda aynı şifre" seçilince, diğer cihaz bulunamadıysa güç kuralı
+// aranmaz (diğer cihazdaki şifre kural gelmeden belirlenmiş olabilir); en
+// az 8 karakter ve tekrarı yine aranır. Varsayılan, kurala uyan yeni bir
+// şifredir.
 func TestGeriYukle_DigerCihazSifresi(t *testing.T) {
 	asil, _ := stdcrypto.GenerateIdentity()
 	yol := filepath.Join(t.TempDir(), "identity.dat")
 	m := newLoginModel(yol, true)
 	m = geriYuklemeFormunaGel(t, m, asil.RecoveryCode())
 	duz := ansi.Strip(m.View())
-	for _, s := range []string{"Diğer cihazımdaki şifreyi kullan", "Bu cihaz için yeni şifre belirle"} {
+	for _, s := range []string{"İki cihazda aynı şifre", "İki cihazda farklı şifre"} {
 		if !strings.Contains(duz, s) {
 			t.Fatalf("seçenek %q görünmeli:\n%s", s, duz)
 		}

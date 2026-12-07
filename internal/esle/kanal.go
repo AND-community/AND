@@ -16,6 +16,11 @@ package esle
 // görülmeden sabitlenir; sunucununki de istemcininkinden önce gönderilir.
 // Bu yüzden kodların tutması, ortada biri varken milyonda birdir.
 //
+// Aynı ortak sırdan 32 baytlık bir bağlam değeri de türetilir (kanal.bag):
+// kanala özgüdür ve iki uçta aynıdır. and-kimlik-v1 (bkz. kimlik.go) iki
+// tarafın kimlik anahtarıyla bu değeri imzalatır; ortadaki biri bir kanalda
+// aldığı imzayı başka bir kanala taşıyamaz.
+//
 // Çerçeve: 4 baytlık uzunluk (büyük sonlu) + veri; el sıkışma JSON'u en çok
 // 1 KiB, şifreli çerçeveler en çok 64 KiB.
 
@@ -109,8 +114,9 @@ func rastgele(n int) []byte {
 	return b
 }
 
-// turet, ortak sırdan iki yönün anahtarlarını ve kodu türetir.
-func turet(paylasilan, istemciPub, sunucuPub, na, nb []byte) (istemciAnahtar, sunucuAnahtar []byte, kod string, err error) {
+// turet, ortak sırdan iki yönün anahtarlarını, kanalın bağlam değerini ve
+// kodu türetir.
+func turet(paylasilan, istemciPub, sunucuPub, na, nb []byte) (istemciAnahtar, sunucuAnahtar, bag []byte, kod string, err error) {
 	h := sha256.New()
 	for _, p := range [][]byte{[]byte(Protokol), istemciPub, sunucuPub, na, nb} {
 		h.Write(p)
@@ -120,6 +126,9 @@ func turet(paylasilan, istemciPub, sunucuPub, na, nb []byte) (istemciAnahtar, su
 		return
 	}
 	if sunucuAnahtar, err = hkdf.Key(sha256.New, paylasilan, tuz, Protokol+" sunucu", 32); err != nil {
+		return
+	}
+	if bag, err = hkdf.Key(sha256.New, paylasilan, tuz, Protokol+" bag", 32); err != nil {
 		return
 	}
 	kb, err := hkdf.Key(sha256.New, paylasilan, tuz, Protokol+" kod", 8)
@@ -136,9 +145,10 @@ type kanal struct {
 	c              net.Conn
 	gonder, al     cipher.AEAD
 	gSayac, aSayac uint64
+	bag            []byte // kanala özgü bağlam değeri (bkz. turet)
 }
 
-func yeniKanal(c net.Conn, gonderAnahtar, alAnahtar []byte) (*kanal, error) {
+func yeniKanal(c net.Conn, gonderAnahtar, alAnahtar, bag []byte) (*kanal, error) {
 	g, err := aead(gonderAnahtar)
 	if err != nil {
 		return nil, err
@@ -147,7 +157,7 @@ func yeniKanal(c net.Conn, gonderAnahtar, alAnahtar []byte) (*kanal, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &kanal{c: c, gonder: g, al: a}, nil
+	return &kanal{c: c, gonder: g, al: a, bag: bag}, nil
 }
 
 func aead(anahtar []byte) (cipher.AEAD, error) {
@@ -223,11 +233,11 @@ func istemciEl(c net.Conn) (*kanal, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %v", ErrProtokol, err)
 	}
-	ia, sa, kod, err := turet(ortak, pub, m.Pub, na, m.Nonce)
+	ia, sa, bag, kod, err := turet(ortak, pub, m.Pub, na, m.Nonce)
 	if err != nil {
 		return nil, "", err
 	}
-	k, err := yeniKanal(c, ia, sa)
+	k, err := yeniKanal(c, ia, sa, bag)
 	return k, kod, err
 }
 
@@ -260,10 +270,10 @@ func sunucuEl(c net.Conn, ilk merhaba) (*kanal, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %v", ErrProtokol, err)
 	}
-	ia, sa, kod, err := turet(ortak, acilim.Pub, pub, acilim.Nonce, nb)
+	ia, sa, bag, kod, err := turet(ortak, acilim.Pub, pub, acilim.Nonce, nb)
 	if err != nil {
 		return nil, "", err
 	}
-	k, err := yeniKanal(c, sa, ia)
+	k, err := yeniKanal(c, sa, ia, bag)
 	return k, kod, err
 }

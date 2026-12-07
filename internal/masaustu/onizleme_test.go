@@ -19,11 +19,14 @@ package masaustu
 // ONIZLEME_SAAT_KAYMASI=-5m AND'ın saatini kaydırır. ONIZLEME_ESLE=1 örnek
 // bir "Cihaz ekle" oturumu açar (adresi "ESLE <adres>" satırında yazılır; gelen
 // istek 4 sn sonra kendiliğinden onaylanır, şifre "onizleme-sifre").
+// ONIZLEME_GERI_BILGISAYAR=1 kurtarma koduyla geri yüklemede hesabın açık
+// olduğu bir bilgisayarı taklit eder (bkz. onizlemeGeriBilgisayar).
 
 import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -324,6 +327,9 @@ func TestOnizleme(t *testing.T) {
 	if os.Getenv("ONIZLEME_ESLE") != "" {
 		defer onizlemeEsle(t, ben)()
 	}
+	if os.Getenv("ONIZLEME_GERI_BILGISAYAR") != "" {
+		onizlemeGeriBilgisayar(t)
+	}
 	u.sv.baslat()
 	defer u.sv.kapat()
 	go func() {
@@ -341,6 +347,37 @@ func TestOnizleme(t *testing.T) {
 
 // onizlemeEsle, ben'i "onizleme-sifre" ile gönderen örnek bir "Cihaz ekle"
 // oturumu açar; gelen her istek 4 sn sonra onaylanır. Kapatan işlevi döner.
+// onizlemeGeriBilgisayar, kurtarma kodu 0123456789abcdef0123456789abcdef
+// olan "Umut" hesabının "MASAUSTU-PC" adlı bilgisayarda "bilgisayar-sifresi"
+// ile açık olduğunu taklit eder; bilgisayar 2 sn sonra bulunur. Başka bir
+// kod girilirse bulunamaz.
+func onizlemeGeriBilgisayar(t *testing.T) {
+	pc, err := stdcrypto.RestoreFromRecovery("0123456789abcdef0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc.SetName("Umut")
+	yol := filepath.Join(t.TempDir(), "pc.dat")
+	if err := pc.SaveEncrypted(yol, "bilgisayar-sifresi"); err != nil {
+		t.Fatal(err)
+	}
+	blob, err := os.ReadFile(yol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kimlikAl = func(ctx context.Context, anahtar ed25519.PrivateKey, _ []string) (esle.Paket, error) {
+		select {
+		case <-ctx.Done():
+			return esle.Paket{}, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		if !bytes.Equal(anahtar.Public().(ed25519.PublicKey), pc.PublicKey()) {
+			return esle.Paket{}, esle.ErrKimlikYok
+		}
+		return esle.Paket{Kimlik: blob, Ad: "Umut", Gonderen: "MASAUSTU-PC"}, nil
+	}
+}
+
 func onizlemeEsle(t *testing.T, ben *stdcrypto.Identity) func() {
 	t.Helper()
 	yol := filepath.Join(t.TempDir(), "identity.dat")

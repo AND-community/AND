@@ -449,6 +449,12 @@ kbd {
   border-left: 2px solid var(--vurgu); font-size: 12.5px; overflow-wrap: anywhere;
 }
 .kimlik-ozeti svg { width: 16px; height: 16px; flex: none; color: var(--vurgu-acik); }
+.kimlik-ozeti-ic { min-width: 0; flex: 1; }
+.geri-uzak:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; color: var(--yazi-2); }
+.geri-uzak > span { flex: 1 1 12em; min-width: 0; }
+.geri-uzak > div.cok-soluk { flex-basis: 100%; }
+.geri-uzak.bulundu { color: var(--yazi); }
+.geri-uzak.bulundu svg { color: var(--iyi, var(--vurgu-acik)); }
 
 .baslatiliyor { height: 100%; display: grid; place-items: center; text-align: center; background: var(--zemin); padding: 16px; }
 .baslatiliyor p { color: var(--yazi-2); margin: 14px 0 0; font: 12.5px var(--kod); }

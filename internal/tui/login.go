@@ -13,6 +13,7 @@ import (
 
 	"github.com/lucian95511/and/dil"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/esle"
 	"github.com/lucian95511/and/internal/hesap"
 	"github.com/lucian95511/and/internal/updater"
 	"github.com/lucian95511/and/ui"
@@ -67,6 +68,12 @@ type loginModel struct {
 	restoreAd        string // bu cihazda bilinen ad; yoksa boş (ağdan öğrenilir)
 	eslesme          kimlikEslesmesi
 	restoreConfirmed bool // farklı kimlik uyarısı bir kez gösterildi
+	// Hesabın açık olduğu aynı ağdaki diğer cihaz (bkz. kimlikAl): ad ve
+	// "aynı şifre" denetimi oradan gelen kimlik dosyasıyla yapılır.
+	restoreUzak      *esle.Paket
+	restoreUzakDurum string // "", araniyor, bulundu ya da yok
+	restoreArama     int    // son aramanın sırası; eski sonuçlar yok sayılır
+	restoreSecildi   bool   // kullanıcı şifre seçeneğini kendisi değiştirdi
 
 	// dataDir, dil seçiminin kaydedileceği AND veri dizinidir.
 	dataDir string
@@ -148,6 +155,8 @@ func (m loginModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		return m, nil
+	case restoreUzakMsg:
+		return m.uzakSonucu(msg), nil
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "ctrl+c":

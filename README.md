@@ -475,17 +475,37 @@ lists linked devices and points to the desktop interface).
   protects the identity file on this device; passwords on other devices don't change.
 - **Linked devices:** Settings › Account lists the devices the account was given to or taken from
   (`cihazlar.json`). Removing one from the list does not sign that device out.
-- **No name prompt when restoring:** if the recovery code produces the identity last opened on
-  this device, the name is taken from there; on a new device the name is learned from your own
-  posts and replies on the network once AND is running, and written to the identity file at the
-  next unlock.
+- **Name and password from your other device when restoring:** the recovery code only produces
+  the key; your name and the password on the other device live in that device's identity file.
+  Once the code is accepted, AND looks in the background for a device on the same network where
+  this account is open (e.g. AND on your computer) and receives the identity file (still
+  encrypted) and the name from it, without a confirmation prompt. The screen says "Your name and
+  account were received from …"; the name never ends up blank.
+  - The search uses UDP port 41741 and carries only a tag derived from this account's public
+    key; only a device that recognises the tag answers. The transfer runs over the same encrypted
+    channel as [linking](#moving-your-account-to-another-device) (and-kimlik-v1), and both sides
+    prove they hold the same account key with an Ed25519 signature bound to the channel: someone
+    without the recovery code cannot get the file, and a fake device cannot pose as the account.
+    The file stays encrypted with your password.
+  - If the other device is not found (off or on another network), "Search again" retries; the
+    name is then taken from the summary of the identity last opened on this device, or learned
+    from your own posts and replies on the network once AND is running, and written to the
+    identity file at the next unlock.
 - **Choosing the password when restoring:** when restoring from the recovery code (in the
-  desktop, mobile and terminal interfaces) there are two options: **Set a new password for this
-  device** (the default; the strength rule above applies) or **Use the password from my other
-  device**. With the second, the password on the other device may predate the strength rule, so
-  only at least 8 characters and a matching repetition are required; this device cannot check the
-  password against the other one. To reuse the password with that check, use
-  [Moving your account to another device](#moving-your-account-to-another-device) instead.
+  desktop, mobile and terminal interfaces) there are two options:
+  - **Same password on both devices:** you type the password you use to open AND on the other
+    device. If the other device was found, the password is checked against the identity file it
+    sent: a wrong one is rejected (wrong attempts count towards the unlock screen's back-off
+    counter), no repetition is asked, and that device is added to "Linked devices". If it was not
+    found, the password cannot be checked; since it may predate the strength rule, only at least
+    8 characters and a matching repetition are required.
+  - **Different password on each device:** you set a new password for this device that follows
+    the strength rule above; the password on the other device stays the same.
+
+  When the other device is found, "Same password on both devices" is selected automatically
+  (unless you already changed the choice); otherwise the default is "Different password on each
+  device". In the terminal interface, ctrl+r searches again. The answering device must run this
+  version of AND (or later).
 
 ### Sign in with AND
 

@@ -3,6 +3,7 @@ package masaustu
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -99,6 +100,90 @@ func TestGeriYukleme_DigerCihazSifresi(t *testing.T) {
 	if _, err := stdcrypto.LoadEncrypted(filepath.Join(d.u.dir, "identity.dat"), "umut1995"); err != nil {
 		t.Fatalf("kimlik diğer cihazdaki şifreyle açılmalı: %v", err)
 	}
+}
+
+// bilgisayarli, telefonda kurtarma koduyla geri yüklemeyi açar; kimliğin
+// "bilgisayardaki" kopyası (ad Umut, şifre bilgisayar-sifresi) gerçek
+// and-kimlik-v1 yanıtlayıcısında, 127.0.0.1'de çalışır. Arama, keşif
+// yerine doğrudan o adrese gider.
+func bilgisayarli(t *testing.T) (*deneme, *stdcrypto.Identity) {
+	t.Helper()
+	pc, _ := stdcrypto.GenerateIdentity()
+	pc.SetName("Umut")
+	pcDosya := filepath.Join(t.TempDir(), "identity.dat")
+	if err := pc.SaveEncrypted(pcDosya, "bilgisayar-sifresi"); err != nil {
+		t.Fatal(err)
+	}
+	y, err := hesap.KimlikYanitlayici(pc, pcDosya, func(a *esle.KimlikAyar) { a.Dinle, a.UDPPort = "127.0.0.1", -1 })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(y.Kapat)
+	eski := kimlikAl
+	adres := "127.0.0.1:" + strconv.Itoa(y.Port())
+	kimlikAl = func(ctx context.Context, anahtar ed25519.PrivateKey, _ []string) (esle.Paket, error) {
+		return esle.KimlikIsteAdres(ctx, adres, anahtar)
+	}
+	t.Cleanup(func() { kimlikAl = eski })
+
+	d := yeniDeneme(t)
+	d.gonder("/api/geri-yukleme", map[string]bool{"geri": false})
+	if w := d.gonder("/api/geri-yukleme/kod", map[string]string{"kod": pc.RecoveryCode()}); w.Code != http.StatusOK {
+		t.Fatalf("kod = %d", w.Code)
+	}
+	bekleKosul(t, func() bool { return jsonCoz(t, d.al("/api/geri-yukleme/bilgi"))["bilgisayar"] == "bulundu" })
+	return d, pc
+}
+
+// TestGeriYukleme_BilgisayardanAdVeAyniSifre: kurtarma kodunu yazınca aynı
+// ağdaki bilgisayar bulunur, ad oradan gelir (sorulmaz, adsız kalmaz);
+// "aynı şifre" seçilince yazılan şifre bilgisayardan gelen kimlik
+// dosyasıyla denetlenir ve telefon o şifreyle açılır.
+func TestGeriYukleme_BilgisayardanAdVeAyniSifre(t *testing.T) {
+	d, pc := bilgisayarli(t)
+	if b := jsonCoz(t, d.al("/api/geri-yukleme/bilgi")); b["ad"] != "Umut" || b["gonderen"] != hesap.CihazAdi() {
+		t.Fatalf("bilgi = %v", b)
+	}
+	if w := d.gonder("/api/geri-yukleme/kaydet", map[string]any{"ayni": true, "sifre": "yanlis-sifre"}); w.Code != http.StatusUnauthorized {
+		t.Fatalf("yanlış bilgisayar şifresi = %d %s", w.Code, w.Body.String())
+	}
+	if w := d.gonder("/api/geri-yukleme/kaydet", map[string]any{"ayni": true, "sifre": "bilgisayar-sifresi"}); w.Code != http.StatusOK {
+		t.Fatalf("bilgisayar şifresi = %d %s", w.Code, w.Body.String())
+	}
+	acilan, err := d.u.Giris()
+	if err != nil || !bytes.Equal(acilan.PublicKey(), pc.PublicKey()) || acilan.Name() != "Umut" {
+		t.Fatalf("geri yüklenen = %v, ad %q", err, acilan.Name())
+	}
+	dosyadaki, err := stdcrypto.LoadEncrypted(filepath.Join(d.u.dir, "identity.dat"), "bilgisayar-sifresi")
+	if err != nil || dosyadaki.Name() != "Umut" {
+		t.Fatalf("telefon bilgisayardaki şifreyle ve adla açılmalı: %v", err)
+	}
+	if l := hesap.CihazlarOku(d.u.dir); len(l) != 1 || l[0].Ad != hesap.CihazAdi() || l[0].Yon != hesap.YonBuraya {
+		t.Fatalf("bağlı cihazlar = %+v", l)
+	}
+}
+
+// TestGeriYukleme_BilgisayardanAdFarkliSifre: "farklı şifre" seçilince de
+// ad bilgisayardan gelir; telefon kendi (kurala uyan) şifresiyle açılır.
+func TestGeriYukleme_BilgisayardanAdFarkliSifre(t *testing.T) {
+	d, _ := bilgisayarli(t)
+	if w := d.gonder("/api/geri-yukleme/kaydet", map[string]any{"sifre": "Telefon-sifresi-7", "tekrar": "Telefon-sifresi-7"}); w.Code != http.StatusOK {
+		t.Fatalf("farklı şifre = %d %s", w.Code, w.Body.String())
+	}
+	dosyadaki, err := stdcrypto.LoadEncrypted(filepath.Join(d.u.dir, "identity.dat"), "Telefon-sifresi-7")
+	if err != nil || dosyadaki.Name() != "Umut" {
+		t.Fatalf("telefon kendi şifresiyle ve bilgisayardaki adla açılmalı: %v, ad %q", err, dosyadaki.Name())
+	}
+}
+
+// TestGeriYukleme_BilgisayarYok: aynı ağda bilgisayar bulunamazsa durum
+// "yok" olur ve geri yükleme eskisi gibi sürer.
+func TestGeriYukleme_BilgisayarYok(t *testing.T) {
+	d := yeniDeneme(t)
+	id, _ := stdcrypto.GenerateIdentity()
+	d.gonder("/api/geri-yukleme", map[string]bool{"geri": false})
+	d.gonder("/api/geri-yukleme/kod", map[string]string{"kod": id.RecoveryCode()})
+	bekleKosul(t, func() bool { return jsonCoz(t, d.al("/api/geri-yukleme/bilgi"))["bilgisayar"] == "yok" })
 }
 
 // TestGiris_OzettekiAdSessizceYazilir: adsız geri yüklenmiş dosya, özette
