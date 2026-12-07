@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -114,6 +115,9 @@ type Forum struct {
 	deleted        map[string]struct{}
 	pendingDeletes map[string]*pendingDelete
 	authorStats    map[string]*authorAgg
+	// bekleyenModSilmeleri, hedefi henüz gelmemiş moderatör silmeleridir
+	// (bkz. applyModDelete).
+	bekleyenModSilmeleri map[string]*bekleyenModSilme
 
 	identity *stdcrypto.Identity
 	topic    *network.Topic
@@ -186,7 +190,8 @@ func New(id *stdcrypto.Identity, topic *network.Topic, dbPath string) (*Forum, e
 		newReplies:     make(chan *Reply, 512),
 		deletedPosts:   make(chan string, 512),
 
-		silinenYanitlar: make(chan *Reply, 512),
+		silinenYanitlar:      make(chan *Reply, 512),
+		bekleyenModSilmeleri: make(map[string]*bekleyenModSilme),
 	}
 
 	if err := f.load(); err != nil {
@@ -267,6 +272,11 @@ func (f *Forum) cleanup() {
 	for id, pd := range f.pendingDeletes {
 		if pd.at.Before(cutoff) {
 			delete(f.pendingDeletes, id)
+		}
+	}
+	for id, b := range f.bekleyenModSilmeleri {
+		if b.at.Before(cutoff) {
+			delete(f.bekleyenModSilmeleri, id)
 		}
 	}
 	f.mu.Unlock()
@@ -706,6 +716,10 @@ func (f *Forum) storePost(p *Post) {
 	if _, deleted := f.deleted[p.ID]; deleted {
 		return
 	}
+	if f.bekleyenModSilmeyiUygulaLocked(p.ID, p.AuthorKey) {
+		delete(f.pendingDeletes, p.ID)
+		return
+	}
 	if pd, pending := f.pendingDeletes[p.ID]; pending {
 		delete(f.pendingDeletes, p.ID)
 		if pd.authorKey == p.AuthorKey {
@@ -825,6 +839,9 @@ func (f *Forum) storeReply(r *Reply) {
 			return
 		}
 	}
+	if f.bekleyenModSilmeyiUygulaLocked(r.ID, r.AuthorKey) {
+		return
+	}
 	f.replies[r.PostID] = append(f.replies[r.PostID], r)
 	f.incrAuthorReply(r.AuthorKey, r.CreatedAt)
 	_ = f.db.InsertReply(storage.RawReply{
@@ -844,11 +861,23 @@ func (f *Forum) load() error {
 	if err != nil {
 		return fmt.Errorf("forum: load tombstones: %w", err)
 	}
+	var gecersiz []string
 	for _, js := range tombJSONs {
-		var d DeleteMsg
-		if json.Unmarshal([]byte(js), &d) == nil && d.PostID != "" {
-			f.deleted[d.PostID] = struct{}{}
+		id, gecerli := saklananSilmeyiDogrula([]byte(js))
+		switch {
+		case id == "":
+		case gecerli:
+			f.deleted[id] = struct{}{}
+		default:
+			gecersiz = append(gecersiz, id)
 		}
+	}
+	// İmzası ağın kurucusuna dayanmayan silmeler atılır: eski sürümlerde
+	// herkes kendi düğümünde kurucu sayıldığından, birinin "kurucu" olarak
+	// sildiği konular yalnızca onun cihazında gizli kalıyordu. Kayıt
+	// kalkınca konu eşitlemeyle geri gelir.
+	for _, id := range gecersiz {
+		_ = f.db.DeleteTombstone(id)
 	}
 
 	rawPosts, err := f.db.AllPosts()
@@ -1153,12 +1182,14 @@ func (f *Forum) verifyModDelete(d *ModDeleteMsg) bool {
 }
 
 // applyModDelete validates d and, if it passes, tombstones postID locally
-// — regardless of whether the post is currently known — and persists,
-// reporting whether it was applied. Unlike applyDelete (self-delete), no
-// author match is required: a valid moderator/founder signature
-// authorizes deleting ANY post, and can pre-emptively tombstone a postID
-// before the post itself has arrived, so a later gossip replay or sync
-// can never resurrect it (bkz. storePost'un f.deleted kontrolü). Shared
+// and persists, reporting whether it was applied. Unlike applyDelete
+// (self-delete), no author match is required: a valid founder signature
+// authorizes deleting ANY post or reply, and can pre-emptively tombstone an
+// ID before the content itself has arrived, so a later gossip replay or
+// sync can never resurrect it (bkz. storePost'un f.deleted kontrolü). A
+// moderator may delete anything except the founder's content; a
+// moderator's delete of content not yet known here waits for it (bkz.
+// bekleyenModSilmeyiUygulaLocked). Shared
 // by handleMessage's "mod_delete" case (network-received) and
 // IssueModDelete (locally-originated), mirroring moderation.applyBan.
 func (f *Forum) applyModDelete(d *ModDeleteMsg) bool {
@@ -1179,6 +1210,24 @@ func (f *Forum) applyModDelete(d *ModDeleteMsg) bool {
 	f.mu.RUnlock()
 	if already {
 		return true
+	}
+
+	// Moderatör (sertifikalı) silmesi kurucunun içeriğine dokunamaz. Hedef
+	// henüz gelmemişse yazarı denetlenemez: silme, hedef gelene dek bekletilir
+	// (bkz. bekleyenModSilmeyiUygulaLocked). Kurucunun silmesi hemen
+	// tombstone olur.
+	if d.Cert.ModeratorKey != "" {
+		f.mu.Lock()
+		yazar, bilinen := f.hedefYazariLocked(d.PostID)
+		if !bilinen {
+			f.modSilmeyiBekletLocked(d)
+			f.mu.Unlock()
+			return true
+		}
+		f.mu.Unlock()
+		if kurucuIcerigi(yazar) {
+			return false
+		}
 	}
 
 	rateLimitKey := d.Cert.ModeratorKey
@@ -1226,12 +1275,122 @@ func (f *Forum) applyModDelete(d *ModDeleteMsg) bool {
 	return true
 }
 
+// saklananSilmeyiDogrula, veritabanındaki bir silme kaydının kimliğini ve
+// imzasının hâlâ geçerli olup olmadığını döner. Yazarın kendi silmesi kendi
+// imzasıyla, moderatör silmesi kurucunun verdiği sertifika ve moderatörün
+// imzasıyla, kurucu silmesi kurucunun imzasıyla doğrulanır. Sertifikanın
+// süresi ve sonradan iptali burada aranmaz: silme verildiği anda geçerliydi.
+// Kurucu anahtarı bilinmiyorsa (yer tutucu) kayıt korunur.
+func saklananSilmeyiDogrula(js []byte) (id string, gecerli bool) {
+	var d DeleteMsg
+	if json.Unmarshal(js, &d) != nil || d.PostID == "" {
+		return "", false
+	}
+	if d.AuthorKey != "" && verifyDeleteMsg(&d) {
+		return d.PostID, true
+	}
+	var md ModDeleteMsg
+	if json.Unmarshal(js, &md) != nil {
+		return d.PostID, false
+	}
+	kurucu, err := hex.DecodeString(moderation.FounderPubKeyHex)
+	if err != nil || len(kurucu) != ed25519.PublicKeySize || strings.Trim(moderation.FounderPubKeyHex, "0") == "" {
+		return d.PostID, true
+	}
+	sig, err := hex.DecodeString(md.Sig)
+	if err != nil {
+		return d.PostID, false
+	}
+	if md.Cert.ModeratorKey == "" {
+		return d.PostID, ed25519.Verify(ed25519.PublicKey(kurucu), FounderDeletePayload(md.PostID, md.Reason, md.DeletedAt), sig)
+	}
+	c := md.Cert
+	modKey, err1 := hex.DecodeString(c.ModeratorKey)
+	certSig, err2 := hex.DecodeString(c.Sig)
+	if err1 != nil || err2 != nil || len(modKey) != ed25519.PublicKeySize {
+		return d.PostID, false
+	}
+	return d.PostID, ed25519.Verify(ed25519.PublicKey(kurucu), moderation.ModeratorCertPayload(c.ModeratorKey, c.IssuedAt, c.ExpiresAt, c.Permanent), certSig) &&
+		ed25519.Verify(ed25519.PublicKey(modKey), ModDeletePayload(md.PostID, md.Reason, md.DeletedAt), sig)
+}
+
+// bekleyenModSilme, hedefi (konu ya da yanıt) bu düğüme henüz ulaşmamış,
+// imzası doğrulanmış bir moderatör silmesidir.
+type bekleyenModSilme struct {
+	msg ModDeleteMsg
+	at  time.Time
+}
+
+// enFazlaBekleyenModSilme, bellekte bekletilen moderatör silmelerinin üst
+// sınırıdır; süresi dolanlar cleanup'ta atılır (pendingDeleteTTL).
+const enFazlaBekleyenModSilme = 4096
+
+// kurucuIcerigi, yazarın ağın kurucusu olup olmadığını söyler.
+func kurucuIcerigi(yazar string) bool {
+	return yazar != "" && strings.EqualFold(yazar, moderation.FounderPubKeyHex)
+}
+
+// hedefYazariLocked, id'li konunun ya da yanıtın yazarını döner; çağıran f.mu'yu
+// tutmalıdır.
+func (f *Forum) hedefYazariLocked(id string) (yazar string, bilinen bool) {
+	if p, ok := f.byID[id]; ok {
+		return p.AuthorKey, true
+	}
+	for _, rs := range f.replies {
+		for _, r := range rs {
+			if r.ID == id {
+				return r.AuthorKey, true
+			}
+		}
+	}
+	return "", false
+}
+
+// modSilmeyiBekletLocked, hedefi bilinmeyen bir moderatör silmesini saklar;
+// çağıran f.mu'yu tutmalıdır.
+func (f *Forum) modSilmeyiBekletLocked(d *ModDeleteMsg) {
+	if _, var_ := f.bekleyenModSilmeleri[d.PostID]; !var_ && len(f.bekleyenModSilmeleri) >= enFazlaBekleyenModSilme {
+		return
+	}
+	f.bekleyenModSilmeleri[d.PostID] = &bekleyenModSilme{msg: *d, at: time.Now()}
+}
+
+// bekleyenModSilmeyiUygulaLocked, id için bekleyen bir moderatör silmesi varsa
+// ve içerik kurucunun değilse onu tombstone olarak uygular; içerik o zaman
+// saklanmamalıdır (true döner). Çağıran f.mu'yu tutmalıdır.
+func (f *Forum) bekleyenModSilmeyiUygulaLocked(id, yazar string) bool {
+	b, ok := f.bekleyenModSilmeleri[id]
+	if !ok {
+		return false
+	}
+	delete(f.bekleyenModSilmeleri, id)
+	// Sertifika bu arada iptal edilmiş olabilir: yeniden doğrulanır.
+	if kurucuIcerigi(yazar) || !f.verifyModDelete(&b.msg) || !f.rl.allowDelete("mod:"+b.msg.Cert.ModeratorKey) {
+		return false
+	}
+	msgJSON, err := json.Marshal(b.msg)
+	if err != nil {
+		return false
+	}
+	f.deleted[id] = struct{}{}
+	_ = f.db.InsertTombstone(id, string(msgJSON))
+	return true
+}
+
 // IssueModDelete signs and issues a moderator/founder-authorized deletion
 // of postID, originated by THIS node — either as founder (cert==nil) or
 // as a moderator (cert!=nil), mirroring moderation's ban/unban issuance
 // pattern. Applies locally first (so it takes effect immediately, without
 // waiting for GossipSub's self-echo), then publishes.
 func (f *Forum) IssueModDelete(ctx context.Context, postID, reason string, isFounder bool, cert *moderation.ModeratorCert) error {
+	if !isFounder && cert != nil {
+		f.mu.RLock()
+		yazar, _ := f.hedefYazariLocked(postID)
+		f.mu.RUnlock()
+		if kurucuIcerigi(yazar) {
+			return fmt.Errorf("forum: moderatörler kurucunun içeriğini silemez")
+		}
+	}
 	var d ModDeleteMsg
 	switch {
 	case isFounder:

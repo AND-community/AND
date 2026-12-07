@@ -142,6 +142,10 @@ type PersistedBan struct {
 	Permanent    bool      `json:"permanent,omitempty"`
 	ModeratorKey string    `json:"moderator_key,omitempty"`
 	Reason       string    `json:"reason,omitempty"`
+	// IssuedAt, yasağın imzalandığı andır; moderatörün yetkisi alınınca
+	// hangi yasaklarının düşeceğini belirler (bkz. applyRevoke). Eski
+	// kayıtlarda boştur.
+	IssuedAt time.Time `json:"issued_at,omitzero"`
 }
 
 // banRecord holds one active ban's state — mirrors ModeratorCert's
@@ -153,6 +157,7 @@ type banRecord struct {
 	Permanent    bool
 	ModeratorKey string
 	Reason       string
+	IssuedAt     time.Time
 }
 
 type seenSet struct {
@@ -207,6 +212,11 @@ type Moderator struct {
 	// dosyasını (PublishSavedBans ile açılışta yeniden yayınlanan) tekrar
 	// uygulayıp banı sessizce diriltebilirdi.
 	unbannedSince map[peer.ID]time.Time
+	// kurucuKaldirma, peer başına kurucunun en son kaldırmasının (unban)
+	// IssuedAt'idir. Kurucunun yasakları yalnızca buna göre denetlenir:
+	// moderatörün kaldırması kurucunun yasağını geçersiz kılamaz (bkz.
+	// applyBan, applyUnban).
+	kurucuKaldirma map[peer.ID]time.Time
 
 	seenBans    *seenSet
 	seenRevokes *seenSet
@@ -265,7 +275,12 @@ func LoadFounderKey(dataDir, myPubKeyHex string) (isFounder bool, err error) {
 
 	key := FounderPubKeyHex
 	if key != defaultFounderPubKeyHex {
-		if mevcut, err := os.ReadFile(path); err != nil || !strings.EqualFold(strings.TrimSpace(string(mevcut)), key) {
+		mevcut, err := os.ReadFile(path)
+		eski := strings.TrimSpace(string(mevcut))
+		if err != nil || !strings.EqualFold(eski, key) {
+			if err == nil && eski != "" {
+				eskiKurucuKayitlariniSil(dataDir)
+			}
 			if werr := dosya.AtomikYaz(path, []byte(key), 0o600); werr != nil {
 				return false, fmt.Errorf("moderation: founder.key yazılamadı: %w", werr)
 			}
@@ -307,6 +322,25 @@ func LoadFounderKey(dataDir, myPubKeyHex string) (isFounder bool, err error) {
 	return strings.EqualFold(fileKey, myPubKeyHex), nil
 }
 
+// eskiKurucuDosyalari, başka bir kurucu anahtarına göre kurulmuş ve imzasız
+// saklandığı için yeniden doğrulanamayan moderasyon durum dosyalarıdır.
+var eskiKurucuDosyalari = []string{
+	"active_bans.json", "active_revocations.json", "unban_watermarks.json", "granted_mods.json",
+}
+
+// eskiKurucuKayitlariniSil, founder.key başka bir kurucuyu gösterirken
+// biriken yasak, iptal ve atama kayıtlarını siler. Eski sürümler founder.key'e
+// ilk çalıştıranın kendi anahtarını yazıyordu: o düğümün kendi imzasıyla
+// verdiği yasaklar, güncellemeden sonra da yalnızca orada yürürlükte
+// kalırdı. Gerçek kurucunun ve moderatörlerinin yasakları ağdan yeniden
+// gelir (bkz. PublishSavedBans); imzalı ham kayıtlar (bans/) korunur, onlar
+// kullanılmadan önce yeniden doğrulanır.
+func eskiKurucuKayitlariniSil(dataDir string) {
+	for _, ad := range eskiKurucuDosyalari {
+		_ = os.Remove(filepath.Join(dataDir, ad))
+	}
+}
+
 func New(dataDir string, founderPeerID peer.ID) (*Moderator, error) {
 	pub, err := hex.DecodeString(FounderPubKeyHex)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
@@ -326,6 +360,8 @@ func New(dataDir string, founderPeerID peer.ID) (*Moderator, error) {
 		seenUnbans:    newSeenSet(seenCacheSize),
 		certs:         make(map[string]ModeratorCert),
 		revokeMsgs:    make(map[string]RevokeMsg),
+
+		kurucuKaldirma: make(map[peer.ID]time.Time),
 	}
 
 	m.loadBans()
@@ -614,8 +650,12 @@ func (m *Moderator) applyBan(ban *BanMsg) bool {
 	// imzalanmış bir ban asla yeniden uygulanmamalı — aksi halde banı VEREN
 	// moderatörün eski, hâlâ diskte duran ban_<peer>.json'ı (ör. kendi
 	// düğümü yeniden başladığında PublishSavedBans ile) banı diriltirdi.
+	// Kurucunun yasağı yalnızca kurucunun kaldırmasına göre denetlenir.
 	m.mu.RLock()
 	since, hasWatermark := m.unbannedSince[pid]
+	if ban.Cert.ModeratorKey == "" {
+		since, hasWatermark = m.kurucuKaldirma[pid]
+	}
 	m.mu.RUnlock()
 	if hasWatermark && !ban.IssuedAt.After(since) {
 		return false
@@ -641,12 +681,22 @@ func (m *Moderator) applyBan(ban *BanMsg) bool {
 		rateLimitKey = ban.Cert.ModeratorKey
 	}
 
+	// Moderatörün yasağı kurucunun yürürlükteki yasağının yerine geçemez
+	// (ör. kalıcı bir yasağı bir saate indiremez).
+	if ban.Cert.ModeratorKey != "" && m.kurucuYasagiVar(pid, now) {
+		return false
+	}
+
 	if !m.allowBan(rateLimitKey) {
 		return false
 	}
 
 	m.mu.Lock()
-	m.bans[pid] = &banRecord{ExpiresAt: ban.ExpiresAt, Permanent: ban.Permanent, ModeratorKey: rateLimitKey, Reason: ban.Reason}
+	if ban.Cert.ModeratorKey != "" && m.kurucuYasagiVarLocked(pid, now) {
+		m.mu.Unlock()
+		return false
+	}
+	m.bans[pid] = &banRecord{ExpiresAt: ban.ExpiresAt, Permanent: ban.Permanent, ModeratorKey: rateLimitKey, Reason: ban.Reason, IssuedAt: ban.IssuedAt}
 	m.mu.Unlock()
 	m.saveBans()
 	m.recordHistory(HistoryEntry{
@@ -700,9 +750,18 @@ func (m *Moderator) applyRevoke(rev *RevokeMsg) bool {
 	// sonra iptal edilmiş bir sertifika yeniden geçerli sayılırdı.
 	m.mu.Lock()
 	yeni := false
+	yasakDustu := false
 	if eski, ok := m.revoked[rev.ModeratorKey]; !ok || rev.IssuedAt.After(eski) {
 		m.revoked[rev.ModeratorKey] = rev.IssuedAt
 		yeni = true
+		// Moderatörün iptalden önce verdiği yasaklar hemen düşer; eskiden
+		// yalnızca yeniden başlatmada (loadBans) düşüyordu.
+		for pid, rec := range m.bans {
+			if strings.EqualFold(rec.ModeratorKey, rev.ModeratorKey) && !rec.IssuedAt.After(rev.IssuedAt) {
+				delete(m.bans, pid)
+				yasakDustu = true
+			}
+		}
 	}
 	if eski, ok := m.revokeMsgs[strings.ToLower(rev.ModeratorKey)]; !ok || rev.IssuedAt.After(eski.IssuedAt) {
 		m.revokeMsgs[strings.ToLower(rev.ModeratorKey)] = *rev
@@ -712,6 +771,9 @@ func (m *Moderator) applyRevoke(rev *RevokeMsg) bool {
 		m.saveRevocations()
 		m.saveRevokeMsg(*rev)
 		m.invalidateCertCache()
+	}
+	if yasakDustu {
+		m.saveBans()
 	}
 	return true
 }
@@ -774,6 +836,12 @@ func (m *Moderator) applyUnban(u *UnbanMsg) bool {
 		rateLimitKey = u.Cert.ModeratorKey
 	}
 
+	kurucuKaldirdi := u.Cert.ModeratorKey == ""
+	// Moderatör kurucunun yasağını kaldıramaz.
+	if !kurucuKaldirdi && m.kurucuYasagiVar(pid, time.Now()) {
+		return false
+	}
+
 	// Ban/unban eylemleri aynı saatlik moderatör kotasını (banRateLimit)
 	// paylaşır — bir moderatörün toplam moderasyon-eylemi hacmini, yönünden
 	// bağımsız olarak sınırlamak için.
@@ -782,6 +850,15 @@ func (m *Moderator) applyUnban(u *UnbanMsg) bool {
 	}
 
 	m.mu.Lock()
+	if !kurucuKaldirdi && m.kurucuYasagiVarLocked(pid, time.Now()) {
+		m.mu.Unlock()
+		return false
+	}
+	if kurucuKaldirdi {
+		if eski, ok := m.kurucuKaldirma[pid]; !ok || u.IssuedAt.After(eski) {
+			m.kurucuKaldirma[pid] = u.IssuedAt
+		}
+	}
 	rec, wasBanned := m.bans[pid]
 	delete(m.bans, pid)
 	// bkz. Moderator.unbannedSince'in doc yorumu — bu peer o an banlı
@@ -807,6 +884,23 @@ func (m *Moderator) applyUnban(u *UnbanMsg) bool {
 		})
 	}
 	return wasBanned
+}
+
+// kurucuYasagiVar, pid'in şu an kurucunun verdiği, süresi dolmamış bir
+// yasakla yasaklı olup olmadığını söyler.
+func (m *Moderator) kurucuYasagiVar(pid peer.ID, simdi time.Time) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.kurucuYasagiVarLocked(pid, simdi)
+}
+
+// kurucuYasagiVarLocked, kurucuYasagiVar'ın m.mu tutulurken çağrılan halidir.
+func (m *Moderator) kurucuYasagiVarLocked(pid peer.ID, simdi time.Time) bool {
+	rec, ok := m.bans[pid]
+	if !ok || !strings.EqualFold(rec.ModeratorKey, hex.EncodeToString(m.founder)) {
+		return false
+	}
+	return rec.Permanent || rec.ExpiresAt.After(simdi)
 }
 
 // IssueUnban applies an unban originated by THIS node locally first (see
@@ -1572,6 +1666,7 @@ func (m *Moderator) saveBans() {
 				Permanent:    rec.Permanent,
 				ModeratorKey: rec.ModeratorKey,
 				Reason:       rec.Reason,
+				IssuedAt:     rec.IssuedAt,
 			})
 		}
 	}
@@ -1604,14 +1699,17 @@ func (m *Moderator) loadBans() {
 		if !b.Permanent && !b.ExpiresAt.After(now) {
 			continue
 		}
+		// Yetkisi alınmış moderatörün iptalden önce verdiği yasaklar düşer;
+		// yetkisi sonradan geri verildiyse yeni yasakları kalır. İmza zamanı
+		// bilinmeyen eski kayıtlar iptalden önce sayılır.
 		if b.ModeratorKey != "" {
-			if _, revoked := m.revoked[b.ModeratorKey]; revoked {
+			if revokedAt, revoked := m.revoked[b.ModeratorKey]; revoked && !b.IssuedAt.After(revokedAt) {
 				continue
 			}
 		}
 		pid, err := peer.Decode(b.PeerID)
 		if err == nil {
-			m.bans[pid] = &banRecord{ExpiresAt: b.ExpiresAt, Permanent: b.Permanent, ModeratorKey: b.ModeratorKey, Reason: b.Reason}
+			m.bans[pid] = &banRecord{ExpiresAt: b.ExpiresAt, Permanent: b.Permanent, ModeratorKey: b.ModeratorKey, Reason: b.Reason, IssuedAt: b.IssuedAt}
 		}
 	}
 	m.mu.Unlock()
@@ -1664,6 +1762,9 @@ func (m *Moderator) loadRevocations() {
 type persistedUnbanWatermark struct {
 	PeerID   string    `json:"peer_id"`
 	IssuedAt time.Time `json:"issued_at"`
+	// Tur: "genel" (unbannedSince) ya da "kurucu" (kurucuKaldirma). Eski
+	// dosyalarda boştur; o kayıtlar ikisine de uygulanır.
+	Tur string `json:"tur,omitempty"`
 }
 
 // saveUnbanWatermarks/loadUnbanWatermarks persist Moderator.unbannedSince
@@ -1676,9 +1777,12 @@ func (m *Moderator) saveUnbanWatermarks() {
 		return
 	}
 	m.mu.RLock()
-	list := make([]persistedUnbanWatermark, 0, len(m.unbannedSince))
+	list := make([]persistedUnbanWatermark, 0, len(m.unbannedSince)+len(m.kurucuKaldirma))
 	for pid, t := range m.unbannedSince {
-		list = append(list, persistedUnbanWatermark{PeerID: pid.String(), IssuedAt: t})
+		list = append(list, persistedUnbanWatermark{PeerID: pid.String(), IssuedAt: t, Tur: "genel"})
+	}
+	for pid, t := range m.kurucuKaldirma {
+		list = append(list, persistedUnbanWatermark{PeerID: pid.String(), IssuedAt: t, Tur: "kurucu"})
 	}
 	m.mu.RUnlock()
 
@@ -1709,8 +1813,17 @@ func (m *Moderator) loadUnbanWatermarks() {
 		if err != nil {
 			continue
 		}
-		if existing, ok := m.unbannedSince[pid]; !ok || w.IssuedAt.After(existing) {
-			m.unbannedSince[pid] = w.IssuedAt
+		hedefler := []map[peer.ID]time.Time{m.unbannedSince, m.kurucuKaldirma}
+		switch w.Tur {
+		case "genel":
+			hedefler = hedefler[:1]
+		case "kurucu":
+			hedefler = hedefler[1:]
+		}
+		for _, h := range hedefler {
+			if existing, ok := h[pid]; !ok || w.IssuedAt.After(existing) {
+				h[pid] = w.IssuedAt
+			}
 		}
 	}
 	m.mu.Unlock()

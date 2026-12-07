@@ -280,3 +280,60 @@ func bekle(t *testing.T, ctx context.Context, kosul func() bool, mesaj string) {
 		}
 	}
 }
+
+// founder.key başka bir kurucuyu gösteriyorsa o kurucuya göre kurulmuş
+// imzasız yasak/iptal kayıtları silinir; anahtar zaten doğruysa dokunulmaz.
+func TestLoadFounderKey_EskiKurucununKayitlariSilinir(t *testing.T) {
+	kurucuPub, _ := genKey(t)
+	kurucuHex := hex.EncodeToString(kurucuPub)
+	benPub, _ := genKey(t)
+	benHex := hex.EncodeToString(benPub)
+	old := FounderPubKeyHex
+	FounderPubKeyHex = kurucuHex
+	defer func() { FounderPubKeyHex = old }()
+
+	kayitlariYaz := func(dir string) {
+		for _, ad := range eskiKurucuDosyalari {
+			if err := os.WriteFile(filepath.Join(dir, ad), []byte("[]"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	say := func(dir string) (n int) {
+		for _, ad := range eskiKurucuDosyalari {
+			if _, err := os.Stat(filepath.Join(dir, ad)); err == nil {
+				n++
+			}
+		}
+		return n
+	}
+
+	eskiDir := t.TempDir()
+	kayitlariYaz(eskiDir)
+	_ = os.WriteFile(filepath.Join(eskiDir, FounderKeyFile), []byte(benHex), 0o600)
+	if _, err := LoadFounderKey(eskiDir, benHex); err != nil {
+		t.Fatal(err)
+	}
+	if n := say(eskiDir); n != 0 {
+		t.Fatalf("eski kurucunun %d kaydı kaldı", n)
+	}
+
+	dogruDir := t.TempDir()
+	kayitlariYaz(dogruDir)
+	_ = os.WriteFile(filepath.Join(dogruDir, FounderKeyFile), []byte(kurucuHex), 0o600)
+	if _, err := LoadFounderKey(dogruDir, benHex); err != nil {
+		t.Fatal(err)
+	}
+	if n := say(dogruDir); n != len(eskiKurucuDosyalari) {
+		t.Fatalf("doğru kurucunun kayıtları silinmemeliydi, kalan: %d", n)
+	}
+
+	yeniDir := t.TempDir() // ilk kurulum: founder.key yok
+	kayitlariYaz(yeniDir)
+	if _, err := LoadFounderKey(yeniDir, benHex); err != nil {
+		t.Fatal(err)
+	}
+	if n := say(yeniDir); n != len(eskiKurucuDosyalari) {
+		t.Fatalf("founder.key yokken kayıtlar silinmemeliydi, kalan: %d", n)
+	}
+}

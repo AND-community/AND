@@ -343,6 +343,13 @@ func (s *DB) InsertTombstone(postID, msgJSON string) error {
 	return err
 }
 
+// DeleteTombstone, postID'nin (konu ya da yanıt) silme kaydını kaldırır;
+// açılışta imzası doğrulanamayan kayıtları atmak içindir (bkz. forum.load).
+func (s *DB) DeleteTombstone(postID string) error {
+	_, err := s.db.Exec(`DELETE FROM tombstones WHERE post_id=?`, postID)
+	return err
+}
+
 func (s *DB) AllTombstoneJSON() ([]string, error) {
 	rows, err := s.db.Query(`SELECT msg_json FROM tombstones`)
 	if err != nil {

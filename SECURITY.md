@@ -89,6 +89,17 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
   sertifikasız onay mesajları (moderatör yolu) ağda geçersiz sayılır.
   Kurucu ve moderatörler konuları ve yanıtları imzalı bir silme mesajıyla
   ağ genelinde silebilir.
+- Moderatörler kurucunun altındadır ve bu her düğümde denetlenir: kurucunun
+  konularını ve yanıtlarını silemez, kurucunun yasağını kaldıramaz ya da
+  kendi yasağıyla değiştiremez (ör. kalıcı bir yasağı kısaltamaz).
+  Moderatörün kaldırması, kurucunun yasağını sonradan katılan düğümlerde de
+  engellemez. Hedefi henüz gelmemiş bir moderatör silmesi, yazar belli olana
+  dek bekletilir.
+- Açılışta forumdaki silme kayıtları imzalarıyla yeniden doğrulanır; ağın
+  kurucusuna dayanmayan bir kurucu silmesi atılır. `founder.key` başka bir
+  kurucuyu gösteriyorsa (eski sürümler ilk çalıştıranı kurucu yazıyordu)
+  imzasız saklanan yasak, iptal ve atama kayıtları silinir; gerçek kurucunun
+  kararları ağdan yeniden gelir.
   Kurucunun kendisi için ayrı, sertifikasız bir doğrudan-imza yolu vardır
   (ban/unban) — kendi anahtarına karşı doğrudan doğrulanır, farklı bir
   imza payload'u kullanır, bu yüzden bir moderatör mesajı kurucu mesajı
