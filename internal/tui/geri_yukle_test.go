@@ -38,8 +38,9 @@ var (
 	tusEnter = tea.KeyMsg{Type: tea.KeyEnter}
 )
 
-// geriYuklemeFormunaGel, ctrl+r ile geri yüklemeyi açar ve kodu girer.
-func geriYuklemeFormunaGel(t *testing.T, m loginModel, kod string) loginModel {
+// koduGir, ctrl+r ile geri yüklemeyi açar, kodu girer ve diğer cihaz
+// aramasını (kimlikAl kancasıyla) bitirir. Aranırken şifre sorulmaz.
+func koduGir(t *testing.T, m loginModel, kod string) loginModel {
 	t.Helper()
 	m = tusGir(t, m, tusCtrlR)
 	if m.stage != stageRestoreCode {
@@ -54,7 +55,24 @@ func geriYuklemeFormunaGel(t *testing.T, m loginModel, kod string) loginModel {
 	if m.restoreUzakDurum != "araniyor" || cmd == nil {
 		t.Fatalf("kod kabul edilince diğer cihaz aranmalı, durum %q", m.restoreUzakDurum)
 	}
+	if g := ansi.Strip(m.View()); strings.Contains(g, "❯ şifre") || !strings.Contains(g, "aranıyor") {
+		t.Fatalf("aranırken şifre sorulmamalı, arandığı söylenmeli:\n%s", g)
+	}
 	return aramaSonucu(t, m, cmd)
+}
+
+// geriYuklemeFormunaGel, kodu girer; diğer cihaz bulunamazsa uyarıdan
+// enter ile bilgisayar olmadan devam eder.
+func geriYuklemeFormunaGel(t *testing.T, m loginModel, kod string) loginModel {
+	t.Helper()
+	m = koduGir(t, m, kod)
+	if m.restoreUzakDurum == "yok" {
+		m = tusGir(t, m, tusEnter)
+		if !m.sifreSoruluyor() {
+			t.Fatal("bulunamadı uyarısında enter bilgisayar olmadan devam etmeli")
+		}
+	}
+	return m
 }
 
 // aramaSonucu, diğer cihaz arama komutunu (kimlikAl kancasıyla) çalıştırır
@@ -172,38 +190,67 @@ func TestGeriYukle_BilgisayardanAdFarkliSifre(t *testing.T) {
 	}
 }
 
-// TestGeriYukle_BilgisayarYok: diğer cihaz bulunamazsa bu söylenir, ctrl+r
-// yeniden arar; aranırken kayıt yapılmaz.
+// TestGeriYukle_BilgisayarYok: diğer cihaz bulunamazsa şifre hemen
+// sorulmaz; önce uyarı çıkar (ctrl+r yeniden arar). Şifre ancak enter ile
+// bilgisayar olmadan devam edilince sorulur; aranırken kayıt yapılmaz.
 func TestGeriYukle_BilgisayarYok(t *testing.T) {
 	asil, _ := stdcrypto.GenerateIdentity()
-	m := newLoginModel(filepath.Join(t.TempDir(), "identity.dat"), true)
-	m = geriYuklemeFormunaGel(t, m, asil.RecoveryCode())
+	yol := filepath.Join(t.TempDir(), "identity.dat")
+	m := newLoginModel(yol, true)
+	m = koduGir(t, m, asil.RecoveryCode())
 	if m.restoreUzakDurum != "yok" || m.restoreAyni {
 		t.Fatalf("bulunamadı denmeli ve farklı şifre seçili kalmalı: durum %q", m.restoreUzakDurum)
 	}
-	if g := ansi.Strip(m.View()); !strings.Contains(g, "bulunamadı") || !strings.Contains(g, "ctrl+r") {
-		t.Fatalf("bulunamadı ve yeniden ara görünmeli:\n%s", g)
+	g := ansi.Strip(m.View())
+	for _, s := range []string{"bulunamadı", "AND açık olmalı", "Wi-Fi", "ctrl+r", "bilgisayar olmadan devam"} {
+		if !strings.Contains(g, s) {
+			t.Fatalf("uyarıda %q görünmeli:\n%s", s, g)
+		}
 	}
+	if strings.Contains(g, "❯ şifre") || strings.Contains(g, "İki cihazda") {
+		t.Fatalf("bulunamadı uyarısında şifre sorulmamalı:\n%s", g)
+	}
+	// Uyarıdayken yazılanlar şifre alanına gitmez.
+	m = tusGir(t, m, harfGir("abc"))
+	if m.restoreInputs[geriSifre].Value() != "" {
+		t.Fatal("uyarıdayken şifre alanı yazılmamalı")
+	}
+
+	// ctrl+r yeniden arar; aranırken kayıt yapılmaz, eski sonuç yok sayılır.
 	yeni, cmd := m.Update(tusCtrlR)
 	m = yeni.(loginModel)
 	if m.restoreUzakDurum != "araniyor" || cmd == nil {
 		t.Fatalf("ctrl+r yeniden aramalı, durum %q", m.restoreUzakDurum)
 	}
 	eskiArama := m.restoreArama - 1
-	m = formuDoldur(m, "yeni-sifre-123", "yeni-sifre-123")
 	m = tusGir(t, m, tusEnter)
-	if m.stage != stageRestoreForm || m.err == nil {
-		t.Fatalf("aranırken kayıt yapılmamalı, aşama %v", m.stage)
+	if m.stage != stageRestoreForm || m.sifreSoruluyor() {
+		t.Fatalf("aranırken kayıt yapılmamalı ve şifre sorulmamalı, aşama %v", m.stage)
 	}
-	// Önceki aramanın geç gelen sonucu yok sayılır.
 	yeni, _ = m.Update(restoreUzakMsg{arama: eskiArama, paket: esle.Paket{Ad: "eski"}})
 	if m = yeni.(loginModel); m.restoreUzakDurum != "araniyor" {
 		t.Fatalf("eski arama sonucu yok sayılmalı, durum %q", m.restoreUzakDurum)
 	}
 	m = aramaSonucu(t, m, cmd)
+	if m.restoreUzakDurum != "yok" || m.sifreSoruluyor() {
+		t.Fatalf("yine bulunamayınca uyarı dönmeli, durum %q", m.restoreUzakDurum)
+	}
+
+	// Bilgisayar olmadan devam: şifre sorulur ve kayıt yapılır.
+	m = tusGir(t, m, tusEnter)
+	if !m.sifreSoruluyor() || m.restoreFocus != geriSifre {
+		t.Fatal("enter bilgisayar olmadan devam etmeli ve şifre alanına geçmeli")
+	}
+	if g := ansi.Strip(m.View()); !strings.Contains(g, "❯ şifre (tekrar)") || !strings.Contains(g, "bulunamadı") {
+		t.Fatalf("devam edince şifre alanları ve bulunamadı notu görünmeli:\n%s", g)
+	}
+	m = formuDoldur(m, "yeni-sifre-123", "yeni-sifre-123")
 	m = tusGir(t, m, tusEnter)
 	if m.stage != stageDone {
-		t.Fatalf("arama bitince kayıt yapılmalı, aşama %v, hata %v", m.stage, m.err)
+		t.Fatalf("bilgisayar olmadan kayıt yapılmalı, aşama %v, hata %v", m.stage, m.err)
+	}
+	if _, err := stdcrypto.LoadEncrypted(yol, "yeni-sifre-123"); err != nil {
+		t.Fatalf("kimlik yeni şifreyle açılmalı: %v", err)
 	}
 }
 

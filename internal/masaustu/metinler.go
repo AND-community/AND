@@ -332,7 +332,6 @@ var arayuzKaynaklari = []string{
 	dil.K("Adın ve hesabın %s cihazından alındı."),
 	dil.K("Adın ve şifren"),
 	dil.K("Aynı ağda bu hesabın açık olduğu cihaz aranıyor…"),
-	dil.K("Bilgisayarında (ya da diğer cihazında) AND açık olmalı ve iki cihaz aynı Wi-Fi'a bağlı olmalı."),
 	dil.K("Bilgisayarında ya da diğer cihazında AND'ı açtığın şifreyi yaz; bu cihazda da onunla girersin."),
 	dil.K("Bu cihaz için yeni bir şifre belirle; diğer cihazdaki şifren değişmez."),
 	dil.K("Hesabın açık olduğu cihaz bulunamadı."),
@@ -340,6 +339,12 @@ var arayuzKaynaklari = []string{
 	dil.K("İki cihazda farklı şifre"),
 	dil.K("Kimliğin kurtarma kodundan yeniden üretildi. Adın, hesabın açık olduğu diğer cihazından alınır; şifre için birini seç."),
 	dil.K("Şifren, diğer cihazdan gelen hesapla denetlenir; yanlışsa kabul edilmez."),
+	dil.K("Bilgisayar olmadan devam edersen adın ağdaki konu ve yanıtlarından öğrenilir; şifren diğer cihazla karşılaştırılamaz."),
+	dil.K("Bilgisayar olmadan devam et"),
+	dil.K("Bilgisayardaki AND güncel olmalı; eski sürümler hesabı veremez."),
+	dil.K("Bilgisayarın güvenlik duvarı AND için izin sorarsa izin ver."),
+	dil.K("Bilgisayarında AND açık olmalı (şifrenle giriş yapılmış)."),
+	dil.K("İki cihaz aynı Wi-Fi'a bağlı olmalı."),
 }
 
 // arayuzMetinleri, arayüz metinlerinin etkin dildeki karşılıklarıdır.

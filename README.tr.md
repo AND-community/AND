@@ -475,9 +475,12 @@ Hesap bağlı cihazları gösterir ve masaüstü arayüzüne yönlendirir).
     şifreli kanaldan (and-kimlik-v1) gider ve iki taraf, kanala bağlı birer Ed25519 imzasıyla
     aynı hesabın anahtarını taşıdığını kanıtlar: kurtarma kodu olmayan biri dosyayı alamaz,
     sahte bir cihaz da kendini o hesap gibi gösteremez. Dosya ağda yine şifrenle şifreli kalır.
-  - Diğer cihaz bulunamazsa (kapalı ya da başka ağda) "Yeniden ara" ile tekrar aranır; ad bu
-    cihazda daha önce açılan kimliğin özetinden ya da AND açılınca ağdaki kendi konu ve
-    yanıtlarından öğrenilir ve bir sonraki kilit açmada kimlik dosyasına yazılır.
+  - Aranırken şifre sorulmaz. Diğer cihaz bulunamazsa (kapalı, eski sürüm ya da başka ağda)
+    şifre yerine bir uyarı çıkar: neyin kontrol edileceği (AND açık mı, aynı Wi-Fi mı, güncel
+    mi, güvenlik duvarı) ve **Yeniden ara**. Bilgisayar elinde değilse (ör. kayboldu) **Bilgisayar
+    olmadan devam et** ile şifre adımına geçilir; o zaman ad bu cihazda daha önce açılan kimliğin
+    özetinden ya da AND açılınca ağdaki kendi konu ve yanıtlarından öğrenilir ve bir sonraki
+    kilit açmada kimlik dosyasına yazılır.
 - **Geri yüklemede şifre seçimi:** kurtarma koduyla geri yüklerken (masaüstü, mobil ve terminal
   arayüzünde) iki seçenek vardır:
   - **İki cihazda aynı şifre:** diğer cihazda AND'ı açtığın şifreyi yazarsın. Diğer cihaz
@@ -489,8 +492,8 @@ Hesap bağlı cihazları gösterir ve masaüstü arayüzüne yönlendirir).
     belirlersin; diğer cihazdaki şifren değişmez.
 
   Diğer cihaz bulununca "İki cihazda aynı şifre" kendiliğinden seçilir (seçime dokunmadıysan);
-  bulunamazsa varsayılan "İki cihazda farklı şifre"dir. Terminal arayüzünde yeniden arama
-  ctrl+r'dir. Yanıt veren cihazdaki AND bu sürüm (ya da sonrası) olmalıdır.
+  bulunamazsa varsayılan "İki cihazda farklı şifre"dir. Terminal arayüzünde uyarıda ctrl+r
+  yeniden arar, enter bilgisayar olmadan devam eder. Yanıt veren cihazdaki AND bu sürüm (ya da sonrası) olmalıdır.
 
 ### AND ile giriş
 

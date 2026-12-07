@@ -74,6 +74,8 @@ type loginModel struct {
 	restoreUzakDurum string // "", araniyor, bulundu ya da yok
 	restoreArama     int    // son aramanın sırası; eski sonuçlar yok sayılır
 	restoreSecildi   bool   // kullanıcı şifre seçeneğini kendisi değiştirdi
+	// bulunamadı uyarısından sonra "bilgisayar olmadan devam" seçildi
+	restoreBilgisayarsiz bool
 
 	// dataDir, dil seçiminin kaydedileceği AND veri dizinidir.
 	dataDir string

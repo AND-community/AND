@@ -23,7 +23,9 @@ package tui
 // esle/kimlik.go). Bulunursa ad oradan gelir ve "İki cihazda aynı şifre"
 // seçildiğinde yazılan şifre oradan gelen kimlik dosyasıyla denetlenir
 // (tekrarı sorulmaz; yanlış denemeler girişteki sayaçla ortaktır).
-// Bulunamazsa ad bu cihazdaki özetten ya da AND açılınca ağdaki kendi konu
+// Aranırken şifre sorulmaz. Bulunamazsa önce bir uyarı çıkar (ctrl+r
+// yeniden arar); şifre ancak bilgisayar olmadan devam edilirse (enter)
+// sorulur. O zaman ad bu cihazdaki özetten ya da AND açılınca ağdaki kendi konu
 // ve yanıtlarından öğrenilir (bkz. hesap.AdOgren); "aynı şifre" ise
 // denetlenemez: o şifre güç kuralı gelmeden belirlenmiş olabileceğinden
 // yalnızca en az 8 karakter ve tekrarı aranır (bkz.
@@ -169,7 +171,7 @@ func (m loginModel) updateRestoreCode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m loginModel) geriYuklemeFormu(id *stdcrypto.Identity) loginModel {
 	ozet := kimlikOzetiOku(m.dataDir)
 	m.restoreID, m.restoreConfirmed, m.restoreAd, m.restoreAyni = id, false, "", false
-	m.restoreUzak, m.restoreUzakDurum, m.restoreSecildi = nil, "", false
+	m.restoreUzak, m.restoreUzakDurum, m.restoreSecildi, m.restoreBilgisayarsiz = nil, "", false, false
 	m.eslesme = eslesmeBilinmiyor
 	if ozet != nil {
 		m.eslesme = eslesmeFarkli
@@ -200,7 +202,7 @@ func (m loginModel) geriYuklemeFormu(id *stdcrypto.Identity) loginModel {
 // önceki aramanın sonucu gelirse yok sayılır.
 func (m loginModel) uzakAra() (tea.Model, tea.Cmd) {
 	m.restoreArama++
-	m.restoreUzak, m.restoreUzakDurum = nil, "araniyor"
+	m.restoreUzak, m.restoreUzakDurum, m.restoreBilgisayarsiz = nil, "araniyor", false
 	no, anahtar, al := m.restoreArama, m.restoreID.PrivateKey(), kimlikAl
 	return m, func() tea.Msg {
 		ctx, iptal := context.WithTimeout(context.Background(), kimlikAramaSuresi)
@@ -233,6 +235,12 @@ func (m loginModel) uzakSonucu(msg restoreUzakMsg) loginModel {
 		m = m.restoreRefocus()
 	}
 	return m
+}
+
+// sifreSoruluyor: diğer cihaz aranırken ve bulunamadı uyarısı açıkken
+// şifre sorulmaz.
+func (m loginModel) sifreSoruluyor() bool {
+	return m.restoreUzakDurum != "araniyor" && (m.restoreUzakDurum != "yok" || m.restoreBilgisayarsiz)
 }
 
 // tekrarGizli: diğer cihazdan gelen hesapla denetlenen şifrenin tekrarı
@@ -281,6 +289,17 @@ func (m loginModel) updateRestoreForm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.uzakAra()
 		}
 		return m, nil
+	}
+	if !m.sifreSoruluyor() {
+		// Aranırken şifre sorulmaz; bulunamadı uyarısında enter bilgisayar
+		// olmadan devam eder.
+		if msg.String() == "enter" && m.restoreUzakDurum == "yok" {
+			m.restoreBilgisayarsiz, m.restoreFocus, m.err = true, geriSifre, nil
+			return m.restoreRefocus(), nil
+		}
+		return m, nil
+	}
+	switch msg.String() {
 	case "tab", "down":
 		m.restoreFocus = sonraki[m.restoreFocus]
 		return m.restoreRefocus(), nil
@@ -460,10 +479,31 @@ func (m loginModel) viewRestoreForm() string {
 	case "bulundu":
 		ust += "\n" + ui.Notice(ui.KindSuccess, sar(fmt.Sprintf(dil.T("Adın ve hesabın %s cihazından alındı."), m.restoreUzak.Gonderen)))
 	case "yok":
-		ust += "\n" + ui.Notice(ui.KindWarning, sar(dil.T("Hesabın açık olduğu cihaz bulunamadı."))) + "\n" +
-			yardimci(ui.S.Muted.Render(ui.Wrap(dil.T("Bilgisayarında (ya da diğer cihazında) AND açık olmalı ve iki cihaz aynı Wi-Fi'a bağlı olmalı."), girisKartW)))
+		ust += "\n" + ui.Notice(ui.KindWarning, sar(dil.T("Hesabın açık olduğu cihaz bulunamadı.")))
 	}
-	if m.restoreAd == "" && m.restoreUzakDurum != "araniyor" {
+	baslik := dil.T("Adın ve şifren")
+	aciklama := dil.T("Kimliğin kurtarma kodundan yeniden üretildi. Adın, hesabın açık olduğu diğer cihazından alınır; şifre için birini seç.")
+	switch {
+	case m.restoreUzakDurum == "araniyor":
+		// Aranırken şifre sorulmaz.
+		return m.ekran(-1, baslik, aciklama, ust, ui.H("esc", dil.T("koda dön")))
+	case m.restoreUzakDurum == "yok" && !m.restoreBilgisayarsiz:
+		// Bulunamadı uyarısı: önce yeniden aramak önerilir; şifre ancak
+		// bilgisayar olmadan devam edilirse sorulur.
+		madde := func(s string) string {
+			satirlar := strings.Split(ui.Wrap(s, girisKartW-2), "\n")
+			return ui.S.Muted.Render("• ") + strings.Join(satirlar, "\n  ")
+		}
+		govde := ust + "\n\n" +
+			madde(dil.T("Bilgisayarında AND açık olmalı (şifrenle giriş yapılmış).")) + "\n" +
+			madde(dil.T("İki cihaz aynı Wi-Fi'a bağlı olmalı.")) + "\n" +
+			madde(dil.T("Bilgisayardaki AND güncel olmalı; eski sürümler hesabı veremez.")) + "\n" +
+			madde(dil.T("Bilgisayarın güvenlik duvarı AND için izin sorarsa izin ver.")) + "\n\n" +
+			yardimci(ui.S.Muted.Render(ui.Wrap(dil.T("Bilgisayar olmadan devam edersen adın ağdaki konu ve yanıtlarından öğrenilir; şifren diğer cihazla karşılaştırılamaz."), girisKartW)))
+		return m.ekran(-1, baslik, aciklama, govde,
+			ui.H("ctrl+r", dil.T("yeniden ara")), ui.H("enter", dil.T("bilgisayar olmadan devam")), ui.H("esc", dil.T("koda dön")))
+	}
+	if m.restoreAd == "" {
 		ust += "\n" + yardimci(ui.S.Muted.Render(ui.Wrap(dil.T("Görünen adın, AND açılınca ağdaki konu ve yanıtlarından alınır."), girisKartW)))
 	}
 	etiket, not := dil.T("Şifre"), dil.T("Bu cihaz için yeni bir şifre belirle; diğer cihazdaki şifren değişmez.")
@@ -489,8 +529,7 @@ func (m loginModel) viewRestoreForm() string {
 		ipuclari = append(ipuclari, ui.H("ctrl+r", dil.T("yeniden ara")))
 	}
 	ipuclari = append(ipuclari, ui.H("esc", dil.T("koda dön")))
-	return m.ekran(-1, dil.T("Adın ve şifren"),
-		dil.T("Kimliğin kurtarma kodundan yeniden üretildi. Adın, hesabın açık olduğu diğer cihazından alınır; şifre için birini seç."), govde, ipuclari...)
+	return m.ekran(-1, baslik, aciklama, govde, ipuclari...)
 }
 
 // restoreSecenekleri, şifre seçeneğinin iki satırıdır: seçili olan ● ile

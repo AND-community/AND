@@ -487,7 +487,10 @@ lists linked devices and points to the desktop interface).
     prove they hold the same account key with an Ed25519 signature bound to the channel: someone
     without the recovery code cannot get the file, and a fake device cannot pose as the account.
     The file stays encrypted with your password.
-  - If the other device is not found (off or on another network), "Search again" retries; the
+  - No password is asked while searching. If the other device is not found (off, an older
+    version, or on another network), a warning appears instead of the password step: what to
+    check (is AND open, same Wi-Fi, up to date, firewall) and **Search again**. If the computer
+    is not available (e.g. lost), **Continue without the computer** opens the password step; the
     name is then taken from the summary of the identity last opened on this device, or learned
     from your own posts and replies on the network once AND is running, and written to the
     identity file at the next unlock.
@@ -504,7 +507,7 @@ lists linked devices and points to the desktop interface).
 
   When the other device is found, "Same password on both devices" is selected automatically
   (unless you already changed the choice); otherwise the default is "Different password on each
-  device". In the terminal interface, ctrl+r searches again. The answering device must run this
+  device". In the terminal interface, on the warning ctrl+r searches again and enter continues without the computer. The answering device must run this
   version of AND (or later).
 
 ### Sign in with AND

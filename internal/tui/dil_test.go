@@ -16,6 +16,7 @@ import (
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/dil/diltest"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/esle"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
@@ -148,6 +149,16 @@ func dilEkranlari(t *testing.T, w, h int) map[string]string {
 		gf := newLoginModel(filepath.Join(t.TempDir(), "identity.dat"), true).geriYuklemeFormu(gid)
 		gf.eslesme = e
 		ekranlar["giris_geri_form_"+ad] = giris(gf)
+	}
+	// Diğer cihaz aranıyor / bulunamadı uyarısı / bulundu.
+	for _, durum := range []string{"araniyor", "yok", "bulundu"} {
+		gu := newLoginModel(filepath.Join(t.TempDir(), "identity.dat"), true).geriYuklemeFormu(gid)
+		gu.restoreUzakDurum = durum
+		if durum == "bulundu" {
+			gu.restoreUzak = &esle.Paket{Ad: "Umut", Gonderen: "MASAUSTU"}
+			gu.restoreAd, gu.restoreAyni = "Umut", true
+		}
+		ekranlar["giris_geri_uzak_"+durum] = giris(gu)
 	}
 	return ekranlar
 }
