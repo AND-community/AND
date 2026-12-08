@@ -1429,7 +1429,10 @@
       el("span", { class: "bosluk" }),
       parca(null, "AND " + ((D.oturum && D.oturum.surum) || D.surum)));
     const seritler = [];
-    if (d.guncelleme) seritler.push(el("div", { class: "serit bilgi" }, ikon("yildiz"), el("span", null, d.guncelleme)));
+    // Pencereyi kapatmak AND'ı tepsiye gizler, güncellemeyi uygulamaz; yeni
+    // sürüme geçmek için tam çıkış gerekir. Düğme bunu tek tıkla yapar.
+    if (d.guncelleme) seritler.push(el("div", { class: "serit bilgi" }, ikon("yildiz"), el("span", null, d.guncelleme),
+      el("button", { class: "dugme birincil kucuk", on: { click: cikis } }, ikon("yenile"), t("Şimdi yeniden başlat"))));
     if (D.oturum && D.oturum.uyari && !D.uyariKapandi) {
       seritler.push(el("div", { class: "serit uyari" }, ikon("uyari"), el("span", null, D.oturum.uyari),
         el("button", { class: "ikon-dugme", "aria-label": t("Kapat"), on: { click: () => { D.uyariKapandi = true; durumuGuncelle(); } } }, ikon("kapat"))));

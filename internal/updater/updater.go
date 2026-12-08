@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"time"
 )
 
 var (
@@ -325,7 +327,24 @@ func SelfRestart() error {
 	return nil
 }
 
+// indirmeDurmaSuresi, bir indirmenin "durdu" sayılması için hiç veri
+// gelmeden geçmesi gereken süredir. İndirmenin toplam süresine sınır yoktur
+// (onu çağıranın bağlamı belirler): yavaş ama ilerleyen bir bağlantıda
+// güncelleme sürer, yalnızca takılıp kalan bağlantı kesilir ve sonra yeniden
+// denenir. Eskiden tüm güncelleme 5 dakikaya sığmak zorundaydı; GitHub'ın
+// dosya sunucusu yavaşken indirme yarıda kesiliyor, AND hiç güncellenmiyordu.
+var indirmeDurmaSuresi = 60 * time.Second
+
+// errIndirmeDurdu, indirmenin indirmeDurmaSuresi boyunca ilerlemediğini bildirir.
+var errIndirmeDurdu = errors.New("indirme durdu: uzun süredir veri gelmiyor")
+
 func downloadFile(ctx context.Context, url, dest string) error {
+	ctx, iptal := context.WithCancelCause(ctx)
+	defer iptal(nil)
+	sure := indirmeDurmaSuresi
+	bekci := time.AfterFunc(sure, func() { iptal(errIndirmeDurdu) })
+	defer bekci.Stop()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -333,7 +352,7 @@ func downloadFile(ctx context.Context, url, dest string) error {
 	req.Header.Set("User-Agent", "AND/"+Version)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return durduysa(ctx, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -343,9 +362,39 @@ func downloadFile(ctx context.Context, url, dest string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	const maxBinaryBytes = 128 << 20
-	_, err = io.Copy(f, io.LimitReader(resp.Body, maxBinaryBytes))
+	govde := &ilerleyenOkuyucu{r: io.LimitReader(resp.Body, maxBinaryBytes), bekci: bekci, sure: sure}
+	_, err = io.Copy(f, govde)
+	if kerr := f.Close(); err == nil {
+		err = kerr
+	}
+	if err != nil {
+		return durduysa(ctx, err)
+	}
+	return nil
+}
+
+// ilerleyenOkuyucu, her veri gelişinde durma bekçisini yeniden kurar.
+type ilerleyenOkuyucu struct {
+	r     io.Reader
+	bekci *time.Timer
+	sure  time.Duration
+}
+
+func (o *ilerleyenOkuyucu) Read(p []byte) (int, error) {
+	n, err := o.r.Read(p)
+	if n > 0 {
+		o.bekci.Reset(o.sure)
+	}
+	return n, err
+}
+
+// durduysa, bağlam durma bekçisi yüzünden kesildiyse hatayı errIndirmeDurdu
+// ile sarar; böylece günlükte "context canceled" yerine neden görünür.
+func durduysa(ctx context.Context, err error) error {
+	if errors.Is(context.Cause(ctx), errIndirmeDurdu) {
+		return fmt.Errorf("%w (%v)", errIndirmeDurdu, err)
+	}
 	return err
 }
 

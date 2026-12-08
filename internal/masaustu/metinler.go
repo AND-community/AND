@@ -364,6 +364,7 @@ var arayuzKaynaklari = []string{
 	dil.K("Moderatörlüğü al"),
 	dil.K("%s artık moderatör."),
 	dil.K("%s artık moderatör değil."),
+	dil.K("Şimdi yeniden başlat"),
 }
 
 // arayuzMetinleri, arayüz metinlerinin etkin dildeki karşılıklarıdır.

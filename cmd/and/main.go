@@ -772,26 +772,81 @@ func eklentiHedefleri(plugins []pluginmgr.Plugin) []updater.EklentiHedefi {
 	return out
 }
 
-// autoUpdate, yeni bir sürüm varsa AND'ı ve aynı sürümde yayınlanan
+// guncellemeZamanlari, otomatik güncellemenin ne zaman baktığıdır.
+type guncellemeZamanlari struct {
+	ilk         time.Duration // açılıştan sonra ilk bakış
+	duzenli     time.Duration // yeni sürüm yokken bir sonraki bakış
+	hataSonrasi time.Duration // denetim ya da indirme başarısız olunca yeniden deneme
+}
+
+// AND masaüstünde günlerce tepside açık kalabilir: güncellemeye yalnızca
+// açılışta bakmak, o arada çıkan sürümü kapatılıp açılana dek görmemek
+// demekti; tek bir başarısız indirme de güncellemeyi bir sonraki açılışa
+// bırakıyordu.
+var varsayilanGuncellemeZamanlari = guncellemeZamanlari{
+	ilk:         30 * time.Second,
+	duzenli:     6 * time.Hour,
+	hataSonrasi: 15 * time.Minute,
+}
+
+// guncellemeUygulamaSiniri, bir güncellemenin (AND ve eklentileri) indirilip
+// uygulanması için üst sınırdır. Asıl koruma indirmedeki durma bekçisidir
+// (bkz. updater): bu yalnızca sonsuza dek sürmesini önler.
+const guncellemeUygulamaSiniri = 30 * time.Minute
+
+// guncellemeDongusu, dene'yi z.ilk sonra ve ardından düzenli aralıklarla
+// çağırır; dene hata döndürürse z.hataSonrasi sonra yeniden dener. dene bir
+// güncelleme uyguladığını söyleyince ya da ctx bitince durur: yeni exe
+// diskte, yeniden başlatılmayı bekliyordur.
+func guncellemeDongusu(ctx context.Context, z guncellemeZamanlari, dene func(context.Context) (bool, error)) {
+	bekle := z.ilk
+	for {
+		t := time.NewTimer(bekle)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+		uygulandi, err := dene(ctx)
+		if uygulandi {
+			return
+		}
+		bekle = z.duzenli
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Printf("updater: %v (%s sonra yeniden denenecek)", err, z.hataSonrasi)
+			bekle = z.hataSonrasi
+		}
+	}
+}
+
+// autoUpdate, yeni bir sürüm çıktıkça AND'ı ve aynı sürümde yayınlanan
 // eklentileri günceller. Hatalar log'a yazılır: TUI açıkken log and.log'a
 // gider, stderr'e yazmak tam ekran arayüzü bozardı.
 func autoUpdate(ctx context.Context, updateCh chan<- tui.UpdateReadyMsg, restartCh chan<- struct{}, eklentiler []updater.EklentiHedefi) {
-	select {
-	case <-ctx.Done():
-		return
-	case <-time.After(30 * time.Second):
-	}
-	checkCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	guncellemeDongusu(ctx, varsayilanGuncellemeZamanlari, func(ctx context.Context) (bool, error) {
+		return guncellemeyiDene(ctx, updateCh, restartCh, eklentiler)
+	})
+}
+
+// guncellemeyiDene, yeni sürüm varsa onu uygular ve uygulandıysa true döndürür.
+func guncellemeyiDene(ctx context.Context, updateCh chan<- tui.UpdateReadyMsg, restartCh chan<- struct{}, eklentiler []updater.EklentiHedefi) (bool, error) {
+	checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	info, err := updater.Check(checkCtx)
-	if err != nil || info == nil {
-		return
+	if err != nil {
+		return false, fmt.Errorf("sürüm denetimi: %w", err)
 	}
-	applyCtx, cancel2 := context.WithTimeout(context.Background(), 5*time.Minute)
+	if info == nil {
+		return false, nil
+	}
+	applyCtx, cancel2 := context.WithTimeout(ctx, guncellemeUygulamaSiniri)
 	defer cancel2()
 	if err := updater.Apply(applyCtx, info); err != nil {
-		log.Printf("updater: %v", err)
-		return
+		return false, err
 	}
 	// Eklentiler AND'la aynı sürümden güncellenir; böylece eklenti API'si ile
 	// eklentiler birbirinden kopmaz. Bir eklentinin güncellenememesi AND'ın
@@ -808,6 +863,7 @@ func autoUpdate(ctx context.Context, updateCh chan<- tui.UpdateReadyMsg, restart
 	case restartCh <- struct{}{}:
 	default:
 	}
+	return true, nil
 }
 
 type identityAdapter struct {
