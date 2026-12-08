@@ -274,20 +274,30 @@ func TestSilmeKotasi_KendiHesabimKotayaTakilmaz(t *testing.T) {
 	}
 }
 
-// Kota başkalarının yeni silmeleri için hâlâ geçerli: saatte 20'den fazla
-// farklı silme reddedilir.
+// Kota, başkalarının hedefi bu düğümde OLMAYAN yeni silmeleri için hâlâ
+// geçerli: saatte 20'den fazlası bekletilmez, böylece görülmemiş konu
+// kimlikleri için sınırsız bekleyen silme yığılamaz. (Bu düğümdeki bir
+// konunun kendi yazarınca silinmesi kotaya sayılmaz; bkz. silmeKotasiIzin
+// ve yeni_dugum_silme_test.go.)
 func TestSilmeKotasi_YeniSilmelerHalaSinirli(t *testing.T) {
 	f := newTestForum(t)
 	y := yeniSilmeYazari(t)
-	var sonuncu *Post
+	var konular []*Post
 	for i := 0; i <= rlMaxDeletes; i++ {
-		p, _ := y.konuVeSilme(t, i)
-		f.storePost(p)
+		p, _ := y.konuVeSilme(t, i) // konu bu düğüme henüz gelmedi
 		d := newSignedDelete(t, y.priv, y.key, p.ID)
 		f.handleMessage(envJSON(t, envelope{Type: "delete", Delete: d}))
-		sonuncu = p
+		konular = append(konular, p)
 	}
+	// Kota içindeki silmeler bekletilir: konu sonradan gelince saklanmaz.
+	f.storePost(konular[0])
+	if f.PostByID(konular[0].ID) != nil {
+		t.Fatal("kota içindeki bekleyen silme, konu gelince uygulanmalıydı")
+	}
+	// Kotayı aşan silme bekletilmez: konu sonradan gelince saklanır.
+	sonuncu := konular[rlMaxDeletes]
+	f.storePost(sonuncu)
 	if f.PostByID(sonuncu.ID) == nil {
-		t.Fatalf("%d. farklı silme kotayı aşmalı ve reddedilmeliydi", rlMaxDeletes+1)
+		t.Fatalf("%d. farklı silme kotayı aşmalı ve bekletilmemeliydi", rlMaxDeletes+1)
 	}
 }

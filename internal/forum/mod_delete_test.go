@@ -217,11 +217,18 @@ func TestApplyModDelete_PreemptiveTombstonePreventsLaterPostFromAppearing(t *tes
 
 // ─── Hız sınırı ──────────────────────────────────────────────────────────────
 
+// Moderatör silmeleri saatlik kotaya tabidir: yetkisi sınırlı ve geri
+// alınabilir bir moderatör bir saatte en fazla rlMaxDeletes içerik siler.
 func TestApplyModDelete_RateLimited(t *testing.T) {
 	_, founderPriv := withTestFounderKey(t)
 	f := newTestForumWithModerator(t)
 
 	authorPub, authorPriv := genPostKey(t)
+	modPub, modPriv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatalf("GenerateKey (mod): %v", err)
+	}
+	cert := moderation.SignModeratorCert(founderPriv, hex.EncodeToString(modPub), time.Now().Add(24*time.Hour), false)
 
 	ok := 0
 	for i := 0; i < rlMaxDeletes+5; i++ {
@@ -235,13 +242,42 @@ func TestApplyModDelete_RateLimited(t *testing.T) {
 		// ölçmemesine yol açardı.
 		p := newSignedPost(authorPriv, authorPub, "Genel", fmt.Sprintf("başlık %d", i), "gövde")
 		f.storePost(p)
-		d := SignFounderDelete(founderPriv, p.ID, "spam")
+		d := SignModeratorDelete(modPriv, cert, p.ID, "spam")
 		if f.applyModDelete(&d) {
 			ok++
 		}
 	}
 	if ok != rlMaxDeletes {
 		t.Fatalf("rlMaxDeletes (%d) sonrası silmeler reddedilmeliydi, got %d başarılı", rlMaxDeletes, ok)
+	}
+}
+
+// Kurucu bu düğümdeki içeriği kotasız siler: kurucu imzası sahtelenemez ve
+// bir saatte 20'den fazla spam konusunu temizleyen kurucunun silmeleri
+// öbür düğümlerde yarıda kalmamalı. Hedefi bu düğümde olmayan kurucu
+// silmeleri (hemen tombstone olurlar) kotaya tabi kalır.
+func TestApplyModDelete_KurucuBilinenIcerigiKotasizSiler(t *testing.T) {
+	_, founderPriv := withTestFounderKey(t)
+	f := newTestForumWithModerator(t)
+	authorPub, authorPriv := genPostKey(t)
+	for i := 0; i < rlMaxDeletes+5; i++ {
+		p := newSignedPost(authorPriv, authorPub, "Genel", fmt.Sprintf("spam %d", i), "gövde")
+		f.storePost(p)
+		d := SignFounderDelete(founderPriv, p.ID, "spam")
+		if !f.applyModDelete(&d) || f.PostByID(p.ID) != nil {
+			t.Fatalf("kurucunun %d. silmesi uygulanmadı", i+1)
+		}
+	}
+
+	ok := 0
+	for i := 0; i < rlMaxDeletes+5; i++ {
+		d := SignFounderDelete(founderPriv, fmt.Sprintf("%032x", i), "bilinmeyen hedef")
+		if f.applyModDelete(&d) {
+			ok++
+		}
+	}
+	if ok != rlMaxDeletes {
+		t.Fatalf("hedefi bilinmeyen kurucu silmelerinden %d tanesi kabul edildi; %d beklenirdi", ok, rlMaxDeletes)
 	}
 }
 

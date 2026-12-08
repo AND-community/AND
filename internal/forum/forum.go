@@ -454,7 +454,7 @@ func (f *Forum) handleMessage(data []byte) {
 		if f.silmeBiliniyor(d.PostID, d.AuthorKey) {
 			return
 		}
-		if !f.silmeKotasiIzin(d.AuthorKey) {
+		if !f.silmeKotasiIzin(d.PostID, d.AuthorKey) {
 			f.rl.recordViolation(d.AuthorKey)
 			return
 		}
@@ -1066,17 +1066,38 @@ func (f *Forum) silmeBiliniyor(postID, authorKey string) bool {
 	return ok && pd.authorKey == authorKey
 }
 
-// silmeKotasiIzin, authorKey'in yeni bir silmesinin uygulanıp
+// silmeKotasiIzin, authorKey'in postID silmesinin uygulanıp
 // uygulanmayacağına karar verir. Bu düğümün kendi kimliğiyle imzalı silme
 // yalnızca kullanıcının kendi cihazlarından (aynı hesap) gelebilir ve
 // kotaya takılmaz: yoksa bir cihazda silinen konu öbüründe kalırdı (ör.
-// yoğun denemede ya da diskte dolu kalmış bir kotayla). Başkalarının
-// silmeleri saatlik kotaya tabidir (bkz. rlMaxDeletes).
-func (f *Forum) silmeKotasiIzin(authorKey string) bool {
+// yoğun denemede ya da diskte dolu kalmış bir kotayla).
+//
+// Başkalarının silmelerinde saatlik kota (rlMaxDeletes) yalnızca hedefi bu
+// düğümde OLMAYAN silmelere uygulanır: kotanın amacı, henüz görülmemiş konu
+// kimlikleri için sınırsız bekleyen silme yığılmasını önlemektir. Bu
+// düğümdeki bir konunun kendi yazarınca silinmesi sahtelenemez ve yalnızca
+// o konuyu kaldırır (konular zaten gelirken sınırlanır). Eskiden bu da
+// sayılıyordu: ağa yeni katılan bir düğüm ilk eşitlemede yazarın eski
+// silmelerini (çoğu hiç gelmemiş konulara ait) birden alıp kotayı
+// dolduruyor, yazarın birkaç dakika sonraki gerçek silmesini bir saat
+// boyunca reddediyordu: konu silen cihazda kalkıyor, yeni düğümde kalıyordu.
+func (f *Forum) silmeKotasiIzin(postID, authorKey string) bool {
 	if f.identity != nil && authorKey == hex.EncodeToString(f.identity.PublicKey()) {
 		return true
 	}
+	if f.yazarinKonusuBizde(postID, authorKey) {
+		return true
+	}
 	return f.rl.allowDelete(authorKey)
+}
+
+// yazarinKonusuBizde, postID'nin bu düğümde authorKey'in konusu olarak
+// bulunduğunu söyler.
+func (f *Forum) yazarinKonusuBizde(postID, authorKey string) bool {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	p, ok := f.byID[postID]
+	return ok && p.AuthorKey == authorKey
 }
 
 func (f *Forum) applyDelete(postID, authorKey string, msgJSON []byte) {
@@ -1241,7 +1262,21 @@ func (f *Forum) applyModDelete(d *ModDeleteMsg) bool {
 	// edebildiğinden, önek olmadan bir moderatörün kendi eski postlarını
 	// temizlemesi, az sonra ihtiyaç duyacağı moderasyon silme kotasını
 	// tüketmiş olurdu.
-	if !f.rl.allowDelete("mod:" + rateLimitKey) {
+	//
+	// Kurucunun bu düğümdeki bir konuyu ya da yanıtı silmesi kotaya
+	// sayılmaz (bkz. silmeKotasiIzin): kurucu imzası sahtelenemez. Eskiden
+	// sayılıyordu: ilk eşitlemede gelen eski kurucu silmeleri (hedefleri
+	// çoğunlukla bu düğümde yok) kotayı doldurup kurucunun yeni bir
+	// silmesini bir saat engelliyordu. Moderatör silmeleri kotaya tabi
+	// kalır: yetkileri sınırlıdır ve geri alınabilir; hedefi bilinmeyenleri
+	// zaten yukarıda kota harcamadan bekletilir.
+	kurucuHedefiBizde := false
+	if d.Cert.ModeratorKey == "" {
+		f.mu.RLock()
+		_, kurucuHedefiBizde = f.hedefYazariLocked(d.PostID)
+		f.mu.RUnlock()
+	}
+	if !kurucuHedefiBizde && !f.rl.allowDelete("mod:"+rateLimitKey) {
 		return false
 	}
 

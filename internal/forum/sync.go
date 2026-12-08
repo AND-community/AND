@@ -99,7 +99,7 @@ func (f *Forum) senkronYanitiHazirla(req syncRequest, postSiniri int) syncRespon
 				continue
 			}
 			// Bilinen silme kotadan düşmez (bkz. silmeBiliniyor).
-			if !f.silmeBiliniyor(d.PostID, d.AuthorKey) && f.silmeKotasiIzin(d.AuthorKey) {
+			if !f.silmeBiliniyor(d.PostID, d.AuthorKey) && f.silmeKotasiIzin(d.PostID, d.AuthorKey) {
 				f.applyDelete(d.PostID, d.AuthorKey, []byte(tsJSON))
 			}
 			continue
@@ -280,7 +280,7 @@ func (f *Forum) senkronYanitiUygula(resp syncResponse) {
 		var d DeleteMsg
 		if json.Unmarshal([]byte(tsJSON), &d) == nil && !f.rl.muted(d.AuthorKey) && !f.authorBanned(d.AuthorKey) && verifyDeleteMsg(&d) {
 			// bkz. senkronYanitiHazirla'daki aynı kontrol.
-			if !f.silmeBiliniyor(d.PostID, d.AuthorKey) && f.silmeKotasiIzin(d.AuthorKey) {
+			if !f.silmeBiliniyor(d.PostID, d.AuthorKey) && f.silmeKotasiIzin(d.PostID, d.AuthorKey) {
 				f.applyDelete(d.PostID, d.AuthorKey, []byte(tsJSON))
 			}
 			continue
