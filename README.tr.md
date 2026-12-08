@@ -272,7 +272,9 @@ Windows'ta her binary adına `.exe` uzantısı ekle. Forum doğrudan AND'a göm�
 
 Otomatik güncelleme yalnızca sürüm imzalama anahtarı (`UpdateSigningKeyHex`) gömülü derlemelerde çalışır;
 her güncelleme, sürümün özet dosyasının imzası doğrulandıktan sonra uygulanır. Anahtarı gömülü olmayan,
-kaynaktan derlenmiş bir derleme (ör. `calistir.bat`) güncelleme aramaz ve kendini hiç değiştirmez. Sürüm
+kaynaktan derlenmiş bir derleme (ör. `calistir.bat`) güncelleme aramaz ve kendini hiç değiştirmez.
+`calistir.bat` sürümü `git describe`'tan alır (ör. `v1.1.2-2-gb689759-dirty`: v1.1.2'den iki commit sonrası,
+kaydedilmemiş değişikliklerle); böylece hangi kodun çalıştığı görünür. Sürüm
 iş akışı anahtarı `.github/update-signing-pubkey.hex`'ten alıp sürüm numarasıyla birlikte gömer. Aynı tür
 bir derlemeyi elle yapmak için (`GitHubRepo` verilmezse `AND-community/AND` kullanılır;
 `github.com/lucian95511/and` Go modülünün yoludur, depo adı değildir):

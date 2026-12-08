@@ -274,7 +274,8 @@ On Windows add `.exe` to every binary name. Forum is built directly into AND (de
 Automatic updates run only in builds that embed the release signing key (`UpdateSigningKeyHex`); every
 update is applied only after the signature of the release's checksum file has been verified. A build
 made from source without the key (e.g. with `calistir.bat`) never checks for updates and never replaces
-itself. The release workflow embeds the key from `.github/update-signing-pubkey.hex` together with the
+itself. `calistir.bat` takes the version from `git describe` (e.g. `v1.1.2-2-gb689759-dirty`: two commits
+after v1.1.2, with uncommitted changes), so you can see which code is running. The release workflow embeds the key from `.github/update-signing-pubkey.hex` together with the
 version. To make the same kind of build by hand (if `GitHubRepo` is not given, `AND-community/AND` is
 used; `github.com/lucian95511/and` is the Go module path, not the repository name):
 
