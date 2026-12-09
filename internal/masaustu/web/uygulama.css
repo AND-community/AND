@@ -1598,6 +1598,8 @@ h3.a-baslik { font-size: 14.5px; }
     background: color-mix(in oklab, var(--yuzey-1) 94%, transparent);
     backdrop-filter: blur(20px); z-index: 20;
   }
+  /* Klavye açıkken alt sekme çubuğu gizlenir: yazma alanına yer kalsın. */
+  .klavye-acik .mobil-alt { display: none; }
   .mobil-sekme {
     position: relative; flex: 1; min-width: 0; border: 0; background: none; color: var(--yazi-3);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;

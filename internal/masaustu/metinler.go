@@ -18,7 +18,7 @@ var arayuzKaynaklari = []string{
 	dil.K("aç"),
 	dil.K("Açıkken pencereyi kapattığında AND tamamen kapanmaz; sağ alttaki sistem tepsisinde çalışmaya devam eder. Bildirimler ve bağlantılar kesilmez; tamamen kapatmak için tepsi simgesine sağ tıkla ya da Çıkış'ı kullan."),
 	dil.K("Açıkken VS Code'daki AND eklentisi bu AND'a bağlanır: forum, mesajlar, sohbet, site ve DeltaX. Bağlantıya yalnızca bu bilgisayardaki kendi kullanıcı hesabın erişebilir."),
-	dil.K("Adın sohbette ve forumda diğer kullanıcılara gösterilir; imzalarını etkilemez."),
+	dil.K("Adın forumda diğer kullanıcılara gösterilir; imzalarını etkilemez."),
 	dil.K("adsız"),
 	dil.K("Ağ"),
 	dil.K("ağa bağlanıyor…"),

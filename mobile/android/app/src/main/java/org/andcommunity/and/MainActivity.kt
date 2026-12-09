@@ -43,7 +43,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var servis: AndService? = null
     private var bagli = false
-    private var yuklendi = false
+    private var yuklenenAdres: String? = null
+    private var sonKlavyeAcik = false
     @Volatile
     private var yerelSayfa = false
     private var bekleyenKaynak: String? = null
@@ -71,7 +72,7 @@ class MainActivity : AppCompatActivity() {
             if (!yerelSayfa || adres.isNullOrBlank()) return false
             val uri = try { Uri.parse(adres.trim()) } catch (_: Exception) { return false }
             val sema = uri.scheme?.lowercase()
-            if ((sema != "http" && sema != "https") || uri.host.isNullOrBlank()) return false
+            if ((sema != "http" && sema != "https") || uri.host.isNullOrBlank() || !uri.userInfo.isNullOrEmpty()) return false
             runOnUiThread {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
@@ -146,7 +147,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+        }
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -213,17 +216,31 @@ class MainActivity : AppCompatActivity() {
             )
         }
         ViewCompat.setOnApplyWindowInsetsListener(kokKap) { gorunum, kenarlar ->
-            val sistem = kenarlar.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
             val klavye = kenarlar.getInsets(WindowInsetsCompat.Type.ime())
-            gorunum.setPadding(
-                sistem.left,
-                sistem.top,
-                sistem.right,
-                maxOf(sistem.bottom, klavye.bottom)
-            )
-            WindowInsetsCompat.CONSUMED
+            val klavyeAcik = klavye.bottom > 0
+            if (klavyeAcik != sonKlavyeAcik) {
+                sonKlavyeAcik = klavyeAcik
+                if (yerelSayfa) {
+                    webView.evaluateJavascript(
+                        "document.documentElement.classList.toggle('klavye-acik', $klavyeAcik);",
+                        null
+                    )
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val sistem = kenarlar.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+                gorunum.setPadding(
+                    sistem.left,
+                    sistem.top,
+                    sistem.right,
+                    maxOf(sistem.bottom, klavye.bottom)
+                )
+                WindowInsetsCompat.CONSUMED
+            } else {
+                kenarlar
+            }
         }
         setContentView(kokKap)
         ViewCompat.requestApplyInsets(kokKap)
@@ -296,7 +313,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun bekleyenBildirimiAc() {
         val kaynak = bekleyenKaynak ?: return
-        if (!yuklendi || !yerelSayfa) return
+        if (yuklenenAdres == null || !yerelSayfa) return
         val hedef = bekleyenHedef.orEmpty()
         val id = bekleyenId.orEmpty()
         val js = "window.andAc && window.andAc(${JSONObject.quote(kaynak)}, ${JSONObject.quote(hedef)}, ${JSONObject.quote(id)})"
@@ -319,10 +336,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun arayuzuYukle(s: AndService) {
-        if (yuklendi) return
-        val adres = s.acilisAdresi()?.takeIf { it.isNotBlank() } ?: return
-        yuklendi = true
-        webView.loadUrl(adres)
+        val mevcutAdres = s.adres()?.takeIf { it.isNotBlank() } ?: return
+        if (yuklenenAdres == mevcutAdres) return
+        val acilis = s.acilisAdresi()?.takeIf { it.isNotBlank() } ?: return
+        yuklenenAdres = mevcutAdres
+        webView.loadUrl(acilis)
     }
 
     private fun bildirimIzniKontrolEt() {

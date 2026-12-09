@@ -357,12 +357,19 @@ func (u *Uygulama) konuGetir(w http.ResponseWriter, r *http.Request, d *cekirdek
 
 // icerikDenetle, bir konu ya da yanıt metnini doğrular; sorun yoksa boş döner.
 func icerikDenetle(icerik string, bosHata string) string {
+	return icerikDenetleTur(icerik, bosHata, false)
+}
+
+func icerikDenetleTur(icerik string, bosHata string, konu bool) string {
 	switch {
 	case icerik == "":
 		return bosHata
 	case !bbcode.Dengeli(icerik):
 		return dil.T("Kapanmamış [code] etiketi var, kontrol edin")
 	case len(icerik) > forum.MaxBodyBytes:
+		if konu {
+			return dil.F("İçerik çok uzun (%d/%d bayt)", len(icerik), forum.MaxBodyBytes)
+		}
 		return dil.F("Yanıt çok uzun (%d/%d bayt)", len(icerik), forum.MaxBodyBytes)
 	}
 	return ""
@@ -392,7 +399,7 @@ func (u *Uygulama) konuAc(w http.ResponseWriter, r *http.Request, d *cekirdek) {
 		hataYaz(w, http.StatusBadRequest, dil.F("Başlık en çok %d karakter olabilir.", enUzunBaslik))
 		return
 	}
-	if h := icerikDenetle(metin, dil.T("İçerik boş olamaz")); h != "" {
+	if h := icerikDenetleTur(metin, dil.T("İçerik boş olamaz"), true); h != "" {
 		hataYaz(w, http.StatusBadRequest, h)
 		return
 	}

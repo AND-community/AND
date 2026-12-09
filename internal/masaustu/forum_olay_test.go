@@ -3,8 +3,11 @@ package masaustu
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/lucian95511/and/internal/forum"
 )
 
 // TestOlaylar_BaskaCihazdaSilinenKonuArayuzeIletilir: konu bu cihazın
@@ -51,5 +54,15 @@ func TestOlaylar_BaskaCihazdaSilinenKonuArayuzeIletilir(t *testing.T) {
 		case <-zaman:
 			t.Fatal("ağdan silinen konu için arayüze silindi olayı gelmedi")
 		}
+	}
+}
+
+func TestIcerikDenetleTur(t *testing.T) {
+	uzun := strings.Repeat("a", forum.MaxBodyBytes+1)
+	if msg := icerikDenetleTur(uzun, "boş", true); !strings.Contains(msg, "İçerik") {
+		t.Fatalf("konu sınır hatası 'İçerik' demeliydi, gelen: %q", msg)
+	}
+	if msg := icerikDenetleTur(uzun, "boş", false); !strings.Contains(msg, "Yanıt") {
+		t.Fatalf("yanıt sınır hatası 'Yanıt' demeliydi, gelen: %q", msg)
 	}
 }

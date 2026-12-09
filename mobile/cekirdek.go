@@ -191,8 +191,11 @@ type mobilBildirim struct {
 }
 
 func (a *mobilBildirim) etiket(kaynak string) string {
-	if kaynak == bildirim.KaynakAND {
+	switch kaynak {
+	case bildirim.KaynakAND:
 		return "AND"
+	case bildirim.KaynakForum:
+		return dil.T("Forum")
 	}
 	for _, p := range a.eklentiler {
 		if p.Name() == kaynak && p.Label() != "" {

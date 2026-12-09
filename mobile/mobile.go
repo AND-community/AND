@@ -462,6 +462,19 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		return err
 	}
 	arka.Git("profil", func() { profileStore.Run(d.ctx) })
+	arka.Git("profil yayını", func() {
+		select {
+		case <-d.ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+		if existing := profileStore.Get(myPubHex); existing != nil {
+			_ = profileStore.PublishOwn(d.ctx, profile.OwnUpdate{
+				Bio: existing.Bio, Status: existing.Status, Tags: existing.Tags,
+				Link: existing.Link, GitHubUser: existing.GitHubUser,
+			})
+		}
+	})
 
 	siteTopic, err := network.JoinTopic(ps, node.Host, site.SiteTopic)
 	if err != nil {

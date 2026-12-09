@@ -5,6 +5,7 @@ package mobile
 // eklenti önceden etkin/yüklü gelmez; eklentiler kurulduğunda görünür.
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,18 +99,17 @@ func (m *mobilDMModel) okunduIsaretle() {
 		}
 	}
 	dmGuncelle := !son.IsZero() && son.After(m.okundu[pid])
-	if dmGuncelle {
-		if m.okundu == nil {
-			m.okundu = map[string]time.Time{}
-		}
-		m.okundu[pid] = son
+	if !dmGuncelle {
+		return
 	}
-	go func(c *pluginapi.Client, pid string, at time.Time, dmGuncelle bool) {
-		if dmGuncelle {
-			_ = c.MarkDMRead(pid, at)
-		}
+	if m.okundu == nil {
+		m.okundu = map[string]time.Time{}
+	}
+	m.okundu[pid] = son
+	go func(c *pluginapi.Client, pid string, at time.Time) {
+		_ = c.MarkDMRead(pid, at)
 		_ = c.MarkNotificationRead("", "dm:"+pid)
-	}(m.c, pid, son, dmGuncelle)
+	}(m.c, pid, son)
 }
 
 func (m *mobilDMModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -239,7 +239,10 @@ func (m *mobilDMModel) Arayuz() arayuz.Ekran {
 		liste = append(liste, k)
 	}
 	slices.SortFunc(liste, func(a, b *konusma) int {
-		return b.zaman.Compare(a.zaman)
+		if c := b.zaman.Compare(a.zaman); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.pid, b.pid)
 	})
 
 	ogeler := make([]arayuz.ListeOgesi, 0, len(liste))

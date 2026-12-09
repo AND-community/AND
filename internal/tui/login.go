@@ -716,7 +716,7 @@ func (m loginModel) viewForm() string {
 func (m loginModel) viewName() string {
 	govde := alan(girisKartW, dil.T("Görünen ad"), "", m.inputs[0], true)
 	return m.ekran(-1, dil.T("Görünen adını belirle"),
-		dil.T("Adın sohbette ve forumda diğer kullanıcılara gösterilir; imzalarını etkilemez."),
+		dil.T("Adın forumda diğer kullanıcılara gösterilir; imzalarını etkilemez."),
 		govde, ui.H("enter", dil.T("kaydet")), ui.H("esc", dil.T("şimdilik atla")))
 }
 

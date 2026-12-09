@@ -773,7 +773,7 @@
           el("span", null, t("Aynı Wi-Fi'daki bilgisayarından ya da telefonundan, adın ve şifrenle birlikte al."))),
         el("button", { class: "dugme", type: "button", on: { click: () => esleyeGec() } }, ikon("ag"), t("Diğer cihazımdaki hesapla gir"))),
       hata,
-      alan(t("Görünen ad"), ad, null, t("Adın sohbette ve forumda diğer kullanıcılara gösterilir; imzalarını etkilemez.")),
+      alan(t("Görünen ad"), ad, null, t("Adın forumda diğer kullanıcılara gösterilir; imzalarını etkilemez.")),
       sifreAlani(sifre, guc, t("En az 8 karakter; uzun bir cümle ya da harf, rakam ve simge karışımı seç. Yalnızca bu cihazda kullanılır.")),
       alan(t("Şifre (tekrar)"), tekrar, eslesme),
       dugme,
@@ -847,7 +847,7 @@
     const dugme = el("button", { class: "dugme birincil", type: "submit" }, tb("kaydet"));
     const form = el("form", { class: "kart" },
       el("h2", null, t("Görünen adını belirle")),
-      el("p", { class: "aciklama" }, t("Adın sohbette ve forumda diğer kullanıcılara gösterilir; imzalarını etkilemez.")),
+      el("p", { class: "aciklama" }, t("Adın forumda diğer kullanıcılara gösterilir; imzalarını etkilemez.")),
       hata, alan(t("Görünen ad"), ad),
       el("div", { class: "dugme-satiri" },
         el("button", { class: "dugme", type: "button", on: { click: async () => { await asamaIste("/api/ad", { atla: true }); ciz(); } } }, tb("şimdilik atla")),
@@ -1588,20 +1588,26 @@
       el("span", { class: "iskelet k1" }), el("span", { class: "iskelet k2" }), el("span", { class: "iskelet k3" })));
   }
 
+  let forumCizSayac = 0;
   async function forumCiz() {
-    const iskelet = setTimeout(() => bosalt(gorunumAlani, el("div", { class: "forum" },
-      el("div", { class: "sutun" }, el("div", { class: "sutun-ust" }, el("span", { class: "iskelet baslik-iskelet" })), iskeletSatirlari(6)),
-      el("section", { class: "detay" }))), 150);
+    const nesil = ++forumCizSayac;
+    const guncel = () => nesil === forumCizSayac && D.gorunum === "forum";
+    const iskelet = setTimeout(() => {
+      if (!guncel()) return;
+      bosalt(gorunumAlani, el("div", { class: "forum" },
+        el("div", { class: "sutun" }, el("div", { class: "sutun-ust" }, el("span", { class: "iskelet baslik-iskelet" })), iskeletSatirlari(6)),
+        el("section", { class: "detay" })));
+    }, 150);
     try {
       await forumYukle();
     } catch (e) {
       clearTimeout(iskelet);
-      bosalt(gorunumAlani, bosDurum("uyari", t("Forum yüklenemedi."), e.message));
+      if (guncel()) bosalt(gorunumAlani, bosDurum("uyari", t("Forum yüklenemedi."), e.message));
       return;
     } finally {
       clearTimeout(iskelet);
     }
-    if (D.gorunum !== "forum") return;
+    if (!guncel()) return;
     gezinmeCiz();
     const v = D.forum.veri;
 
@@ -1704,8 +1710,14 @@
     const altta = kaydirma && kaydirma.scrollTop + kaydirma.clientHeight >= kaydirma.scrollHeight - 40;
     const eskiKonum = kaydirma ? kaydirma.scrollTop : 0;
     const ayniKonu = D.forum.cizilen === k.konu.id;
+    // Aynı konu canlı yenileniyorsa yanıt kutusu (odak, imleç, mobil klavye)
+    // korunur; yalnızca araç çubuğu ve yanıt listesi değiştirilir.
+    const eskiArac = ayniKonu ? D.forum.detayAlani.querySelector(".detay-arac") : null;
+    const eskiYazmaKutusu = ayniKonu ? D.forum.detayAlani.querySelector(".yazma") : null;
+    const yerindeGuncelle = !!(kaydirma && eskiArac && eskiYazmaKutusu);
 
-    const yazma = el("textarea", { class: "metin-alani", placeholder: t("Yanıtını yaz…"), value: D.forum.taslaklar[k.konu.id] || "" });
+    const yazma = yerindeGuncelle ? eskiYazmaKutusu.querySelector("textarea")
+      : el("textarea", { class: "metin-alani", placeholder: t("Yanıtını yaz…"), value: D.forum.taslaklar[k.konu.id] || "" });
     const sayac = el("span", { class: "sayac" });
     const gonder = el("button", { class: "dugme birincil", on: { click: () => yanitGonder(k.konu.id, yazma, gonder) } }, ikon("gonder"), tb("gönder"));
     const sayacGuncelle = () => {
@@ -1716,11 +1728,13 @@
       else delete D.forum.taslaklar[k.konu.id];
       yanitTaslaklariniKaydet();
     };
-    yazma.addEventListener("input", sayacGuncelle);
-    yazma.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); gonder.click(); }
-    });
-    sayacGuncelle();
+    if (!yerindeGuncelle) {
+      yazma.addEventListener("input", sayacGuncelle);
+      yazma.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); gonder.click(); }
+      });
+      sayacGuncelle();
+    }
 
     const geriDugme = el("button", {
       type: "button", class: "ikon-dugme forum-geri", title: tb("geri"), "aria-label": tb("geri"),
@@ -1754,11 +1768,16 @@
           avatar(y.yazar, y.yazarKisa, "kucuk"),
           el("div", { class: "icerik" }, yazarSatiri(y, yanitSilDugmesi(y, k.konu.id)), govdeCiz(y.govde))))) : null));
 
-    bosalt(D.forum.detayAlani,
-      arac,
-      govde,
-      el("div", { class: "yazma" }, yazma,
-        el("div", { class: "yazma-alt" }, yazmaIpuclari(), sayac, gonder)));
+    if (yerindeGuncelle) {
+      eskiArac.replaceWith(arac);
+      kaydirma.replaceWith(govde);
+    } else {
+      bosalt(D.forum.detayAlani,
+        arac,
+        govde,
+        el("div", { class: "yazma" }, yazma,
+          el("div", { class: "yazma-alt" }, yazmaIpuclari(), sayac, gonder)));
+    }
     if (D.forum.gozlemci) D.forum.gozlemci.disconnect();
     D.forum.gozlemci = new IntersectionObserver(([g]) => aracKonu.classList.toggle("gorunur", !g.isIntersecting), { root: govde });
     D.forum.gozlemci.observe(baslik);
@@ -1778,8 +1797,8 @@
     dugme.disabled = true;
     try {
       await api("/api/forum/yanit", { konu, metin });
-      delete D.forum.taslaklar[konu];
-      yanitTaslaklariniKaydet();
+      yazma.value = "";
+      yazma.dispatchEvent(new Event("input"));
       await konuAc(konu, true);
       const g = D.forum.detayAlani && D.forum.detayAlani.querySelector(".detay-govde");
       if (g) g.scrollTop = g.scrollHeight;
@@ -1895,29 +1914,74 @@
   }
 
   let forumYenileme = null;
+  let forumAcikKonuYenile = false;
+  let forumSilinenler = new Set();
   function forumOlayi(o) {
+    // Birleştirme penceresinde gelen tüm olaylar biriktirilir; son olay
+    // öncekileri ezmesin (açık konunun yanıtı/silinmesi kaybolmasın).
+    if (o && o.konu) {
+      if (o.tur === "silindi") forumSilinenler.add(o.konu);
+      if (o.konu === D.forum.secili) forumAcikKonuYenile = true;
+    }
     clearTimeout(forumYenileme);
     forumYenileme = setTimeout(async () => {
+      const silinenler = forumSilinenler;
+      const acikYenile = forumAcikKonuYenile;
+      forumSilinenler = new Set();
+      forumAcikKonuYenile = false;
       try {
         await forumYukle();
         gezinmeCiz();
         if (D.gorunum !== "forum") return;
         konuListesiCiz();
-        if (o && o.tur === "silindi" && o.konu && o.konu === D.forum.secili) {
+        kategoriSecimiGuncelle();
+        const secili = D.forum.secili;
+        if (!secili) return;
+        if (silinenler.has(secili)) {
           forumListeyeDon();
           return;
         }
-        if (o && o.konu && o.konu === D.forum.secili) {
-          const k = await api("/api/forum/konu?id=" + encodeURIComponent(o.konu));
-          if (D.forum.secili === o.konu && D.gorunum === "forum") konuDetayCiz(k);
+        if (acikYenile) {
+          let k;
+          try {
+            k = await api("/api/forum/konu?id=" + encodeURIComponent(secili));
+          } catch {
+            if (D.forum.secili === secili) forumListeyeDon();
+            return;
+          }
+          if (D.forum.secili === secili && D.gorunum === "forum") {
+            D.forum.konu = k;
+            konuDetayCiz(k);
+            if (!document.hidden) {
+              api("/api/bildirim/okundu", { kaynak: "forum", grup: "forum-yanit:" + secili }).then((r) => {
+                if (r && typeof r.okunmamis === "number") { D.bildirimler.okunmamis = r.okunmamis; gezinmeCiz(); }
+              }).catch(() => {});
+            }
+          }
         }
       } catch { /* bir sonraki olayda yeniden denenir */ }
     }, 350);
   }
 
+  // kategoriSecimiGuncelle, forum başlığındaki kategori seçicisinin konu
+  // sayılarını yeniler (seçimi korur).
+  function kategoriSecimiGuncelle() {
+    const v = D.forum.veri;
+    const secim = D.forum.kokAlani && D.forum.kokAlani.querySelector(".baslik-secimi");
+    if (!v || !secim) return;
+    const sayilar = new Map(v.kategoriler.map((k) => [k.ad, k]));
+    for (const opt of secim.options) {
+      const k = sayilar.get(opt.value);
+      if (k) opt.textContent = k.sayi ? k.etiket + " (" + k.sayi + ")" : k.etiket;
+    }
+  }
+
   function forumAc(hedef) {
     if (hedef && hedef.startsWith("konu:")) {
+      // Hedef konu listede görünsün: çakışan kategori/arama filtresi kaldırılır.
       D.forum.secili = hedef.slice(5);
+      D.forum.kategori = "";
+      D.forum.arama = "";
     } else if (hedef && hedef.startsWith("kategori:")) {
       D.forum.kategori = hedef.slice(9);
       D.forum.secili = null;
@@ -1933,7 +1997,8 @@
       v.kategoriler.map((k) => el("option", { value: k.ad }, k.etiket)));
     kategori.value = D.forum.kategori;
     const taslakAnahtar = () => kategori.value || "_genel";
-    const ilkTaslak = D.forum.konuTaslaklari[taslakAnahtar()] || { baslik: "", metin: "" };
+    const ilkAnahtar = taslakAnahtar();
+    const ilkTaslak = D.forum.konuTaslaklari[ilkAnahtar] || { baslik: "", metin: "" };
     const baslik = el("input", { class: "girdi", maxlength: "100", placeholder: t("Konunun başlığı"), value: ilkTaslak.baslik || "" });
     const baslikSayaci = el("span", { class: "alan-durum" }, [...baslik.value].length + " / 100");
     const metin = el("textarea", { class: "metin-alani", rows: "9", placeholder: t("Ne paylaşmak istiyorsun?"), value: ilkTaslak.metin || "" });
@@ -1943,13 +2008,20 @@
       else delete D.forum.konuTaslaklari[k];
       konuTaslaklariniKaydet();
     };
+    let oncekiAnahtar = ilkAnahtar;
     kategori.addEventListener("change", () => {
-      const ts = D.forum.konuTaslaklari[taslakAnahtar()] || { baslik: "", metin: "" };
-      if (!baslik.value && !metin.value) {
+      const yeniAnahtar = taslakAnahtar();
+      if (baslik.value || metin.value) {
+        // Yazılan taslak yeni kategoriye taşınır; eski anahtarda hayalet kalmasın.
+        delete D.forum.konuTaslaklari[oncekiAnahtar];
+        taslakKaydet();
+      } else {
+        const ts = D.forum.konuTaslaklari[yeniAnahtar] || { baslik: "", metin: "" };
         baslik.value = ts.baslik || "";
         metin.value = ts.metin || "";
         baslikSayaci.textContent = [...baslik.value].length + " / 100";
       }
+      oncekiAnahtar = yeniAnahtar;
     });
     baslik.addEventListener("input", () => { baslikSayaci.textContent = [...baslik.value].length + " / 100"; taslakKaydet(); });
     metin.addEventListener("input", taslakKaydet);
@@ -1967,9 +2039,12 @@
       try {
         const r = await api("/api/forum/konu", { kategori: kategori.value, baslik: baslik.value, metin: metin.value });
         delete D.forum.konuTaslaklari[taslakAnahtar()];
+        delete D.forum.konuTaslaklari[ilkAnahtar];
         konuTaslaklariniKaydet();
         kapat();
         bildir(t("Konun açıldı."), "iyi");
+        if (D.forum.kategori && D.forum.kategori !== kategori.value) D.forum.kategori = kategori.value;
+        D.forum.arama = "";
         D.forum.secili = r.id;
         forumCiz();
       } catch (e) {
@@ -4514,6 +4589,7 @@
 
   // Mobil geri tuşu köprüsü (Android WebView onBackPressed burayı çağırır):
   // açık diyalog, çekmece ya da eklenti alt ekranı kapatıldıysa true döner.
+  let andGeriEklenti = null;
   window.andGeri = () => {
     const perde = document.querySelector("#katman .perde");
     if (perde) {
@@ -4541,6 +4617,15 @@
         }
       }
       if (arayuzTusu({ key: "Escape", preventDefault() {} })) {
+        // Eklenti kök ekranındaysa "geri"yi yok sayar ve kullanıcı hapsolurdu:
+        // kısa süre içinde ikinci geri basmada ekran değişmediyse Forum'a dön.
+        const simdi = Date.now();
+        const onceki = andGeriEklenti;
+        andGeriEklenti = { ad: D.eklentiAd, surum: s ? s.surum : 0, zaman: simdi };
+        if (onceki && onceki.ad === D.eklentiAd && s && s.surum === onceki.surum && simdi - onceki.zaman < 2000) {
+          andGeriEklenti = null;
+          git("forum");
+        }
         return true;
       }
     }

@@ -27,6 +27,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 
@@ -226,7 +227,7 @@ type winPencere struct {
 }
 
 var (
-	etkin           *winPencere
+	etkin           atomic.Pointer[winPencere]
 	sinifKaydi      sync.Once
 	sinifHatasi     error
 	sinifAdi        = windows.StringToUTF16Ptr("ANDMasaustu")
@@ -272,6 +273,12 @@ func (p *winPencere) kapat() {
 	p.zorlaKapat.Store(true)
 	if h := p.hwnd.Load(); h != 0 {
 		pPostMessageW.Call(h, wmClose, 0, 0)
+		// Mesaj döngüsünün WM_CLOSE işleyip sistem tepsisi simgesini temizlemesini
+		// bekle; aksi halde çıkışta tepside hayalet simge kalabilir.
+		select {
+		case <-p.c:
+		case <-time.After(2 * time.Second):
+		}
 	}
 }
 
@@ -297,7 +304,7 @@ func MevcutPencereyiGoster() bool {
 // pencereAc, pencereyi kendi iş parçacığında açar ve arayüzü (adres)
 // yükler. WebView2 kurulu değilse hata döner; çağıran tarayıcıya geçer.
 func pencereAc(adres, veriDizini string, zemin [3]uint8) (pencere, error) {
-	if etkin != nil {
+	if etkin.Load() != nil {
 		return nil, errors.New("masaustu: pencere zaten açık")
 	}
 	// Gömme sırasında bir hata kütüphanede süreci sonlandırır; bu yüzden
@@ -317,7 +324,7 @@ func pencereAc(adres, veriDizini string, zemin [3]uint8) (pencere, error) {
 func (p *winPencere) calistir(adres, veriDizini string, zemin [3]uint8, hazir chan<- error) {
 	runtime.LockOSThread() // iş parçacığı goroutine'le birlikte sonlanır
 	defer func() {
-		etkin = nil
+		etkin.CompareAndSwap(p, nil)
 		p.once.Do(func() { close(p.c) })
 	}()
 
@@ -338,7 +345,7 @@ func (p *winPencere) calistir(adres, veriDizini string, zemin [3]uint8, hazir ch
 	}
 	p.simge = simge
 	p.hwnd.Store(hwnd)
-	etkin = p
+	etkin.Store(p)
 
 	ch := edge.NewChromium()
 	ch.DataPath = veriDizini
@@ -451,6 +458,11 @@ func (p *winPencere) tepsiKaldir(hwnd uintptr) {
 }
 
 func (p *winPencere) pencereyiGoster(hwnd uintptr) {
+	if p.hazir.Load() {
+		if ctrl := p.chromium.GetController(); ctrl != nil {
+			_ = ctrl.PutIsVisible(true)
+		}
+	}
 	if kucuk(hwnd) {
 		pShowWindow.Call(hwnd, swRestore)
 	} else {
@@ -606,7 +618,7 @@ func pencereYarat(zemin [3]uint8) (uintptr, windows.Handle, error) {
 }
 
 func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
-	p := etkin
+	p := etkin.Load()
 	if wmTaskbarCreate != 0 && msg == wmTaskbarCreate && p != nil && p.arkaPlan.Load() {
 		// Explorer yeniden başlarsa tepsi simgesini geri ekle.
 		p.tepsiVar = false
@@ -624,7 +636,7 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 		}
 		return 0
 	case wmGoster:
-		if p != nil {
+		if p != nil && !p.zorlaKapat.Load() {
 			p.pencereyiGoster(hwnd)
 		}
 		return 0
@@ -692,6 +704,11 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 		return 0
 	case wmClose:
 		if p != nil && p.arkaPlan.Load() && !p.zorlaKapat.Load() && p.tepsiEkle(hwnd) {
+			if p.hazir.Load() {
+				if ctrl := p.chromium.GetController(); ctrl != nil {
+					_ = ctrl.PutIsVisible(false)
+				}
+			}
 			pShowWindow.Call(hwnd, swHide)
 			p.tepsiBilgiGoster(hwnd)
 			return 0

@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math"
 	"path/filepath"
 	"testing"
@@ -479,5 +480,18 @@ func TestVersionOf_OutOfRangeTimestampFallsBackToLegacy(t *testing.T) {
 	normal := &Page{Slug: "home", UpdatedAt: time.Now()}
 	if v, ok := versionOf(normal); !ok || v != normal.UpdatedAt.UnixNano() {
 		t.Fatalf("olağan bir zaman UnixNano olarak dönmeliydi, got %d, %v", v, ok)
+	}
+}
+
+func TestSyncResponseForLimit_CapsPagesForRelay(t *testing.T) {
+	env := newTestStore(t)
+	for i := 0; i < maxRelaySyncPages+5; i++ {
+		if err := env.store.PublishPage(context.Background(), fmt.Sprintf("sayfa-%02d", i), "Başlık", "Gövde"); err != nil {
+			t.Fatalf("PublishPage %d: %v", i, err)
+		}
+	}
+	resp := env.store.syncResponseForLimit(syncRequest{}, maxRelaySyncPages)
+	if len(resp.Pages) != maxRelaySyncPages {
+		t.Fatalf("röle sınırı %d sayfa döndürmeliydi, gelen: %d", maxRelaySyncPages, len(resp.Pages))
 	}
 }

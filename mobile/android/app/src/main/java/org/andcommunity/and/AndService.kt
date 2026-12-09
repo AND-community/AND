@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Binder
 import android.os.Build
@@ -38,6 +39,9 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
         const val EXTRA_KAYNAK = "kaynak"
         const val EXTRA_HEDEF = "hedef"
         const val EXTRA_ID = "id"
+        private val dugumKilidi = Any()
+        @Volatile
+        private var kapanisIsi: Thread? = null
     }
 
     inner class YerelBaglayici : Binder() {
@@ -61,9 +65,18 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
             dugum?.agDegisti()
         }
 
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            multicastDurumunuGuncelle(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+        }
+
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
             linkBilgileriniIsle(linkProperties)
             dugum?.agDegisti()
+        }
+
+        override fun onLost(network: Network) {
+            multicastKilidiBirak()
+            dugum?.yerelYayinAyarla("")
         }
     }
 
@@ -71,12 +84,12 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
         super.onCreate()
         kanallariKur()
         onPlanBildirimiBaslat(getString(R.string.servis_baslatiliyor))
-        multicastKilidiAl()
         dugumuBaslat()
         agIzleyiciBaslat()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        onPlanBildirimiBaslat(sonServisMetni.ifEmpty { getString(R.string.servis_baslatiliyor) })
         if (dugum == null) {
             dugumuBaslat()
         }
@@ -91,22 +104,34 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        // Android 15 dataSync ön plan servisi süre sınırı: çökmeden temizce dur.
+        // Android 15 dataSync ön plan servisi süre sınırı: bağlı Activity varken
+        // bile ön plan durumundan çıkıp çökmeden temizce dur.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
         stopSelf()
     }
 
     override fun onDestroy() {
         agIzleyiciDurdur()
         multicastKilidiBirak()
-        val kapatilacak = dugum
-        dugum = null
+        val kapatilacak = synchronized(dugumKilidi) {
+            val d = dugum
+            dugum = null
+            d
+        }
         if (kapatilacak != null) {
-            Thread({
+            val isParcasi = Thread({
                 try {
                     kapatilacak.kapat()
                 } catch (_: Exception) {
                 }
-            }, "and-kapat").start()
+            }, "and-kapat")
+            kapanisIsi = isParcasi
+            isParcasi.start()
         }
         super.onDestroy()
     }
@@ -121,16 +146,23 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     }
 
     private fun dugumuBaslat() {
-        if (dugum != null) return
-        val veriDizini = File(filesDir, "and_veri").apply { mkdirs() }
+        // Önceki servis kapanışı SQLite WAL dosyasını kapatıyorsa bitmesini bekle.
         try {
-            val yeni = Mobile.baslat(veriDizini.absolutePath, this, this)
-            dugum = yeni
-            val cm = getSystemService(ConnectivityManager::class.java)
-            cm?.activeNetwork?.let { agBilgileriniGuncelle(it) }
-        } catch (e: Exception) {
-            android.util.Log.e("AndService", "Go çekirdeği başlatılamadı", e)
-            servisBildirimiGuncelle(getString(R.string.servis_hata))
+            kapanisIsi?.join(4500)
+        } catch (_: InterruptedException) {
+        }
+        synchronized(dugumKilidi) {
+            if (dugum != null) return
+            val veriDizini = File(filesDir, "and_veri").apply { mkdirs() }
+            try {
+                val yeni = Mobile.baslat(veriDizini.absolutePath, this, this)
+                dugum = yeni
+                val cm = getSystemService(ConnectivityManager::class.java)
+                cm?.activeNetwork?.let { agBilgileriniGuncelle(it) }
+            } catch (e: Exception) {
+                android.util.Log.e("AndService", "Go çekirdeği başlatılamadı", e)
+                servisBildirimiGuncelle(getString(R.string.servis_hata))
+            }
         }
     }
 
@@ -158,6 +190,8 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
     private fun agBilgileriniGuncelle(network: Network) {
         try {
             val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            val caps = cm.getNetworkCapabilities(network)
+            multicastDurumunuGuncelle(caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
             val lp = cm.getLinkProperties(network) ?: return
             linkBilgileriniIsle(lp)
         } catch (_: Exception) {
@@ -190,15 +224,22 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
                 )
                 InetAddress.getByAddress(out).hostAddress
             }.distinct().joinToString(",")
-            if (yayinlar.isNotEmpty()) {
-                dugum?.yerelYayinAyarla(yayinlar)
-            }
+            dugum?.yerelYayinAyarla(yayinlar)
         } catch (_: Exception) {
+        }
+    }
+
+    private fun multicastDurumunuGuncelle(wifiEtkin: Boolean) {
+        if (wifiEtkin) {
+            multicastKilidiAl()
+        } else {
+            multicastKilidiBirak()
         }
     }
 
     private fun multicastKilidiAl() {
         try {
+            if (multicastKilidi?.isHeld == true) return
             val wm = applicationContext.getSystemService(WifiManager::class.java) ?: return
             val kilit = wm.createMulticastLock("and_yerel_kesif").apply {
                 setReferenceCounted(false)

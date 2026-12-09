@@ -36,6 +36,10 @@ const syncTimeout = 30 * time.Second
 // maxSyncPages bounds how many pages a single sync response may carry.
 const maxSyncPages = 500
 
+// maxRelaySyncPages, sınırlı röle bağlantısı üzerinden tek seferde gönderilen
+// en fazla kişisel site sayfasıdır.
+const maxRelaySyncPages = 15
+
 type syncRequest struct {
 	// Known: yazar_key -> zaten sahip olunan slug listesi — yanıtı yalnızca
 	// eksik sayfalarla sınırlamak için.
@@ -82,14 +86,24 @@ func (s *Store) handleSyncStream(st libp2pnet.Stream) {
 		return
 	}
 
-	_ = json.NewEncoder(st).Encode(s.syncResponseFor(req))
+	sinir := maxSyncPages
+	if st.Conn() != nil && st.Conn().Stat().Limited {
+		sinir = maxRelaySyncPages
+	}
+	_ = json.NewEncoder(st).Encode(s.syncResponseForLimit(req, sinir))
 }
 
-// syncResponseFor computes the response to req: every page the requester
-// either doesn't know at all or (per KnownVersions) holds an older version
-// of, plus every tombstone it doesn't know. Split out of handleSyncStream
-// so the selection rules are testable without a libp2p stream.
 func (s *Store) syncResponseFor(req syncRequest) syncResponse {
+	return s.syncResponseForLimit(req, maxSyncPages)
+}
+
+// syncResponseForLimit computes the response to req: every page the requester
+// either doesn't know at all or (per KnownVersions) holds an older version
+// of, plus every tombstone it doesn't know, capped at limit pages.
+func (s *Store) syncResponseForLimit(req syncRequest, limit int) syncResponse {
+	if limit <= 0 || limit > maxSyncPages {
+		limit = maxSyncPages
+	}
 	knownTomb := make(map[string]bool, len(req.KnownTombstones))
 	for _, k := range req.KnownTombstones {
 		knownTomb[k] = true
@@ -111,7 +125,7 @@ outer:
 			}
 			cp := *p
 			resp.Pages = append(resp.Pages, &cp)
-			if len(resp.Pages) >= maxSyncPages {
+			if len(resp.Pages) >= limit {
 				break outer
 			}
 		}
@@ -205,6 +219,7 @@ func (s *Store) SyncWithPeer(ctx context.Context, h libp2phost.Host, peerID peer
 		return fmt.Errorf("site sync: istek hazırlanamadı: %w", err)
 	}
 
+	ctx = libp2pnet.WithAllowLimitedConn(ctx, "and-site-sync")
 	st, err := h.NewStream(ctx, peerID, SyncProtocol)
 	if err != nil {
 		return fmt.Errorf("site sync: stream açılamadı %s: %w", peerID.ShortString(), err)

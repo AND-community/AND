@@ -368,9 +368,15 @@ func (y *arayuzler) calisan(ad string) *arayuzOturumu {
 			continue
 		}
 		o.mu.Lock()
-		etkin := !o.bitti && !o.kapandi
+		bitti := o.bitti
 		o.mu.Unlock()
-		if etkin {
+		if bitti {
+			continue
+		}
+		o.yazMu.Lock()
+		kapandi := o.kapandi
+		o.yazMu.Unlock()
+		if !kapandi {
 			return o
 		}
 	}

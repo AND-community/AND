@@ -256,7 +256,7 @@ func (u *Uygulama) eklentiAc(w http.ResponseWriter, r *http.Request, d *cekirdek
 		return
 	}
 	istenen := pl.Manifest.Permissions
-	if !pluginmgr.IzinOnayli(u.dir, pl.Name(), istenen) {
+	if !gomulu && !pluginmgr.IzinOnayli(u.dir, pl.Name(), istenen) {
 		if !istek.Onay {
 			o := map[string]any{
 				"izinGerekli": true,
