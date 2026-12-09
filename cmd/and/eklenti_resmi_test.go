@@ -62,7 +62,7 @@ func TestEklentiKomutu_ResmiKurListeKaldir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	icermeli(t, cikti, "Kurulabilecek resmi eklentiler: admin, DeltaX, ozel_chat, site")
+	icermeli(t, cikti, "Kurulabilecek resmi eklentiler: admin, DeltaX, gazetez, ozel_chat, site")
 
 	cikti, err = eklentiCalistir(t, "h\n", "kur", "Site")
 	if err != nil {
@@ -83,7 +83,7 @@ func TestEklentiKomutu_ResmiKurListeKaldir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	icermeli(t, cikti, "AND'ın Eklentiler klasöründekiler:", "site", "Kurulabilecek resmi eklentiler: admin, DeltaX, ozel_chat (")
+	icermeli(t, cikti, "AND'ın Eklentiler klasöründekiler:", "site", "Kurulabilecek resmi eklentiler: admin, DeltaX, gazetez, ozel_chat (")
 	cikti, err = eklentiCalistir(t, "", "kur", "site")
 	if err != nil {
 		t.Fatal(err)
@@ -125,5 +125,5 @@ func TestEklentiKomutu_YardimResmi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	icermeli(t, cikti, "kur <ad>", "resmi bir eklentiyi kurar: admin, DeltaX, ozel_chat, site")
+	icermeli(t, cikti, "kur <ad>", "resmi bir eklentiyi kurar: admin, DeltaX, gazetez, ozel_chat, site")
 }

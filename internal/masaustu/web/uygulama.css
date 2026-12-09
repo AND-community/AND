@@ -1651,7 +1651,8 @@ h3.a-baslik { font-size: 14.5px; }
     scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 1px;
   }
   .a-ust-araclar::-webkit-scrollbar { display: none; }
-  .a-ust-araclar .dugme { flex: none; }
+  .a-ust-araclar .dugme, .a-ust-araclar .a-alan { flex: none; }
+  .a-ust-araclar .secim { max-width: none; }
   .a-mesgul { top: 0; }
 
   /* Mobil sekme çubuğu (Ayarlar & Bildirimler): yuvarlak hap sekmeler */

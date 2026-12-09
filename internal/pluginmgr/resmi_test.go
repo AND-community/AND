@@ -49,6 +49,9 @@ func TestResmiAd(t *testing.T) {
 	if ad, ok := ResmiAd("deltax"); !ok || ad != "DeltaX" {
 		t.Fatalf("ResmiAd(deltax) = %q %v", ad, ok)
 	}
+	if ad, ok := ResmiAd("GAZETEZ"); !ok || ad != "gazetez" {
+		t.Fatalf("ResmiAd(GAZETEZ) = %q %v", ad, ok)
+	}
 	if _, ok := ResmiAd("hava"); ok {
 		t.Fatal("hava resmi değil")
 	}
@@ -81,7 +84,7 @@ func TestResmiKaldir(t *testing.T) {
 	andDir := andDizininiKur(t)
 	dataDir := t.TempDir()
 	resmiKur(t, andDir, "site")
-	resmiKur(t, andDir, "gazetez") // resmi değil
+	resmiKur(t, andDir, "hava") // resmi değil
 
 	p := bul(t, "site")
 	if !ResmiMi(p) {
@@ -110,11 +113,11 @@ func TestResmiKaldir(t *testing.T) {
 		t.Fatal("izin onayı ve kapalı işareti silinmeli: yeniden kurulunca izin yeniden sorulur")
 	}
 	girdiler, _ := os.ReadDir(filepath.Join(andDir, "Eklentiler"))
-	if len(girdiler) != 1 || girdiler[0].Name() != "gazetez" {
-		t.Fatalf("Eklentiler'de yalnızca gazetez kalmalı: %v", girdiler)
+	if len(girdiler) != 1 || girdiler[0].Name() != "hava" {
+		t.Fatalf("Eklentiler'de yalnızca hava kalmalı: %v", girdiler)
 	}
 
-	g := bul(t, "gazetez")
+	g := bul(t, "hava")
 	if ResmiMi(g) || ResmiKaldir(dataDir, g) == nil {
 		t.Fatal("resmi olmayan eklenti bu yoldan kaldırılmamalı")
 	}

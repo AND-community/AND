@@ -9,6 +9,7 @@ on:
     # demektir.
     paths:
       - "mobile/**"
+      - "Eklentiler/**"
       - "internal/**"
       - "arayuz/**"
       - "dil/**"

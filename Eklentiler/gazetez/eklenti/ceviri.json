@@ -1,0 +1,338 @@
+{
+  "Gündem": {
+    "en": "Headlines",
+    "de": "Aktuelles",
+    "es": "Actualidad",
+    "fr": "À la une",
+    "ru": "Повестка"
+  },
+  "Günlük": {
+    "en": "Diary",
+    "de": "Tagebuch",
+    "es": "Diario",
+    "fr": "Journal",
+    "ru": "Дневник"
+  },
+  "Hikâye & Şiir": {
+    "en": "Stories & Poetry",
+    "de": "Geschichten & Poesie",
+    "es": "Relatos y poesía",
+    "fr": "Récits et poésie",
+    "ru": "Рассказы и стихи"
+  },
+  "Kültür-Sanat": {
+    "en": "Culture & Arts",
+    "de": "Kultur & Kunst",
+    "es": "Cultura y arte",
+    "fr": "Culture et arts",
+    "ru": "Культура и искусство"
+  },
+  "Mizah": {
+    "en": "Humor",
+    "de": "Humor",
+    "es": "Humor",
+    "fr": "Humour",
+    "ru": "Юмор"
+  },
+  "Serbest Kürsü": {
+    "en": "Open Forum",
+    "de": "Offenes Wort",
+    "es": "Tribuna libre",
+    "fr": "Tribune libre",
+    "ru": "Свободная трибуна"
+  },
+  "Bugünün Gazetesi": {
+    "en": "Today's Edition",
+    "de": "Heutige Ausgabe",
+    "es": "Edición de hoy",
+    "fr": "Édition du jour",
+    "ru": "Сегодняшний выпуск"
+  },
+  "Okur Mektupları": {
+    "en": "Reader Letters",
+    "de": "Leserbriefe",
+    "es": "Cartas de lectores",
+    "fr": "Courrier des lecteurs",
+    "ru": "Письма читателей"
+  },
+  "Arşiv": {
+    "en": "Archive",
+    "de": "Archiv",
+    "es": "Archivo",
+    "fr": "Archives",
+    "ru": "Архив"
+  },
+  "Gazetez'e ulaşılamadı: %s": {
+    "en": "Could not reach Gazetez: %s",
+    "de": "Gazetez nicht erreichbar: %s",
+    "es": "No se pudo conectar con Gazetez: %s",
+    "fr": "Impossible de joindre Gazetez : %s",
+    "ru": "Не удалось подключиться к Gazetez: %s"
+  },
+  "Sayı %d · %s": {
+    "en": "Issue %d · %s",
+    "de": "Ausgabe %d · %s",
+    "es": "N.º %d · %s",
+    "fr": "N° %d · %s",
+    "ru": "Выпуск %d · %s"
+  },
+  "Önceki": {
+    "en": "Previous",
+    "de": "Vorherige",
+    "es": "Anterior",
+    "fr": "Précédent",
+    "ru": "Предыдущий"
+  },
+  "Bugün": {
+    "en": "Today",
+    "de": "Heute",
+    "es": "Hoy",
+    "fr": "Aujourd'hui",
+    "ru": "Сегодня"
+  },
+  "Sonraki": {
+    "en": "Next",
+    "de": "Nächste",
+    "es": "Siguiente",
+    "fr": "Suivant",
+    "ru": "Следующий"
+  },
+  "Yenile": {
+    "en": "Refresh",
+    "de": "Aktualisieren",
+    "es": "Actualizar",
+    "fr": "Actualiser",
+    "ru": "Обновить"
+  },
+  "Tüm bölümler": {
+    "en": "All sections",
+    "de": "Alle Rubriken",
+    "es": "Todas las secciones",
+    "fr": "Toutes les rubriques",
+    "ru": "Все разделы"
+  },
+  "Sonraki baskı (00:00): %s": {
+    "en": "Next edition (00:00): %s",
+    "de": "Nächste Ausgabe (00:00): %s",
+    "es": "Próxima edición (00:00): %s",
+    "fr": "Prochaine édition (00:00) : %s",
+    "ru": "Следующий выпуск (00:00): %s"
+  },
+  "Yarınki baskı için %d yazı bekliyor": {
+    "en": "%d stories queued for tomorrow",
+    "de": "%d Beiträge warten auf morgen",
+    "es": "%d artículos esperando para mañana",
+    "fr": "%d articles en attente pour demain",
+    "ru": "%d статей ждут завтрашнего выпуска"
+  },
+  "♥ %d beğeni": {
+    "en": "♥ %d likes",
+    "de": "♥ %d Gefällt mir",
+    "es": "♥ %d me gusta",
+    "fr": "♥ %d j'aime",
+    "ru": "♥ %d отметок"
+  },
+  "Köşe": {
+    "en": "Column",
+    "de": "Kolumne",
+    "es": "Columna",
+    "fr": "Chronique",
+    "ru": "Колонка"
+  },
+  "Bu sayıda henüz haber yok.": {
+    "en": "No stories in this issue yet.",
+    "de": "Noch keine Beiträge in dieser Ausgabe.",
+    "es": "Aún no hay artículos en esta edición.",
+    "fr": "Aucun article dans ce numéro pour l'instant.",
+    "ru": "В этом выпуске пока нет статей."
+  },
+  "Gazete yükleniyor…": {
+    "en": "Loading edition…",
+    "de": "Ausgabe wird geladen…",
+    "es": "Cargando edición…",
+    "fr": "Chargement du numéro…",
+    "ru": "Загрузка выпуска…"
+  },
+  "Yeniden baskı": {
+    "en": "Reprint",
+    "de": "Nachdruck",
+    "es": "Reimpresión",
+    "fr": "Réédition",
+    "ru": "Переиздание"
+  },
+  "Yazı İşlerinden": {
+    "en": "From the Desk",
+    "de": "Aus der Redaktion",
+    "es": "De la redacción",
+    "fr": "De la rédaction",
+    "ru": "От редакции"
+  },
+  "Bir haber seç": {
+    "en": "Select a story",
+    "de": "Beitrag auswählen",
+    "es": "Elige un artículo",
+    "fr": "Sélectionner un article",
+    "ru": "Выберите статью"
+  },
+  "Okurların kaleminden günlük yazılar burada görünür; her gece 00:00'da yeni sayı çıkar.": {
+    "en": "Daily reader-written stories appear here; a new issue publishes every night at 00:00.",
+    "de": "Tägliche Beiträge von Lesern erscheinen hier; jede Nacht um 00:00 erscheint eine neue Ausgabe.",
+    "es": "Aquí aparecen los textos diarios escritos por lectores; cada noche a las 00:00 sale un nuevo número.",
+    "fr": "Les textes quotidiens écrits par les lecteurs apparaissent ici ; un nouveau numéro paraît chaque nuit à 00:00.",
+    "ru": "Здесь публикуются ежедневные статьи читателей; новый выпуск выходит каждую ночь в 00:00."
+  },
+  "Köşe Yazarı": {
+    "en": "Columnist",
+    "de": "Kolumnist",
+    "es": "Columnista",
+    "fr": "Chroniqueur",
+    "ru": "Колумнист"
+  },
+  "Fotoğraflı": {
+    "en": "With photo",
+    "de": "Mit Foto",
+    "es": "Con foto",
+    "fr": "Avec photo",
+    "ru": "С фото"
+  },
+  "Gazetez'de aç": {
+    "en": "Open on Gazetez",
+    "de": "Auf Gazetez öffnen",
+    "es": "Abrir en Gazetez",
+    "fr": "Ouvrir sur Gazetez",
+    "ru": "Открыть на Gazetez"
+  },
+  "Bağlantıyı kopyala": {
+    "en": "Copy link",
+    "de": "Link kopieren",
+    "es": "Copiar enlace",
+    "fr": "Copier le lien",
+    "ru": "Копировать ссылку"
+  },
+  "Yazı Masası": {
+    "en": "Writing Desk",
+    "de": "Schreibtisch",
+    "es": "Mesa de redacción",
+    "fr": "Table d'écriture",
+    "ru": "Стол автора"
+  },
+  "%d kupür": {
+    "en": "%d clippings",
+    "de": "%d Ausschnitte",
+    "es": "%d recortes",
+    "fr": "%d coupures",
+    "ru": "%d вырезок"
+  },
+  "Okur Mektupları (%d)": {
+    "en": "Reader Letters (%d)",
+    "de": "Leserbriefe (%d)",
+    "es": "Cartas de lectores (%d)",
+    "fr": "Courrier des lecteurs (%d)",
+    "ru": "Письма читателей (%d)"
+  },
+  "Bu sayıda okur mektubu yok": {
+    "en": "No reader letters in this issue",
+    "de": "Keine Leserbriefe in dieser Ausgabe",
+    "es": "No hay cartas de lectores en esta edición",
+    "fr": "Aucun courrier des lecteurs dans ce numéro",
+    "ru": "В этом выпуске нет писем читателей"
+  },
+  "Okurların haberlere yazdığı mektuplar bir sonraki 00:00 baskısında burada yayımlanır.": {
+    "en": "Letters written by readers to stories are published here in the next 00:00 edition.",
+    "de": "Briefe von Lesern zu Beiträgen erscheinen hier in der nächsten 00:00-Ausgabe.",
+    "es": "Las cartas enviadas por los lectores se publican aquí en la siguiente edición de las 00:00.",
+    "fr": "Les lettres envoyées par les lecteurs paraissent ici dans la prochaine édition de 00:00.",
+    "ru": "Письма читателей публикуются здесь в следующем выпуске в 00:00."
+  },
+  "En yeni": {
+    "en": "Newest",
+    "de": "Neueste",
+    "es": "Más recientes",
+    "fr": "Plus récents",
+    "ru": "Сначала новые"
+  },
+  "En beğenilen": {
+    "en": "Most liked",
+    "de": "Beliebteste",
+    "es": "Más gustados",
+    "fr": "Les plus aimés",
+    "ru": "По популярности"
+  },
+  "Arşiv boş": {
+    "en": "Archive is empty",
+    "de": "Archiv ist leer",
+    "es": "El archivo está vacío",
+    "fr": "Les archives sont vides",
+    "ru": "Архив пуст"
+  },
+  "Geçmiş baskılar burada listelenir.": {
+    "en": "Past editions will be listed here.",
+    "de": "Frühere Ausgaben werden hier aufgelistet.",
+    "es": "Las ediciones anteriores aparecerán aquí.",
+    "fr": "Les éditions précédentes apparaîtront ici.",
+    "ru": "Прошлые выпуски будут отображаться здесь."
+  },
+  "Sayı %d": {
+    "en": "Issue %d",
+    "de": "Ausgabe %d",
+    "es": "N.º %d",
+    "fr": "N° %d",
+    "ru": "Выпуск %d"
+  },
+  "Oku": {
+    "en": "Read",
+    "de": "Lesen",
+    "es": "Leer",
+    "fr": "Lire",
+    "ru": "Читать"
+  },
+  "Sayı": {
+    "en": "Issue",
+    "de": "Ausgabe",
+    "es": "Número",
+    "fr": "Numéro",
+    "ru": "Выпуск"
+  },
+  "Tarih": {
+    "en": "Date",
+    "de": "Datum",
+    "es": "Fecha",
+    "fr": "Date",
+    "ru": "Дата"
+  },
+  "Haber": {
+    "en": "Stories",
+    "de": "Beiträge",
+    "es": "Artículos",
+    "fr": "Articles",
+    "ru": "Статьи"
+  },
+  "Beğeni": {
+    "en": "Likes",
+    "de": "Gefällt mir",
+    "es": "Me gusta",
+    "fr": "J'aime",
+    "ru": "Лайки"
+  },
+  "Kendi yazını göndermek, kupür kesmek ya da bulmaca çözmek için:": {
+    "en": "To submit your own story, save clippings, or play daily puzzles:",
+    "de": "Um eigene Beiträge einzureichen, Ausschnitte zu sammeln oder Rätsel zu lösen:",
+    "es": "Para enviar tu propio texto, guardar recortes o resolver crucigramas:",
+    "fr": "Pour publier un texte, garder des coupures ou jouer aux mots croisés :",
+    "ru": "Чтобы отправить статью, сохранить вырезку или решить кроссворд:"
+  },
+  "Geçmiş Baskılar (%d)": {
+    "en": "Past Editions (%d)",
+    "de": "Frühere Ausgaben (%d)",
+    "es": "Ediciones anteriores (%d)",
+    "fr": "Éditions précédentes (%d)",
+    "ru": "Прошлые выпуски (%d)"
+  },
+  "önceki/sonraki sayı": {
+    "en": "prev/next issue",
+    "de": "vorh./nächste Ausgabe",
+    "es": "edición ant./sig.",
+    "fr": "n° préc./suiv.",
+    "ru": "пред./след. выпуск"
+  }
+}

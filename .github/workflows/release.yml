@@ -18,7 +18,7 @@ jobs:
       # dosyasını bu adla bulur. Adlar internal/pluginmgr/resmi.go'daki
       # ResmiAdlar listesiyle aynı olmalı: kullanıcı yalnızca o listedekileri
       # "and eklenti kur <ad>" ya da Ayarlar › Eklentiler ile kurabilir.
-      EKLENTILER: "admin:admin ozel_chat:ozel_chat DeltaX:DeltaX site:site"
+      EKLENTILER: "admin:admin ozel_chat:ozel_chat DeltaX:DeltaX gazetez:gazetez site:site"
     strategy:
       matrix:
         include:

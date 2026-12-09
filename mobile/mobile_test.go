@@ -71,13 +71,13 @@ func TestGomuluMobilEklentilerTanimli(t *testing.T) {
 	if len(eklentiler) != 0 {
 		t.Fatalf("eklenti kurulmadan gömülü kurulu listesi boş olmalı, gelen: %+v", eklentiler)
 	}
-	if len(katalog) != 3 || len(fabrikalar) != 3 {
-		t.Fatalf("mobil resmi katalog ve fabrika sayısı 3 olmalı, gelen: %d / %d", len(katalog), len(fabrikalar))
+	if len(katalog) != 4 || len(fabrikalar) != 4 {
+		t.Fatalf("mobil resmi katalog ve fabrika sayısı 4 olmalı, gelen: %d / %d", len(katalog), len(fabrikalar))
 	}
 }
 
 func TestMobilOzelChatYeniDiyalogAcilir(t *testing.T) {
-	f := mobilGomuluListesi[1].fabrika // ozel_chat
+	f := mobilGomuluListesi[2].fabrika // ozel_chat
 	s := arayuztest.Yeni(f(nil, t.TempDir()))
 	s.Tikla("yeniKonusma")
 	if s.Ekran().Diyalog == nil {

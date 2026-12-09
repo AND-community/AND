@@ -24,7 +24,7 @@ import (
 // adlarıdır (.github/workflows/release.yml'deki EKLENTILER listesiyle aynı).
 // Bu adlarla dışarıdan eklenti kurulamaz: kurulu olmasalar da ayrılmıştır,
 // yoksa sahte bir "DeltaX" resmisinin yerine geçebilirdi.
-var ResmiAdlar = []string{"admin", "DeltaX", "ozel_chat", "site"}
+var ResmiAdlar = []string{"admin", "DeltaX", "gazetez", "ozel_chat", "site"}
 
 // ResmiAd, ad bir resmi eklentininse onun yazılışını (harf büyüklüğü
 // manifestteki gibi) döner.

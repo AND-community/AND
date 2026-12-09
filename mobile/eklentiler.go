@@ -7,6 +7,7 @@ package mobile
 
 import (
 	admin "github.com/lucian95511/and/Eklentiler/admin/eklenti"
+	gazetez "github.com/lucian95511/and/Eklentiler/gazetez/eklenti"
 	ozelchat "github.com/lucian95511/and/Eklentiler/ozel_chat/eklenti"
 	site "github.com/lucian95511/and/Eklentiler/site/eklenti"
 	"github.com/lucian95511/and/arayuz"
@@ -22,6 +23,7 @@ type mobilResmiGomulu struct {
 
 var mobilGomuluListesi = []mobilResmiGomulu{
 	{manifest: admin.Manifest, fabrika: admin.New},
+	{manifest: gazetez.Manifest, fabrika: gazetez.New},
 	{manifest: ozelchat.Manifest, fabrika: ozelchat.New},
 	{manifest: site.Manifest, fabrika: site.New},
 }
