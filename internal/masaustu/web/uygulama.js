@@ -2332,7 +2332,7 @@
   ];
   const SISTEM_SEKMESI = ["sistem", "masaustu", K("Sistem")];
   function ayarSekmeleri() {
-    return (D.oturum && (D.oturum.arkaPlanDestekli || D.oturum.guncellemeDestekli)) ? [...AYAR_SEKMELERI, SISTEM_SEKMESI] : AYAR_SEKMELERI;
+    return (D.oturum && (D.oturum.arkaPlanDestekli || D.oturum.guncellemeDestekli || D.oturum.uygulamaDestekli)) ? [...AYAR_SEKMELERI, SISTEM_SEKMESI] : AYAR_SEKMELERI;
   }
 
   let sayfaAlani = null;
@@ -2694,7 +2694,11 @@
   // Sistem sekmesi: bilgisayar/mobil güncelleme denetimi ve (Windows masaüstü
   // penceresinde) kapatılınca sistem tepsisinde arka planda çalışma tercihi.
   async function sistemSekmesi(ic) {
-    const [s, gdBaslangic] = await Promise.all([api("/api/masaustu/ayarlar"), api("/api/guncelleme").catch(() => null)]);
+    const [s, gdBaslangic, ud] = await Promise.all([
+      api("/api/masaustu/ayarlar"),
+      api("/api/guncelleme").catch(() => null),
+      api("/api/uygulama/durum").catch(() => null),
+    ]);
     const gd = gdBaslangic || D.guncellemeDurumu;
     if (gd) D.guncellemeDurumu = gd;
     const bolumler = [];
@@ -2813,6 +2817,58 @@
             el("p", { class: "aciklama" }, t("Açıkken pencereyi kapattığında AND tamamen kapanmaz; sağ alttaki sistem tepsisinde çalışmaya devam eder. Bildirimler ve bağlantılar kesilmez; tamamen kapatmak için tepsi simgesine sağ tıkla ya da Çıkış'ı kullan.")),
             el("p", { class: "aciklama soluk" }, t("Kapalıyken pencerenin kapatma (X) düğmesi AND'ı doğrudan kapatır."))),
           el("div", { class: "islemler" }, el("label", { class: "anahtar" }, anahtar, el("span")))))));
+    }
+    if (ud && ud.destekli) {
+      const baslangicAnahtar = el("input", { type: "checkbox", checked: !!ud.baslangic, "aria-label": t("Bilgisayar açıldığında başlat") });
+      baslangicAnahtar.addEventListener("change", async () => {
+        try {
+          const yeni = await api("/api/uygulama/baslangic", { acik: baslangicAnahtar.checked });
+          baslangicAnahtar.checked = !!yeni.baslangic;
+          bildir(yeni.baslangic ? t("Otomatik başlatma açıldı") : t("Otomatik başlatma kapatıldı"), "iyi");
+        } catch (err) {
+          baslangicAnahtar.checked = !baslangicAnahtar.checked;
+          bildir(err.message, "hata");
+        }
+      });
+
+      const kurDugme = el("button", {
+        class: "dugme birincil",
+        on: {
+          click: async () => {
+            kurDugme.disabled = true;
+            try {
+              const r = await api("/api/uygulama/kur", { masaustu: true });
+              if (r.yenidenBaslatildi) {
+                bildir(t("AND kuruldu ve yeniden başlatılıyor…"), "iyi");
+              } else {
+                bildir(t("Başlat Menüsü ve masaüstü kısayolları güncellendi."), "iyi");
+                sayfaCiz();
+              }
+            } catch (err) {
+              kurDugme.disabled = false;
+              bildir(err.message, "hata");
+            }
+          },
+        },
+      }, ikon("indir"), ud.kuruluYerden ? t("Kısayolları yenile") : t("Uygulama olarak kur"));
+
+      bolumler.push(el("div", { class: "bolum" }, el("h3", null, t("Masaüstü uygulaması")),
+        el("div", { class: "kutu" },
+          el("div", { class: "eklenti-karti" },
+            el("div", { class: "eklenti-simgesi" }, ikon("masaustu")),
+            el("div", { class: "bilgi" },
+              el("div", { class: "ad" }, ud.kurulu ? t("Kurulu masaüstü uygulaması") : t("Klasörden bağımsız kurulum"),
+                ud.kurulu ? el("span", { class: "rozet iyi" }, t("Kurulu")) : el("span", { class: "rozet uyari" }, t("Taşınabilir"))),
+              el("p", { class: "aciklama" }, ud.kuruluYerden
+                ? t("AND bilgisayarında Başlat Menüsü ve Masaüstü kısayoluyla uygulama olarak kurulu. Eklentiler ve güncellemeler arka planda yönetilir.")
+                : t("AND'ı tek tıkla bilgisayarına uygulama olarak kur: klasörlerle uğraşmadan Başlat Menüsü ve Masaüstü kısayolundan açılır, Windows ayarlarından kaldırılabilir."))),
+            el("div", { class: "islemler" }, kurDugme)),
+          el("div", { class: "eklenti-karti" },
+            el("div", { class: "eklenti-simgesi" }, ikon("yenile")),
+            el("div", { class: "bilgi" },
+              el("div", { class: "ad" }, t("Bilgisayar açıldığında başlat")),
+              el("p", { class: "aciklama" }, t("Açıkken bilgisayarını açtığında AND otomatik olarak arka planda başlar; bağlantılar ve bildirimler hazır kalır."))),
+            el("div", { class: "islemler" }, el("label", { class: "anahtar" }, baslangicAnahtar, el("span")))))));
     }
     bosalt(ic, ...bolumler);
   }

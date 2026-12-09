@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/lisans"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/uygulama"
 )
 
 // komutSatiri, bilinen bir bayrağı ya da komutu (and eklenti …) işleyip true
@@ -28,6 +30,16 @@ func komutSatiri(args []string, in io.Reader, out io.Writer) (bool, error) {
 	switch args[0] {
 	case "eklenti", "eklentiler", "plugin", "plugins":
 		return true, eklentiKomutu(args[1:], in, out)
+	case "--kur", "--install":
+		return true, uygulama.EtkilesimliKur(updater.Version)
+	case "--kaldir", "--uninstall":
+		sessiz := slices.Contains(args[1:], "--sessiz") || slices.Contains(args[1:], "--silent")
+		dir, _ := veriDiziniYolu()
+		if sessiz {
+			return true, uygulama.Kaldir(dir, false)
+		}
+		_, err := uygulama.EtkilesimliKaldir(dir)
+		return true, err
 	}
 	var metin string
 	switch args[0] {

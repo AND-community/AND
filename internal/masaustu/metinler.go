@@ -383,6 +383,21 @@ var arayuzKaynaklari = []string{
 	dil.K("Açıkken yeni mobil sürüm çıktığında bildirim alırsın."),
 	dil.K("Açıkken yeni sürüm çıktığında arka planda indirilir ve doğrulanır."),
 	dil.K("AND_AUTO_UPDATE=0 ile kapatıldı."),
+	dil.K("Bilgisayar açıldığında başlat"),
+	dil.K("Otomatik başlatma açıldı"),
+	dil.K("Otomatik başlatma kapatıldı"),
+	dil.K("AND kuruldu ve yeniden başlatılıyor…"),
+	dil.K("Başlat Menüsü ve masaüstü kısayolları güncellendi."),
+	dil.K("Kısayolları yenile"),
+	dil.K("Uygulama olarak kur"),
+	dil.K("Masaüstü uygulaması"),
+	dil.K("Kurulu masaüstü uygulaması"),
+	dil.K("Klasörden bağımsız kurulum"),
+	dil.K("Kurulu"),
+	dil.K("Taşınabilir"),
+	dil.K("AND bilgisayarında Başlat Menüsü ve Masaüstü kısayoluyla uygulama olarak kurulu. Eklentiler ve güncellemeler arka planda yönetilir."),
+	dil.K("AND'ı tek tıkla bilgisayarına uygulama olarak kur: klasörlerle uğraşmadan Başlat Menüsü ve Masaüstü kısayolundan açılır, Windows ayarlarından kaldırılabilir."),
+	dil.K("Açıkken bilgisayarını açtığında AND otomatik olarak arka planda başlar; bağlantılar ve bildirimler hazır kalır."),
 }
 
 // arayuzMetinleri, arayüz metinlerinin etkin dildeki karşılıklarıdır.

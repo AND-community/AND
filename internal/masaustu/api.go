@@ -22,6 +22,7 @@ import (
 	"github.com/lucian95511/and/internal/profile"
 	"github.com/lucian95511/and/internal/tui"
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/uygulama"
 	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/protokol"
 )
@@ -92,6 +93,9 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/webgiris/kod", u.cekirdekle(u.webGirisKod))
 	m.HandleFunc("GET /api/masaustu/ayarlar", u.masaustuAyarlariGetir)
 	m.HandleFunc("POST /api/masaustu/ayarlar", u.masaustuAyarlariKaydetIstek)
+	m.HandleFunc("GET /api/uygulama/durum", u.uygulamaDurumu)
+	m.HandleFunc("POST /api/uygulama/baslangic", u.uygulamaBaslangic)
+	m.HandleFunc("POST /api/uygulama/kur", u.uygulamaKur)
 	m.HandleFunc("GET /api/guncelleme", u.cekirdekle(u.guncellemeGetir))
 	m.HandleFunc("POST /api/guncelleme/otomatik", u.cekirdekle(u.guncellemeOtomatik))
 	m.HandleFunc("POST /api/guncelleme/denetle", u.cekirdekle(u.guncellemeDenetle))
@@ -223,6 +227,7 @@ func (u *Uygulama) oturum(w http.ResponseWriter, _ *http.Request, d *cekirdek) {
 		"menu":               d.menuEklentileri(),
 		"arkaPlanDestekli":   u.arkaPlanDestekli(),
 		"guncellemeDestekli": d.GuncellemeDenetim != nil,
+		"uygulamaDestekli":   uygulama.Destekli(),
 	})
 }
 

@@ -156,6 +156,12 @@ jobs:
           cp README.md README.tr.md "${PAKET}/"
           if [ "${OS}" = "windows" ]; then
             zip -qr "${PAKET}.zip" "${PAKET}"
+            (cd "${PAKET}" && zip -q "../cmd/and-kur/paket.zip" and.exe andmod.exe and-masaustu.exe LICENSE.txt THIRD_PARTY_NOTICES.txt)
+            GOOS="${OS}" GOARCH="${ARCH}" CGO_ENABLED="0" go build -trimpath \
+              -ldflags "${LDFLAGS} -H=windowsgui" \
+              -o "AND-${{ github.ref_name }}-${OS}-${ARCH}-kurulum.exe" \
+              ./cmd/and-kur
+            git checkout -- cmd/and-kur/paket.zip
           else
             tar -czf "${PAKET}.tar.gz" "${PAKET}"
           fi
@@ -170,6 +176,7 @@ jobs:
             and-plugin-*
             AND-*.zip
             AND-*.tar.gz
+            AND-*-kurulum.exe
           if-no-files-found: ignore
 
   release:

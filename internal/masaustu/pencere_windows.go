@@ -32,6 +32,7 @@ import (
 	"unsafe"
 
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/uygulama"
 	"github.com/wailsapp/go-webview2/pkg/edge"
 	"github.com/wailsapp/go-webview2/webviewloader"
 	"golang.org/x/sys/windows"
@@ -338,6 +339,7 @@ func (p *winPencere) calistir(adres, veriDizini string, zemin [3]uint8, hazir ch
 	if pSetProcessDpiAwarenessContext.Find() == nil {
 		pSetProcessDpiAwarenessContext.Call(dpiPerMonitorV2)
 	}
+	uygulama.UygulamaKimligiAyarla()
 	hwnd, simge, err := pencereYarat(zemin)
 	if err != nil {
 		hazir <- err

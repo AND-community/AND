@@ -9,9 +9,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/dosya"
+	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/uygulama"
 )
 
 const masaustuAyarDosyasi = "masaustu.json"
@@ -105,5 +108,58 @@ func (u *Uygulama) masaustuAyarlariKaydetIstek(w http.ResponseWriter, r *http.Re
 		"arkaPlan": a.ArkaPlan,
 	}
 	u.yayin.gonder("masaustu-ayarlar", yanit)
+	jsonYaz(w, yanit)
+}
+
+func (u *Uygulama) uygulamaDurumu(w http.ResponseWriter, _ *http.Request) {
+	jsonYaz(w, uygulama.Durum())
+}
+
+func (u *Uygulama) uygulamaBaslangic(w http.ResponseWriter, r *http.Request) {
+	var istek struct {
+		Acik *bool `json:"acik"`
+	}
+	if jsonOku(r, &istek) != nil || istek.Acik == nil {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	if err := uygulama.BaslangicAyarla(*istek.Acik); err != nil {
+		hataYaz(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	jsonYaz(w, uygulama.Durum())
+}
+
+func (u *Uygulama) uygulamaKur(w http.ResponseWriter, r *http.Request) {
+	var istek struct {
+		Masaustu *bool `json:"masaustu"`
+	}
+	_ = jsonOku(r, &istek)
+	masaustu := true
+	if istek.Masaustu != nil {
+		masaustu = *istek.Masaustu
+	}
+	tasindi, err := uygulama.MevcutDizindenKur(updater.Version, uygulama.KurSecenekleri{Masaustu: masaustu})
+	if err != nil {
+		hataYaz(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	yanit := map[string]any{
+		"durum":             uygulama.Durum(),
+		"yenidenBaslatildi": tasindi,
+	}
+	if tasindi {
+		if err := uygulama.Baslat(); err != nil {
+			yanit["yenidenBaslatildi"] = false
+		} else {
+			go func() {
+				time.Sleep(200 * time.Millisecond)
+				u.bitir()
+				if u.pen != nil {
+					u.pen.kapat()
+				}
+			}()
+		}
+	}
 	jsonYaz(w, yanit)
 }
