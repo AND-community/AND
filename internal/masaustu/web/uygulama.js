@@ -488,6 +488,17 @@
     k.addEventListener("baslangic-hata", (e) => { D.baslangicHatasi = JSON.parse(e.data); if (D.asama === "basliyor") baslatiliyorCiz(D.baslangicHatasi); });
     k.addEventListener("baslangic-adim", (e) => { D.baslangicAdimi = JSON.parse(e.data); const a = document.getElementById("baslatiliyor-adim"); if (a) a.textContent = D.baslangicAdimi; });
     k.addEventListener("durum", (e) => { D.durum = JSON.parse(e.data); durumuGuncelle(); });
+    k.addEventListener("guncelleme", (e) => {
+      const g = JSON.parse(e.data);
+      D.guncellemeDurumu = g;
+      if (D.durum) D.durum.guncellemeDurumu = g;
+      if (D.guncellemeIstendi && g.mobil && g.asama === "yuklenebilir" && g.apkYolu) {
+        D.guncellemeIstendi = false;
+        if (window.AndKopru && typeof window.AndKopru.apkYukle === "function") window.AndKopru.apkYukle(g.apkYolu);
+      }
+      durumuGuncelle();
+      if (D.gorunum === "ayarlar" && D.ayarSekmesi === "sistem") sayfaCiz();
+    });
     k.addEventListener("tema", (e) => { temaUygula(JSON.parse(e.data)); if (D.gorunum === "ayarlar" && D.ayarSekmesi === "gorunum") sayfaCiz(); });
     k.addEventListener("masaustu-ayarlar", () => { if (D.gorunum === "ayarlar" && D.ayarSekmesi === "sistem") sayfaCiz(); });
     k.addEventListener("menu", (e) => {
@@ -1429,10 +1440,25 @@
       el("span", { class: "bosluk" }),
       parca(null, "AND " + ((D.oturum && D.oturum.surum) || D.surum)));
     const seritler = [];
+    const gd = d.guncellemeDurumu || D.guncellemeDurumu;
+    if (gd) D.guncellemeDurumu = gd;
     // Pencereyi kapatmak AND'ı tepsiye gizler, güncellemeyi uygulamaz; yeni
     // sürüme geçmek için tam çıkış gerekir. Düğme bunu tek tıkla yapar.
-    if (d.guncelleme) seritler.push(el("div", { class: "serit bilgi" }, ikon("yildiz"), el("span", null, d.guncelleme),
-      el("button", { class: "dugme birincil kucuk", on: { click: cikis } }, ikon("yenile"), t("Şimdi yeniden başlat"))));
+    if (gd && gd.asama === "hazir") {
+      seritler.push(el("div", { class: "serit bilgi" }, ikon("yildiz"), el("span", null, gd.bildirim || d.guncelleme || ""),
+        el("button", { class: "dugme birincil kucuk", on: { click: cikis } }, ikon("yenile"), t("Şimdi yeniden başlat"))));
+    } else if (gd && gd.mobil && gd.asama === "mevcut") {
+      seritler.push(el("div", { class: "serit bilgi" }, ikon("yildiz"), el("span", null, gd.bildirim || tf("Yeni sürüm hazır: %s", gd.yeniSurum || "")),
+        el("button", { class: "dugme birincil kucuk", on: { click: mobilGuncellemeUygula } }, ikon("yenile"), t("İndir ve kur"))));
+    } else if (gd && gd.mobil && gd.asama === "indiriliyor") {
+      seritler.push(el("div", { class: "serit bilgi" }, ikon("yildiz"), el("span", null, t("Güncelleme indiriliyor…"))));
+    } else if (gd && gd.mobil && gd.asama === "yuklenebilir" && gd.apkYolu) {
+      seritler.push(el("div", { class: "serit bilgi" }, ikon("yildiz"), el("span", null, gd.bildirim || tf("Yeni sürüm hazır: %s", gd.yeniSurum || "")),
+        el("button", { class: "dugme birincil kucuk", on: { click: () => mobilApkYukle(gd.apkYolu) } }, ikon("yenile"), t("Şimdi yükle"))));
+    } else if (d.guncelleme) {
+      seritler.push(el("div", { class: "serit bilgi" }, ikon("yildiz"), el("span", null, d.guncelleme),
+        el("button", { class: "dugme birincil kucuk", on: { click: cikis } }, ikon("yenile"), t("Şimdi yeniden başlat"))));
+    }
     if (D.oturum && D.oturum.uyari && !D.uyariKapandi) {
       seritler.push(el("div", { class: "serit uyari" }, ikon("uyari"), el("span", null, D.oturum.uyari),
         el("button", { class: "ikon-dugme", "aria-label": t("Kapat"), on: { click: () => { D.uyariKapandi = true; durumuGuncelle(); } } }, ikon("kapat"))));
@@ -1512,6 +1538,26 @@
 
   function bosDurum(ikonAd, baslik, metin) {
     return el("div", { class: "bos-durum" }, bosHarita(ikonAd), el("h3", null, baslik), metin ? el("p", null, metin) : null);
+  }
+
+  function mobilApkYukle(yol) {
+    if (!yol) return;
+    if (window.AndKopru && typeof window.AndKopru.apkYukle === "function") {
+      window.AndKopru.apkYukle(yol);
+    }
+  }
+
+  async function mobilGuncellemeUygula() {
+    D.guncellemeIstendi = true;
+    try {
+      const gd = await api("/api/guncelleme/uygula", {});
+      D.guncellemeDurumu = gd;
+      durumuGuncelle();
+      if (D.gorunum === "ayarlar" && D.ayarSekmesi === "sistem") sayfaCiz();
+    } catch (e) {
+      D.guncellemeIstendi = false;
+      bildir(e.message, "hata");
+    }
   }
 
   async function cikis() {
@@ -2286,7 +2332,7 @@
   ];
   const SISTEM_SEKMESI = ["sistem", "masaustu", K("Sistem")];
   function ayarSekmeleri() {
-    return (D.oturum && D.oturum.arkaPlanDestekli) ? [...AYAR_SEKMELERI, SISTEM_SEKMESI] : AYAR_SEKMELERI;
+    return (D.oturum && (D.oturum.arkaPlanDestekli || D.oturum.guncellemeDestekli)) ? [...AYAR_SEKMELERI, SISTEM_SEKMESI] : AYAR_SEKMELERI;
   }
 
   let sayfaAlani = null;
@@ -2645,29 +2691,130 @@
     izgarayiDengele(izgara, D.diller.length, { enDar: 150, hedef: 230, enGenis: 340, aralik: 10 });
   }
 
-  // Sistem sekmesi: Windows masaüstü penceresinde kapatılınca sistem tepsisinde
-  // arka planda çalışma tercihi.
+  // Sistem sekmesi: bilgisayar/mobil güncelleme denetimi ve (Windows masaüstü
+  // penceresinde) kapatılınca sistem tepsisinde arka planda çalışma tercihi.
   async function sistemSekmesi(ic) {
-    const s = await api("/api/masaustu/ayarlar");
-    const anahtar = el("input", { type: "checkbox", checked: !!s.arkaPlan, "aria-label": t("Kapatınca arka planda çalış") });
-    anahtar.addEventListener("change", async () => {
-      try {
-        const yeni = await api("/api/masaustu/ayarlar", { arkaPlan: anahtar.checked });
-        anahtar.checked = !!yeni.arkaPlan;
-        bildir(yeni.arkaPlan ? t("Arka planda çalışma açıldı") : t("Arka planda çalışma kapatıldı"), "iyi");
-      } catch (err) {
-        anahtar.checked = !anahtar.checked;
-        bildir(err.message, "hata");
+    const [s, gdBaslangic] = await Promise.all([api("/api/masaustu/ayarlar"), api("/api/guncelleme").catch(() => null)]);
+    const gd = gdBaslangic || D.guncellemeDurumu;
+    if (gd) D.guncellemeDurumu = gd;
+    const bolumler = [];
+    if (gd) {
+      const denetleDugme = el("button", {
+        class: "dugme ikincil",
+        disabled: gd.asama === "denetleniyor" || gd.asama === "indiriliyor",
+        on: {
+          click: async () => {
+            denetleDugme.disabled = true;
+            try {
+              const g = await api("/api/guncelleme/denetle", {});
+              D.guncellemeDurumu = g;
+              durumuGuncelle();
+              sayfaCiz();
+            } catch (err) {
+              denetleDugme.disabled = false;
+              bildir(err.message, "hata");
+            }
+          },
+        },
+      }, ikon("yenile"), t("Güncellemeleri denetle"));
+
+      let durumMetni = t("Henüz kontrol edilmedi");
+      let eylemDugme = denetleDugme;
+      switch (gd.asama) {
+        case "denetleniyor":
+          durumMetni = t("Güncellemeler denetleniyor…");
+          break;
+        case "indiriliyor":
+          durumMetni = t("Güncelleme indiriliyor…");
+          break;
+        case "guncel":
+          durumMetni = t("Güncel sürüm kullanılıyor");
+          break;
+        case "hazir":
+          durumMetni = gd.bildirim || tf("Yeni sürüm hazır: %s", gd.yeniSurum || "");
+          eylemDugme = el("button", { class: "dugme birincil", on: { click: cikis } }, ikon("yenile"), t("Şimdi yeniden başlat"));
+          break;
+        case "yuklenebilir":
+          durumMetni = gd.bildirim || tf("Yeni sürüm hazır: %s", gd.yeniSurum || "");
+          eylemDugme = el("button", { class: "dugme birincil", on: { click: () => mobilApkYukle(gd.apkYolu) } }, ikon("yenile"), t("Şimdi yükle"));
+          break;
+        case "mevcut":
+          durumMetni = gd.bildirim || tf("Yeni sürüm hazır: %s", gd.yeniSurum || "");
+          if (gd.mobil && gd.destekli) {
+            eylemDugme = el("button", { class: "dugme birincil", on: { click: mobilGuncellemeUygula } }, ikon("yenile"), t("İndir ve kur"));
+          } else if (!gd.destekli) {
+            eylemDugme = el("button", {
+              class: "dugme birincil",
+              on: { click: () => api("/api/disari", { adres: "https://github.com/AND-community/AND/releases/latest" }).catch((e) => bildir(e.message, "hata")) },
+            }, ikon("baglanti"), t("Sürümü aç"));
+          }
+          break;
+        case "hata":
+          durumMetni = gd.hata || t("Güncelleme denetlenemedi");
+          break;
       }
-    });
-    bosalt(ic, el("div", { class: "bolum" }, el("h3", null, t("Sistem tepsisi")),
-      el("div", { class: "kutu" }, el("div", { class: "eklenti-karti" },
-        el("div", { class: "eklenti-simgesi" }, ikon("masaustu")),
-        el("div", { class: "bilgi" },
-          el("div", { class: "ad" }, t("Kapatınca arka planda çalış")),
-          el("p", { class: "aciklama" }, t("Açıkken pencereyi kapattığında AND tamamen kapanmaz; sağ alttaki sistem tepsisinde çalışmaya devam eder. Bildirimler ve bağlantılar kesilmez; tamamen kapatmak için tepsi simgesine sağ tıkla ya da Çıkış'ı kullan.")),
-          el("p", { class: "aciklama soluk" }, t("Kapalıyken pencerenin kapatma (X) düğmesi AND'ı doğrudan kapatır."))),
-        el("div", { class: "islemler" }, el("label", { class: "anahtar" }, anahtar, el("span")))))));
+
+      const otoAnahtar = el("input", {
+        type: "checkbox",
+        checked: !!gd.otomatik,
+        disabled: !!gd.ortamKapali || !gd.destekli,
+        "aria-label": t("Otomatik güncelleme"),
+      });
+      otoAnahtar.addEventListener("change", async () => {
+        try {
+          const yeni = await api("/api/guncelleme/otomatik", { otomatik: otoAnahtar.checked });
+          D.guncellemeDurumu = yeni;
+          otoAnahtar.checked = !!yeni.otomatik;
+          bildir(yeni.otomatik ? t("Otomatik güncelleme açıldı") : t("Otomatik güncelleme kapatıldı"), "iyi");
+          if (D.gorunum === "ayarlar" && D.ayarSekmesi === "sistem") sayfaCiz();
+        } catch (err) {
+          otoAnahtar.checked = !otoAnahtar.checked;
+          bildir(err.message, "hata");
+        }
+      });
+
+      const surumEtiketi = "AND " + (gd.mevcut || ((D.oturum && D.oturum.surum) || D.surum)) + (gd.derleme ? " (" + gd.derleme + ")" : "");
+      bolumler.push(el("div", { class: "bolum" }, el("h3", null, t("Güncellemeler")),
+        el("div", { class: "kutu" },
+          el("div", { class: "eklenti-karti" },
+            el("div", { class: "eklenti-simgesi" }, ikon("yildiz")),
+            el("div", { class: "bilgi" },
+              el("div", { class: "ad" }, surumEtiketi),
+              el("p", { class: "aciklama" }, durumMetni),
+              !gd.destekli ? el("p", { class: "aciklama soluk" }, t("Yerel geliştirme derlemesi: otomatik güncelleme yalnızca resmi sürümlerde çalışır.")) : null),
+            el("div", { class: "islemler" }, eylemDugme)),
+          el("div", { class: "eklenti-karti" },
+            el("div", { class: "eklenti-simgesi" }, ikon("yenile")),
+            el("div", { class: "bilgi" },
+              el("div", { class: "ad" }, t("Otomatik güncelleme")),
+              el("p", { class: "aciklama" }, gd.mobil
+                ? t("Açıkken yeni mobil sürüm çıktığında bildirim alırsın.")
+                : t("Açıkken yeni sürüm çıktığında arka planda indirilir ve doğrulanır.")),
+              gd.ortamKapali ? el("p", { class: "aciklama soluk" }, t("AND_AUTO_UPDATE=0 ile kapatıldı.")) : null),
+            el("div", { class: "islemler" }, el("label", { class: "anahtar" }, otoAnahtar, el("span")))))));
+    }
+    if (s && s.destekli) {
+      const anahtar = el("input", { type: "checkbox", checked: !!s.arkaPlan, "aria-label": t("Kapatınca arka planda çalış") });
+      anahtar.addEventListener("change", async () => {
+        try {
+          const yeni = await api("/api/masaustu/ayarlar", { arkaPlan: anahtar.checked });
+          anahtar.checked = !!yeni.arkaPlan;
+          bildir(yeni.arkaPlan ? t("Arka planda çalışma açıldı") : t("Arka planda çalışma kapatıldı"), "iyi");
+        } catch (err) {
+          anahtar.checked = !anahtar.checked;
+          bildir(err.message, "hata");
+        }
+      });
+      bolumler.push(el("div", { class: "bolum" }, el("h3", null, t("Sistem tepsisi")),
+        el("div", { class: "kutu" }, el("div", { class: "eklenti-karti" },
+          el("div", { class: "eklenti-simgesi" }, ikon("masaustu")),
+          el("div", { class: "bilgi" },
+            el("div", { class: "ad" }, t("Kapatınca arka planda çalış")),
+            el("p", { class: "aciklama" }, t("Açıkken pencereyi kapattığında AND tamamen kapanmaz; sağ alttaki sistem tepsisinde çalışmaya devam eder. Bildirimler ve bağlantılar kesilmez; tamamen kapatmak için tepsi simgesine sağ tıkla ya da Çıkış'ı kullan.")),
+            el("p", { class: "aciklama soluk" }, t("Kapalıyken pencerenin kapatma (X) düğmesi AND'ı doğrudan kapatır."))),
+          el("div", { class: "islemler" }, el("label", { class: "anahtar" }, anahtar, el("span")))))));
+    }
+    bosalt(ic, ...bolumler);
   }
 
   // hariciBolumu, VS Code'daki AND eklentisinin bu AND'a bağlanmasını açıp

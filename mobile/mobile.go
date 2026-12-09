@@ -597,22 +597,104 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	d.asama.Store("uygulama")
 	arka.Git("durum izleyici", func() { d.durumuIzle(node) })
 
+	mobilGuncelleme := d.mobilGuncellemeKur()
+	arka.Git("güncelleme", func() { d.mobilGuncellemeDongusu(mobilGuncelleme) })
+
 	return d.ui.Calistir(d.ctx, masaustu.Cekirdek{
-		Kimlik:           id,
-		Dugum:            node,
-		Forum:            forumStore,
-		Profil:           profileStore,
-		Bildirim:         bildirimMerkezi,
-		Eklentiler:       eklentiler,
-		APIAdresi:        apiAddr,
-		EklentiAnahtari:  apiSrv.EklentiAnahtari,
-		Senkron:          senkron.Status,
-		OkunmamisDM:      dmBroker.OkunmamisSayisi,
-		Kurucu:           isFounder,
-		Moderasyon:       masaustu.YeniModerasyon(d.dir, mod, modTopic, id, isFounder, forumStore),
-		GomuluEklentiler: fabrikalar,
-		WebGiris:         d.webGiris,
+		Kimlik:            id,
+		Dugum:             node,
+		Forum:             forumStore,
+		Profil:            profileStore,
+		Bildirim:          bildirimMerkezi,
+		Eklentiler:        eklentiler,
+		APIAdresi:         apiAddr,
+		EklentiAnahtari:   apiSrv.EklentiAnahtari,
+		Senkron:           senkron.Status,
+		OkunmamisDM:       dmBroker.OkunmamisSayisi,
+		Kurucu:            isFounder,
+		Moderasyon:        masaustu.YeniModerasyon(d.dir, mod, modTopic, id, isFounder, forumStore),
+		GomuluEklentiler:  fabrikalar,
+		WebGiris:          d.webGiris,
+		GuncellemeDenetim: mobilGuncelleme,
 	})
+}
+
+func (d *Dugum) mobilGuncellemeKur() *masaustu.GuncellemeYoneticisi {
+	guncellemeDizini := filepath.Join(d.dir, "guncelleme")
+	d.eskiAPKTemizle(guncellemeDizini)
+	derleme := updater.DerlemeKodu()
+	destekli := updater.UpdateSigningKeyHex != "" || (derleme != "" && !strings.HasSuffix(derleme, "+"))
+	return masaustu.YeniGuncellemeYoneticisi(masaustu.GuncellemeAyari{
+		Ctx:      d.ctx,
+		Dir:      d.dir,
+		Destekli: destekli,
+		Mobil:    true,
+		DenetleFn: func(ctx context.Context) (string, any, error) {
+			g, err := updater.MobilKontrol(ctx)
+			if err != nil || g == nil {
+				return "", nil, err
+			}
+			return g.Surum, g, nil
+		},
+		UygulaFn: func(ctx context.Context, hedef any) (string, string, error) {
+			g, _ := hedef.(*updater.MobilGuncelleme)
+			if g == nil {
+				return "", "", nil
+			}
+			apkYolu := filepath.Join(guncellemeDizini, updater.AndroidAPKAsset)
+			if err := updater.MobilIndir(ctx, g, apkYolu); err != nil {
+				return "", "", err
+			}
+			_ = os.WriteFile(filepath.Join(guncellemeDizini, "surum.txt"), []byte(g.Surum+"|"+g.Derleme), 0o600)
+			return dil.F("AND %s yüklenmeye hazır", g.Surum), apkYolu, nil
+		},
+		BilgiFn: func(ctx context.Context) (string, error) {
+			info, err := updater.BilgiSor(ctx)
+			if err != nil || info == nil {
+				return "", err
+			}
+			return info.TagName, nil
+		},
+	})
+}
+
+func (d *Dugum) eskiAPKTemizle(dizini string) {
+	apk := filepath.Join(dizini, updater.AndroidAPKAsset)
+	_ = os.Remove(apk + ".part")
+	if b, err := os.ReadFile(filepath.Join(dizini, "surum.txt")); err == nil {
+		parcalar := strings.SplitN(strings.TrimSpace(string(b)), "|", 2)
+		mevcut := updater.Version
+		kod := updater.DerlemeKodu()
+		if len(parcalar) == 2 && (parcalar[0] == mevcut || (kod != "" && strings.EqualFold(parcalar[1], kod))) {
+			_ = os.RemoveAll(dizini)
+		}
+	}
+}
+
+func (d *Dugum) mobilGuncellemeDongusu(y *masaustu.GuncellemeYoneticisi) {
+	if y == nil {
+		return
+	}
+	bekle := 30 * time.Second
+	for {
+		t := time.NewTimer(bekle)
+		select {
+		case <-d.ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+		durum, err := y.ArkaPlanDenetle()
+		if durum {
+			return
+		}
+		if err != nil {
+			log.Printf("mobile: güncelleme denetimi: %v", err)
+			bekle = 15 * time.Minute
+		} else {
+			bekle = 6 * time.Hour
+		}
+	}
 }
 
 // webGirisKur, AND ile Giriş servisini kurar ve yerel köprüyü kimlik

@@ -31,6 +31,7 @@ import (
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/guvenli"
 	"github.com/lucian95511/and/internal/hesap"
+	pkgmasaustu "github.com/lucian95511/and/internal/masaustu"
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/peersync"
@@ -554,6 +555,8 @@ func run() error {
 	}
 
 	plugins := pluginmgr.DiscoverWithState(dir)
+	hedefler := eklentiHedefleri(plugins)
+	updater.EskiyiTemizle(hedefler)
 	bildirimMerkezi := bildirim.Yeni(dir)
 	bildirimKaynakIzinli := func(kaynak string) bool {
 		if kaynak == "" || kaynak == bildirim.KaynakAND || kaynak == bildirim.KaynakForum {
@@ -598,9 +601,63 @@ func run() error {
 
 	updateCh := make(chan tui.UpdateReadyMsg, 1)
 	restartCh := make(chan struct{}, 1)
-	// AND_AUTO_UPDATE=0 ile kapatılabilir; varsayılan (tanımsız/başka değer) açıktır.
+	guncellemeYonetimi := pkgmasaustu.YeniGuncellemeYoneticisi(pkgmasaustu.GuncellemeAyari{
+		Ctx:         ctx,
+		Dir:         dir,
+		Destekli:    updater.UpdateSigningKeyHex != "",
+		OrtamKapali: os.Getenv("AND_AUTO_UPDATE") == "0",
+		DenetleFn: func(dctx context.Context) (string, any, error) {
+			info, err := updater.Check(dctx)
+			if err != nil {
+				return "", nil, err
+			}
+			if info == nil {
+				return "", nil, nil
+			}
+			return info.TagName, info, nil
+		},
+		UygulaFn: func(uctx context.Context, hedef any) (string, string, error) {
+			info, _ := hedef.(*updater.ReleaseInfo)
+			if info == nil {
+				return "", "", nil
+			}
+			if err := updater.Apply(uctx, info); err != nil {
+				return "", "", err
+			}
+			guncellenen, hatalar := updater.ApplyPlugins(uctx, info, hedefler)
+			for _, e := range hatalar {
+				log.Printf("updater: eklenti: %v", e)
+			}
+			select {
+			case updateCh <- tui.UpdateReadyMsg{Version: info.TagName, Eklentiler: len(guncellenen)}:
+			default:
+			}
+			select {
+			case restartCh <- struct{}{}:
+			default:
+			}
+			metin := dil.F("%s indirildi — çıkışta otomatik yenilenir", info.TagName)
+			if len(guncellenen) > 0 {
+				metin = dil.F("%s ve %d eklenti indirildi — çıkışta otomatik yenilenir", info.TagName, len(guncellenen))
+			}
+			return metin, "", nil
+		},
+		BilgiFn: func(bctx context.Context) (string, error) {
+			info, err := updater.BilgiSor(bctx)
+			if err != nil || info == nil {
+				return "", err
+			}
+			return info.TagName, nil
+		},
+	})
+	// AND_AUTO_UPDATE=0 ile kapatılabilir; varsayılan (tanımsız/başka değer) açıktır
+	// (kullanıcı Ayarlar › Sistem'den de açıp kapatabilir).
 	if os.Getenv("AND_AUTO_UPDATE") != "0" {
-		arka.Git("güncelleme", func() { autoUpdate(ctx, updateCh, restartCh, eklentiHedefleri(plugins)) })
+		arka.Git("güncelleme", func() {
+			guncellemeDongusu(ctx, varsayilanGuncellemeZamanlari, func(context.Context) (bool, error) {
+				return guncellemeYonetimi.ArkaPlanDenetle()
+			})
+		})
 	}
 
 	// Tam ekran TUI açıkken terminale yazılan her satır ekranı bozar:
@@ -654,7 +711,7 @@ func run() error {
 			Bildirim:   bildirimMerkezi,
 			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari,
 			Senkron: senkron.Status, OkunmamisDM: dmBroker.OkunmamisSayisi,
-			Uyari: tui.BaslangicUyarisi, Kurucu: isFounder, Guncelleme: updateCh, Tema: themeCh,
+			Uyari: tui.BaslangicUyarisi, Kurucu: isFounder, Guncelleme: updateCh, GuncellemeDenetim: guncellemeYonetimi, Tema: themeCh,
 			Harici: tui.HariciBaglanti, WebGiris: webGiris, WebGirisSema: webGirisSema,
 			Moderasyon: masaustuModerasyonu(dir, mod, modTopic, id, isFounder, forumStore),
 		})
@@ -821,49 +878,6 @@ func guncellemeDongusu(ctx context.Context, z guncellemeZamanlari, dene func(con
 			bekle = z.hataSonrasi
 		}
 	}
-}
-
-// autoUpdate, yeni bir sürüm çıktıkça AND'ı ve aynı sürümde yayınlanan
-// eklentileri günceller. Hatalar log'a yazılır: TUI açıkken log and.log'a
-// gider, stderr'e yazmak tam ekran arayüzü bozardı.
-func autoUpdate(ctx context.Context, updateCh chan<- tui.UpdateReadyMsg, restartCh chan<- struct{}, eklentiler []updater.EklentiHedefi) {
-	guncellemeDongusu(ctx, varsayilanGuncellemeZamanlari, func(ctx context.Context) (bool, error) {
-		return guncellemeyiDene(ctx, updateCh, restartCh, eklentiler)
-	})
-}
-
-// guncellemeyiDene, yeni sürüm varsa onu uygular ve uygulandıysa true döndürür.
-func guncellemeyiDene(ctx context.Context, updateCh chan<- tui.UpdateReadyMsg, restartCh chan<- struct{}, eklentiler []updater.EklentiHedefi) (bool, error) {
-	checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	info, err := updater.Check(checkCtx)
-	if err != nil {
-		return false, fmt.Errorf("sürüm denetimi: %w", err)
-	}
-	if info == nil {
-		return false, nil
-	}
-	applyCtx, cancel2 := context.WithTimeout(ctx, guncellemeUygulamaSiniri)
-	defer cancel2()
-	if err := updater.Apply(applyCtx, info); err != nil {
-		return false, err
-	}
-	// Eklentiler AND'la aynı sürümden güncellenir; böylece eklenti API'si ile
-	// eklentiler birbirinden kopmaz. Bir eklentinin güncellenememesi AND'ın
-	// güncellemesini geri almaz.
-	guncellenen, hatalar := updater.ApplyPlugins(applyCtx, info, eklentiler)
-	for _, e := range hatalar {
-		log.Printf("updater: eklenti: %v", e)
-	}
-	select {
-	case updateCh <- tui.UpdateReadyMsg{Version: info.TagName, Eklentiler: len(guncellenen)}:
-	default:
-	}
-	select {
-	case restartCh <- struct{}{}:
-	default:
-	}
-	return true, nil
 }
 
 type identityAdapter struct {

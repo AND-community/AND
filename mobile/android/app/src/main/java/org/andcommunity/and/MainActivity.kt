@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -27,11 +28,13 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
+import java.io.File
 
 /**
  * AND mobil uygulamasının ana ekranı: AndService içindeki yerel 127.0.0.1
@@ -107,6 +110,51 @@ class MainActivity : AppCompatActivity() {
                     moveTaskToBack(true)
                 }
             }
+        }
+
+        /** İndirilip doğrulanan AND Android APK güncelleme paketini sistem yükleyicisiyle açar. */
+        @JavascriptInterface
+        fun apkYukle(yol: String?): Boolean {
+            if (!yerelSayfa || yol.isNullOrBlank()) return false
+            val kok = File(filesDir, "and_veri/guncelleme").canonicalFile
+            val hedef = File(yol).canonicalFile
+            if (!hedef.path.startsWith(kok.path + File.separator) || !hedef.isFile) return false
+            runOnUiThread { apkKurulumunuBaslat(hedef) }
+            return true
+        }
+    }
+
+    private var bekleyenApkDosyasi: File? = null
+
+    private val apkIzinIste = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val dosya = bekleyenApkDosyasi ?: return@registerForActivityResult
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
+            bekleyenApkDosyasi = null
+            apkKurulumunuBaslat(dosya)
+        }
+    }
+
+    private fun apkKurulumunuBaslat(dosya: File) {
+        if (!dosya.isFile) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            bekleyenApkDosyasi = dosya
+            val izinIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            apkIzinIste.launch(izinIntent)
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.dosya", dosya)
+        val kurIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(kurIntent)
+        } catch (_: Exception) {
         }
     }
 

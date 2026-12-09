@@ -92,6 +92,10 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/webgiris/kod", u.cekirdekle(u.webGirisKod))
 	m.HandleFunc("GET /api/masaustu/ayarlar", u.masaustuAyarlariGetir)
 	m.HandleFunc("POST /api/masaustu/ayarlar", u.masaustuAyarlariKaydetIstek)
+	m.HandleFunc("GET /api/guncelleme", u.cekirdekle(u.guncellemeGetir))
+	m.HandleFunc("POST /api/guncelleme/otomatik", u.cekirdekle(u.guncellemeOtomatik))
+	m.HandleFunc("POST /api/guncelleme/denetle", u.cekirdekle(u.guncellemeDenetle))
+	m.HandleFunc("POST /api/guncelleme/uygula", u.cekirdekle(u.guncellemeUygula))
 	// AND'ın içinde çalışan eklentilerin terminalleri (bkz. terminal.go).
 	m.HandleFunc("GET /api/terminal/akis", u.term.yayin.isle)
 	m.HandleFunc("GET /api/terminal/liste", u.terminalListesi)
@@ -216,8 +220,9 @@ func (u *Uygulama) oturum(w http.ResponseWriter, _ *http.Request, d *cekirdek) {
 		"surum":            updater.Version,
 		"uyari":            d.Uyari,
 		"kurallarOnayli":   tui.KurallarOnaylandi(u.dir),
-		"menu":             d.menuEklentileri(),
-		"arkaPlanDestekli": u.arkaPlanDestekli(),
+		"menu":               d.menuEklentileri(),
+		"arkaPlanDestekli":   u.arkaPlanDestekli(),
+		"guncellemeDestekli": d.GuncellemeDenetim != nil,
 	})
 }
 

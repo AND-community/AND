@@ -35,9 +35,11 @@ var (
 )
 
 type ReleaseInfo struct {
-	TagName string  `json:"tag_name"`
-	Name    string  `json:"name"`
-	Assets  []Asset `json:"assets"`
+	TagName         string  `json:"tag_name"`
+	Name            string  `json:"name"`
+	Body            string  `json:"body,omitempty"`
+	TargetCommitish string  `json:"target_commitish,omitempty"`
+	Assets          []Asset `json:"assets"`
 }
 
 type Asset struct {
@@ -54,6 +56,20 @@ func Check(ctx context.Context) (*ReleaseInfo, error) {
 	if GitHubRepo == "" || UpdateSigningKeyHex == "" {
 		return nil, nil
 	}
+	return sonSurumSor(ctx)
+}
+
+// BilgiSor, imza anahtarından bağımsız olarak GitHub'daki son resmi sürümü
+// okur (elle "Güncellemeleri denetle" düğmesi için; kaynak derlemeleri bu
+// yanıtla kendi programını değiştirmez, yalnızca bilgi gösterir).
+func BilgiSor(ctx context.Context) (*ReleaseInfo, error) {
+	if GitHubRepo == "" {
+		return nil, nil
+	}
+	return sonSurumSor(ctx)
+}
+
+func sonSurumSor(ctx context.Context) (*ReleaseInfo, error) {
 	url := "https://api.github.com/repos/" + GitHubRepo + "/releases/latest"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -175,10 +191,6 @@ func guvenliIndirmeAdresi(raw string) bool {
 // imzaDogrula, sums'ın UpdateSigningKeyHex ile imzalandığını doğrular. İmza
 // dosyası ham 64 bayt, base64 ya da hex olabilir.
 func imzaDogrula(ctx context.Context, info *ReleaseInfo, sums []byte) error {
-	pub, err := hex.DecodeString(strings.TrimSpace(UpdateSigningKeyHex))
-	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return fmt.Errorf("gömülü imza anahtarı geçersiz")
-	}
 	var sigURL string
 	for _, a := range info.Assets {
 		if a.Name == signatureAssetName {
@@ -189,9 +201,20 @@ func imzaDogrula(ctx context.Context, info *ReleaseInfo, sums []byte) error {
 	if sigURL == "" {
 		return fmt.Errorf("bu sürümde %s bulunamadı", signatureAssetName)
 	}
+	return imzaAdrestenDogrula(ctx, sigURL, sums)
+}
+
+func imzaAdrestenDogrula(ctx context.Context, sigURL string, sums []byte) error {
+	pub, err := hex.DecodeString(strings.TrimSpace(UpdateSigningKeyHex))
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return fmt.Errorf("gömülü imza anahtarı geçersiz")
+	}
+	if sigURL == "" {
+		return fmt.Errorf("bu sürümde imza dosyası bulunamadı")
+	}
 	raw, err := fetchSmall(ctx, sigURL, 1<<10)
 	if err != nil {
-		return fmt.Errorf("%s indirilemedi: %w", signatureAssetName, err)
+		return fmt.Errorf("imza indirilemedi: %w", err)
 	}
 	sig := raw
 	if len(sig) != ed25519.SignatureSize {
@@ -316,7 +339,7 @@ func SelfRestart() error {
 	if err != nil {
 		return fmt.Errorf("updater: exe path: %w", err)
 	}
-	cmd := exec.Command(exe, os.Args[1:]...)
+	cmd := exec.Command(exe, restartArgs(os.Args[1:])...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -325,6 +348,42 @@ func SelfRestart() error {
 		return fmt.Errorf("updater: restart: %w", err)
 	}
 	return nil
+}
+
+// restartArgs, yeniden başlatırken tek seferlik tarayıcı devir bayraklarını
+// (--giris) çıkarır; --masaustu / --terminal gibi arayüz seçimleri korunur.
+func restartArgs(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--giris" {
+			i++
+			continue
+		}
+		if strings.HasPrefix(a, "--giris=") {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// EskiyiTemizle, önceki Windows güncellemesinden kilit yüzünden silinemeyen
+// .old ve yarım kalmış .new dosyalarını açılışta temizler.
+func EskiyiTemizle(eklentiler []EklentiHedefi) {
+	temizle := func(yol string) {
+		if yol == "" {
+			return
+		}
+		_ = os.Remove(yol + ".old")
+		_ = os.Remove(yol + ".new")
+	}
+	if exe, err := os.Executable(); err == nil {
+		temizle(exe)
+	}
+	for _, h := range eklentiler {
+		temizle(h.ExeYolu)
+	}
 }
 
 // indirmeDurmaSuresi, bir indirmenin "durdu" sayılması için hiç veri

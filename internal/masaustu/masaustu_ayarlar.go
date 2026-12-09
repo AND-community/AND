@@ -17,7 +17,25 @@ import (
 const masaustuAyarDosyasi = "masaustu.json"
 
 type masaustuAyarlari struct {
-	ArkaPlan bool `json:"arkaPlan"`
+	ArkaPlan           bool  `json:"arkaPlan"`
+	OtomatikGuncelleme *bool `json:"otomatikGuncelleme,omitempty"`
+}
+
+// OtomatikGuncellemeAcik, masaustu.json'daki otomatik güncelleme tercihidir
+// (tanımlı değilse varsayılan olarak açıktır).
+func OtomatikGuncellemeAcik(dir string) bool {
+	a := masaustuAyarlariOku(dir)
+	if a.OtomatikGuncelleme != nil {
+		return *a.OtomatikGuncelleme
+	}
+	return true
+}
+
+// OtomatikGuncellemeKaydet, otomatik güncelleme tercihini diske yazar.
+func OtomatikGuncellemeKaydet(dir string, acik bool) error {
+	a := masaustuAyarlariOku(dir)
+	a.OtomatikGuncelleme = &acik
+	return masaustuAyarlariKaydet(dir, a)
 }
 
 func varsayilanMasaustuAyarlari() masaustuAyarlari {

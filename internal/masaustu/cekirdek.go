@@ -49,8 +49,9 @@ type Cekirdek struct {
 	Moderasyon *Moderasyon
 	// Guncelleme, indirilen yeni sürümü; Tema, bir tema eklentisinin
 	// uyguladığı temayı bildirir. İkisi de nil olabilir.
-	Guncelleme <-chan tui.UpdateReadyMsg
-	Tema       <-chan pluginapi.ThemeReq
+	Guncelleme        <-chan tui.UpdateReadyMsg
+	GuncellemeDenetim GuncellemeDenetim
+	Tema              <-chan pluginapi.ThemeReq
 	// Harici, VS Code bağlantısını (eklenti API'sinin harici dinleyicisi)
 	// açıp kapatır; nil ise Ayarlar'da gösterilmez.
 	Harici HariciDenetim
@@ -184,6 +185,9 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 				metin = dil.F("%s ve %d eklenti indirildi — çıkışta otomatik yenilenir", g.Version, g.Eklentiler)
 			}
 			u.guncelleme.Store(&metin)
+			if gy, ok := d.GuncellemeDenetim.(*GuncellemeYoneticisi); ok {
+				gy.OtomatikSurumHazir(g.Version, metin)
+			}
 			u.yayin.gonder("durum", u.durumOzeti(d))
 			if d.Bildirim != nil {
 				_, _, _ = d.Bildirim.Ekle(bildirim.Girdi{
@@ -192,6 +196,7 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 					Baslik:       dil.T("Yeni sürüm hazır"),
 					Metin:        metin,
 					Tur:          bildirim.TurIyi,
+					Hedef:        "ayarlar/sistem",
 					Grup:         "guncelleme",
 				})
 			}
@@ -231,6 +236,13 @@ func (u *Uygulama) durumOzeti(d *cekirdek) map[string]any {
 	}
 	if d.Bildirim != nil {
 		o["okunmamisBildirim"] = d.gecerliOkunmamisSayisi()
+	}
+	if d.GuncellemeDenetim != nil {
+		gd := d.GuncellemeDenetim.Durum()
+		o["guncellemeDurumu"] = gd
+		if gd.Bildirim != "" && gd.Asama == GuncellemeHazir {
+			o["guncelleme"] = gd.Bildirim
+		}
 	}
 	if g := u.guncelleme.Load(); g != nil {
 		o["guncelleme"] = *g

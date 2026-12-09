@@ -7,12 +7,15 @@ android {
     namespace = "org.andcommunity.and"
     compileSdk = 35
 
+    val andVersionCode = (findProperty("andVersionCode") as String?)?.toIntOrNull() ?: 1
+    val andVersionName = (findProperty("andVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.0.0"
+
     defaultConfig {
         applicationId = "org.andcommunity.and"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = andVersionCode
+        versionName = andVersionName
     }
 
     buildTypes {

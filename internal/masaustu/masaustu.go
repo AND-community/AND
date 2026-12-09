@@ -221,6 +221,7 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	u.yayin.gonder("hazir", true)
 	go u.olaylariIlet(ctx, d)
 	go u.webGirisIlet(ctx, d)
+	go u.guncellemeIlet(ctx, d)
 	go u.adOgren(ctx, d)
 	// İzinleri onaylı eklentiler AND açılınca arka planda başlar (bkz.
 	// eklentileriBaslat).
