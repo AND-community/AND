@@ -70,10 +70,9 @@ type GuncellemeYoneticisi struct {
 	ayar   GuncellemeAyari
 	olayCh chan GuncellemeDurumu
 
-	mu        sync.Mutex
-	durum     GuncellemeDurumu
-	bekleyen  any
-	bildirildi string
+	mu       sync.Mutex
+	durum    GuncellemeDurumu
+	bekleyen any
 }
 
 // YeniGuncellemeYoneticisi, masaüstü ve mobil tarafından paylaşılan denetleyiciyi kurar.

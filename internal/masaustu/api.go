@@ -212,14 +212,14 @@ func (u *Uygulama) oturum(w http.ResponseWriter, _ *http.Request, d *cekirdek) {
 		ad = d.Kimlik.Name()
 	}
 	jsonYaz(w, map[string]any{
-		"ad":               ad,
-		"anahtar":          d.anahtar,
-		"peerID":           d.peerID,
-		"rol":              d.rol(d.anahtar),
-		"kurucu":           d.Kurucu,
-		"surum":            updater.Version,
-		"uyari":            d.Uyari,
-		"kurallarOnayli":   tui.KurallarOnaylandi(u.dir),
+		"ad":                 ad,
+		"anahtar":            d.anahtar,
+		"peerID":             d.peerID,
+		"rol":                d.rol(d.anahtar),
+		"kurucu":             d.Kurucu,
+		"surum":              updater.Version,
+		"uyari":              d.Uyari,
+		"kurallarOnayli":     tui.KurallarOnaylandi(u.dir),
 		"menu":               d.menuEklentileri(),
 		"arkaPlanDestekli":   u.arkaPlanDestekli(),
 		"guncellemeDestekli": d.GuncellemeDenetim != nil,
