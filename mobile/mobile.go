@@ -49,7 +49,6 @@ import (
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/peersync"
-	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/profile"
 	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/internal/tui"
@@ -567,16 +566,19 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	}
 	arka.Git("mobil bildirimler", func() { d.dmBildirimleriniDinle(bildirimMerkezi, dmBroker) })
 
-	eklentiler, fabrikalar := mobilGomuluEklentiler()
-	pluginmgr.ApplySavedState(eklentiler, d.dir)
+	eklentiler, katalog, fabrikalar := mobilGomuluEklentiler(d.dir)
+	modAdaptor := &mobilMod{
+		mod: mod, modTopic: modTopic, forum: forumStore,
+		identity: id, dir: d.dir, isFounder: isFounder, myPubHex: myPubHex,
+	}
 	apiSrv := pluginapi.NewServer(
 		&mobilKimlik{id: id, node: node, isFounder: isFounder, dir: d.dir, mod: mod},
-		&mobilForum{store: forumStore, profile: profileStore, myPubHex: myPubHex},
+		&mobilForum{store: forumStore, profile: profileStore, mod: mod, dir: d.dir, isFounder: isFounder, myPubHex: myPubHex},
 		&mobilSite{store: siteStore, id: id},
 		dmBroker,
 		fileBroker,
 		nil,
-		nil,
+		modAdaptor,
 		d.dir,
 		nil,
 	)
@@ -584,7 +586,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	apiSrv.ImzalayiciAyarla(func(veri []byte) []byte { return ed25519.Sign(id.PrivateKey(), veri) })
 	apiSrv.BildirimMerkeziAyarla(&mobilBildirim{
 		merkez:     bildirimMerkezi,
-		eklentiler: eklentiler,
+		eklentiler: katalog,
 		izinli: func(kaynak string) bool {
 			return d.ui == nil || d.ui.BildirimKaynagiGecerli(kaynak)
 		},
@@ -607,6 +609,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		Profil:            profileStore,
 		Bildirim:          bildirimMerkezi,
 		Eklentiler:        eklentiler,
+		ResmiGomulu:       katalog,
 		APIAdresi:         apiAddr,
 		EklentiAnahtari:   apiSrv.EklentiAnahtari,
 		Senkron:           senkron.Status,

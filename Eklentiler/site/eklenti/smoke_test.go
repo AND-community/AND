@@ -1,4 +1,4 @@
-package main
+package eklenti
 
 // smoke_test.go — panik atmadığını doğrulayan temel duman testleri ile
 // liste/düzenleme/silme akışları için hedefli davranış testleri. Ağ

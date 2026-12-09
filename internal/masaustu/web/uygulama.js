@@ -3961,6 +3961,7 @@
     const durum = durumuYakala(alan);
     const kapatDugmesi = el("button", { class: "ikon-dugme a-kapat-dugme", title: t("Eklentiyi kapat"), "aria-label": t("Eklentiyi kapat"), on: { click: () => arayuzKapat(s) } }, ikon("kapat"));
     const araclar = s.bitti ? [] : (e.araclar || []).map((o, i) => ogeCiz(s, o, "a" + i));
+    const araclarKap = araclar.length ? el("div", { class: "a-ust-araclar" }, araclar) : null;
     const baslik = e.baslik || bilgi.etiket;
     const ust = (e.yol && e.yol.length)
       ? el("header", { class: "ust-cubuk" }, ikon(e.ikon || kategoriIkonu(bilgi.kategoriKodu), "baslik-ikon"),
@@ -3969,8 +3970,8 @@
           k.id && i < e.yol.length - 1
             ? el("button", { class: "a-yol-oge", on: { click: () => arayuzOlayi(s, "tikla", k.id) } }, k.metin)
             : el(i === e.yol.length - 1 ? "h1" : "span", { class: "a-yol-oge son" }, k.metin)])),
-        el("div", { class: "bosluk" }), araclar, kapatDugmesi)
-      : ustCubuk(e.ikon || kategoriIkonu(bilgi.kategoriKodu), baslik, e.altBaslik || bilgi.kategori, araclar, kapatDugmesi);
+        el("div", { class: "bosluk" }), araclarKap, kapatDugmesi)
+      : ustCubuk(e.ikon || kategoriIkonu(bilgi.kategoriKodu), baslik, e.altBaslik || bilgi.kategori, araclarKap, kapatDugmesi);
 
     let govde;
     if (s.bitti) {
@@ -4030,6 +4031,9 @@
       // Mesaj akışı ilk çizimde ve en alttayken yeni mesajla en altta kalır.
       if (k.classList.contains("a-mesajlar") && (!v || v[2])) k.scrollTop = k.scrollHeight;
       else if (v) { k.scrollTop = v[0]; k.scrollLeft = v[1]; }
+    }
+    for (const s of kok.querySelectorAll(".a-sekmeler .sekme.etkin")) {
+      s.scrollIntoView({ inline: "nearest", block: "nearest" });
     }
     const secim = d.secim || {};
     for (const l of kok.querySelectorAll(".a-liste[data-anahtar]")) {
@@ -4159,7 +4163,7 @@
           el("div", { class: "a-bolum-arac" }, cocuklar(o.araclar))) : null,
         cocuklar(o.cocuklar));
       case "kart": return el("div", { class: "a-kart" }, cocuklar(o.cocuklar));
-      case "sekmeler": return el("div", { class: "sekmeler a-sekmeler", role: "tablist" }, (o.sekmeler || []).map((k) =>
+      case "sekmeler": return el("div", { class: "sekmeler a-sekmeler", role: "tablist", "data-kaydir": anahtar }, (o.sekmeler || []).map((k) =>
         el("button", { class: "sekme" + (o.secili === k.id ? " etkin" : ""), role: "tab", "aria-selected": o.secili === k.id ? "true" : "false",
           on: { click: () => { if (o.secili !== k.id) arayuzOlayi(s, "sekme", o.id, k.id); } } },
         k.ikon ? ikon(k.ikon) : null, k.etiket, k.sayac ? el("b", { class: "sayac" }, String(k.sayac)) : null)));

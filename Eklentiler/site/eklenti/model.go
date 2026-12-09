@@ -1,4 +1,4 @@
-package main
+package eklenti
 
 // model.go — Site eklentisinin durumu ve Update mantığı: kullanıcının
 // KENDİ çok sayfalı kişisel sitesini (liste/oluştur/düzenle/sil)

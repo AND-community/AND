@@ -1,4 +1,4 @@
-package main
+package eklenti
 
 // arayuz.go — Yönetici Paneli'nin AND masaüstündeki ekranı (arayüz kipi, bkz.
 // paket arayuz): sekmeler (Konular, Banlar, Geçmiş, kurucuya Moderatörler),

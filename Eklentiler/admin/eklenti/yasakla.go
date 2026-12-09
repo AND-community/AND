@@ -1,4 +1,4 @@
-package main
+package eklenti
 
 // yasakla.go — yasak formu: Konular'da "b" seçili konunun yazarını, Banlar'da
 // "n" bir genel anahtarı yasaklar. Önce (anahtarla yasaklarken) anahtar, sonra

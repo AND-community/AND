@@ -10,9 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/pluginapi"
 )
 
 // sahteResmi, GitHub yerine iki resmi eklentiyi (site, DeltaX) sunan sahte
@@ -190,5 +192,81 @@ func TestResmi_KurulumHatasi(t *testing.T) {
 	}
 	if kuruluEklentiler(t, d)["site"] != nil {
 		t.Fatal("başarısız kurulum listeye girmemeli")
+	}
+}
+
+func TestResmi_GomuluKatalogKurVeKaldir(t *testing.T) {
+	onceki := dil.Etkin()
+	dil.Ayarla("tr")
+	t.Cleanup(func() { dil.Ayarla(onceki) })
+
+	d := yeniDeneme(t)
+	katalog := []pluginmgr.Plugin{
+		{
+			Manifest: pluginapi.Manifest{
+				Name:        "site",
+				Label:       "Site",
+				Version:     "1.4.0",
+				Description: "Kişisel site",
+				Category:    pluginapi.KategoriIcerik,
+				Permissions: []string{pluginapi.IzinSite},
+				UI:          arayuz.Surum,
+			},
+			Enabled: true,
+		},
+	}
+	if got := MobilKuruluEklentiler(d.u.dir, katalog); len(got) != 0 {
+		t.Fatalf("kurulum yokken MobilKuruluEklentiler boş olmalı: %+v", got)
+	}
+	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{
+		ResmiGomulu: katalog,
+		APIAdresi:   "127.0.0.1:1",
+		GomuluEklentiler: map[string]func(*pluginapi.Client, string) arayuz.Model{
+			"site": func(_ *pluginapi.Client, _ string) arayuz.Model { return sahteIcModel{} },
+		},
+	}))
+
+	// Kurulum öncesi Ayarlar listesi boş, Resmi kataloğu ise dolu görünmeli.
+	if len(kuruluEklentiler(t, d)) != 0 {
+		t.Fatal("kurulum öncesi kurulu eklenti olmamalı")
+	}
+	rListe := resmiListe(t, d)
+	if rListe["site"] == nil || rListe["site"]["kurulu"] != false {
+		t.Fatalf("resmi katalog site'i kurulmamış göstermeli: %+v", rListe["site"])
+	}
+
+	// Kur -> menüye ve kurulu listeye (resmi=true) girer, diske kalıcı yazılır.
+	w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "site"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("gömülü kur = %d %s", w.Code, w.Body.String())
+	}
+	kurRes := jsonCoz(t, w)
+	if !menudeMi(kurRes["menu"], "site") {
+		t.Fatalf("site kurulduktan sonra menüde görünmeli: %v", kurRes)
+	}
+	siteKurulu := kuruluEklentiler(t, d)["site"]
+	if siteKurulu == nil || siteKurulu["resmi"] != true {
+		t.Fatalf("kurulu gömülü eklenti resmi=true olmalı: %+v", siteKurulu)
+	}
+	if yeniden := MobilKuruluEklentiler(d.u.dir, katalog); len(yeniden) != 1 || yeniden[0].Name() != "site" {
+		t.Fatalf("MobilKuruluEklentiler kalıcı kaydı okumalı: %+v", yeniden)
+	}
+
+	// Aç -> gömülü model aynı süreçte başlatılabilmeli.
+	ac := d.gonder("/api/eklenti/ac", map[string]any{"ad": "site", "gomulu": true})
+	if ac.Code != http.StatusOK {
+		t.Fatalf("kurulan gömülü eklenti aç = %d %s", ac.Code, ac.Body.String())
+	}
+
+	// Kaldır -> oturum durdurulur, listeden ve kalıcı dosyadan silinir.
+	kaldir := d.gonder("/api/eklenti/kaldir", map[string]string{"ad": "site"})
+	if kaldir.Code != http.StatusOK {
+		t.Fatalf("gömülü kaldır = %d %s", kaldir.Code, kaldir.Body.String())
+	}
+	if kuruluEklentiler(t, d)["site"] != nil {
+		t.Fatal("kaldırılan gömülü eklenti kurulu listede kalmamalı")
+	}
+	if sonra := MobilKuruluEklentiler(d.u.dir, katalog); len(sonra) != 0 {
+		t.Fatalf("kaldırma sonrası kalıcı kayıt boş olmalı: %+v", sonra)
 	}
 }

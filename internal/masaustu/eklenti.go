@@ -117,7 +117,7 @@ func (u *Uygulama) eklentiListesi(w http.ResponseWriter, _ *http.Request, d *cek
 		liste = append(liste, eklentiBilgisi{
 			Ad: p.Name(), Etiket: etiketi(p), Aciklama: dil.T(pluginui.Safe(p.Manifest.Description)),
 			Surum: pluginui.Safe(p.Manifest.Version), Yazar: pluginui.Safe(p.Manifest.Author),
-			Etkin: p.Enabled, Harici: p.Harici, Resmi: pluginmgr.ResmiMi(p), Tema: p.Manifest.Category == pluginapi.KategoriTema,
+			Etkin: p.Enabled, Harici: p.Harici, Resmi: d.resmiMi(p), Tema: p.Manifest.Category == pluginapi.KategoriTema,
 			Izinler: izinOzetleri(p.Manifest.Permissions), Kategori: kat, KategoriKodu: p.Manifest.Category, sira: sira,
 		})
 	}

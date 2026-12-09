@@ -1,4 +1,4 @@
-package main
+package eklenti
 
 // view.go — Site eklentisinin render mantığı, model.go'nun (durum/Update)
 // yanında. Görsel dil AND'ın kendisiyle ORTAKTIR (ui): aynı palet,

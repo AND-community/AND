@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/bildirim"
@@ -65,9 +66,12 @@ func (a *mobilKimlik) ConnectedPeers() []pluginapi.PeerInfo {
 }
 
 type mobilForum struct {
-	store    *forum.Forum
-	profile  *profile.Store
-	myPubHex string
+	store     *forum.Forum
+	profile   *profile.Store
+	mod       *moderation.Moderator
+	dir       string
+	isFounder bool
+	myPubHex  string
 }
 
 func (a *mobilForum) rol(key string) string {
@@ -80,8 +84,12 @@ func (a *mobilForum) rol(key string) string {
 	return ""
 }
 
-func (a *mobilForum) DeletePost(_ context.Context, _, _ string) error {
-	return errors.New(dil.T("forum: moderatör yetkisi bulunamadı"))
+func (a *mobilForum) DeletePost(ctx context.Context, postID, reason string) error {
+	canAct, cert := moderation.ResolveAuthority(a.dir, a.mod, a.isFounder, a.myPubHex)
+	if !canAct {
+		return errors.New(dil.T("forum: moderatör yetkisi bulunamadı"))
+	}
+	return a.store.IssueModDelete(ctx, postID, reason, a.isFounder, cert)
 }
 
 func (a *mobilForum) AllPosts() ([]pluginapi.PostSummary, error) {
@@ -258,4 +266,120 @@ func (a *mobilBildirim) DismissNotification(source, id, group string) bool {
 		return a.merkez.Sil(id, source)
 	}
 	return a.merkez.GrupSil(source, group) > 0
+}
+
+type mobilMod struct {
+	mod       *moderation.Moderator
+	modTopic  *network.Topic
+	forum     *forum.Forum
+	identity  *stdcrypto.Identity
+	dir       string
+	isFounder bool
+	myPubHex  string
+}
+
+func (a *mobilMod) AllBans() ([]pluginapi.BanEntryInfo, error) {
+	if a.mod == nil {
+		return nil, nil
+	}
+	entries := a.mod.AllBans()
+	founderHex := moderation.FounderPubKeyHex
+	var posts []*forum.Post
+	if a.forum != nil {
+		posts = a.forum.AllInMemoryPosts()
+	}
+	out := make([]pluginapi.BanEntryInfo, 0, len(entries))
+	for _, e := range entries {
+		info := pluginapi.BanEntryInfo{
+			PeerID: e.PeerID, AuthorKey: e.AuthorKey,
+			ExpiresAt: e.ExpiresAt, Permanent: e.Permanent,
+			ModeratorKey: e.ModeratorKey, Reason: e.Reason,
+			IsFounderMod: strings.EqualFold(e.ModeratorKey, founderHex),
+		}
+		if e.AuthorKey != "" {
+			for _, p := range posts {
+				if strings.EqualFold(p.AuthorKey, e.AuthorKey) && p.AuthorName != "" {
+					info.DisplayName = p.AuthorName
+					break
+				}
+			}
+		}
+		out = append(out, info)
+	}
+	return out, nil
+}
+
+func (a *mobilMod) Unban(ctx context.Context, authorKey string) error {
+	canAct, cert := moderation.ResolveAuthority(a.dir, a.mod, a.isFounder, a.myPubHex)
+	if !canAct {
+		return errors.New(dil.T("moderasyon: yetkiniz yok"))
+	}
+	return moderation.IssueUnbanFor(ctx, a.mod, a.modTopic, a.identity.PrivateKey(), authorKey, a.isFounder, cert)
+}
+
+func (a *mobilMod) Ban(ctx context.Context, authorKey string, d time.Duration, permanent bool, reason string) error {
+	canBan, isFounder, cert := moderation.ResolveBanAuthority(a.dir, a.mod, a.myPubHex, authorKey)
+	if !canBan {
+		return fmt.Errorf("%w: %s", pluginapi.ErrYetkisiz, dil.T("moderasyon: yetkiniz yok"))
+	}
+	var bitis time.Time
+	if !permanent {
+		bitis = time.Now().UTC().Add(d)
+	}
+	return moderation.IssueBanFor(ctx, a.mod, a.modTopic, a.identity.PrivateKey(), authorKey, isFounder, cert, reason, bitis, permanent)
+}
+
+func (a *mobilMod) History() ([]pluginapi.HistoryEntryInfo, error) {
+	if a.mod == nil {
+		return nil, nil
+	}
+	entries := a.mod.History()
+	founderHex := moderation.FounderPubKeyHex
+	out := make([]pluginapi.HistoryEntryInfo, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, pluginapi.HistoryEntryInfo{
+			Action: string(e.Action), PeerID: e.PeerID, Reason: e.Reason,
+			ModeratorKey: e.ModeratorKey, IsFounderMod: strings.EqualFold(e.ModeratorKey, founderHex),
+			At: e.At, ExpiresAt: e.ExpiresAt, Permanent: e.Permanent,
+		})
+	}
+	return out, nil
+}
+
+func (a *mobilMod) GrantedMods() ([]pluginapi.GrantedModInfo, error) {
+	if a.mod == nil {
+		return nil, nil
+	}
+	grants := a.mod.GrantedMods()
+	out := make([]pluginapi.GrantedModInfo, 0, len(grants))
+	for _, g := range grants {
+		out = append(out, pluginapi.GrantedModInfo{
+			Key: g.Key, GrantedAt: g.GrantedAt, ExpiresAt: g.ExpiresAt,
+			Permanent: g.Permanent, Revoked: g.Revoked, RevokedAt: g.RevokedAt,
+		})
+	}
+	return out, nil
+}
+
+func (a *mobilMod) Grant(ctx context.Context, targetKeyHex string, duration time.Duration, permanent bool) (string, error) {
+	if !a.isFounder {
+		return "", errors.New(dil.T("moderasyon: yalnızca kurucu moderatör atayabilir"))
+	}
+	var expires time.Time
+	if !permanent {
+		expires = time.Now().UTC().Add(duration)
+	}
+	_, certPath, err := a.mod.GrantAndPublish(ctx, a.modTopic, a.identity.PrivateKey(), targetKeyHex, expires, permanent)
+	if err != nil && certPath != "" {
+		return certPath, nil
+	}
+	return certPath, err
+}
+
+func (a *mobilMod) Revoke(ctx context.Context, targetKeyHex string) error {
+	if !a.isFounder {
+		return errors.New(dil.T("moderasyon: yalnızca kurucu moderatör yetkisini iptal edebilir"))
+	}
+	rev := moderation.SignRevoke(a.identity.PrivateKey(), targetKeyHex)
+	return a.mod.IssueRevoke(ctx, a.modTopic, rev)
 }

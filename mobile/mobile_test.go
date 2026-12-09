@@ -66,26 +66,22 @@ func TestBaslatVeKapat(t *testing.T) {
 }
 
 func TestGomuluMobilEklentilerTanimli(t *testing.T) {
-	eklentiler, fabrikalar := mobilGomuluEklentiler()
-	if len(eklentiler) != 0 || len(fabrikalar) != 0 {
-		t.Fatalf("eklenti kurulmadan gömülü eklenti listesi boş olmalı, gelen: %+v", eklentiler)
+	dir := t.TempDir()
+	eklentiler, katalog, fabrikalar := mobilGomuluEklentiler(dir)
+	if len(eklentiler) != 0 {
+		t.Fatalf("eklenti kurulmadan gömülü kurulu listesi boş olmalı, gelen: %+v", eklentiler)
+	}
+	if len(katalog) != 3 || len(fabrikalar) != 3 {
+		t.Fatalf("mobil resmi katalog ve fabrika sayısı 3 olmalı, gelen: %d / %d", len(katalog), len(fabrikalar))
 	}
 }
 
-func TestMobilDMDiyalogHatasi(t *testing.T) {
-	s := arayuztest.Yeni(yeniMobilDMModel(nil))
-	s.Tikla("yeni")
+func TestMobilOzelChatYeniDiyalogAcilir(t *testing.T) {
+	f := mobilGomuluListesi[1].fabrika // ozel_chat
+	s := arayuztest.Yeni(f(nil, t.TempDir()))
+	s.Tikla("yeniKonusma")
 	if s.Ekran().Diyalog == nil {
-		t.Fatal("yeni DM diyaloğu açılmadı")
+		t.Fatal("yeni konuşma diyaloğu açılmadı")
 	}
-	s.FormGonder("yeniDMForm", map[string]string{"peer": "gecersiz-id"})
-	ekran := s.Ekran()
-	if ekran.Diyalog == nil {
-		t.Fatal("geçersiz Peer ID gönderilince diyalog kapanmamalı")
-	}
-	girdi, ok := arayuztest.Bul(ekran, "peer")
-	if !ok || girdi.Hata == "" {
-		t.Fatalf("diyalog içindeki peer alanında hata gösterilmeli, gelen: %+v", girdi)
-	}
-	arayuztest.Denetle(t, ekran)
+	arayuztest.Denetle(t, s.Ekran())
 }

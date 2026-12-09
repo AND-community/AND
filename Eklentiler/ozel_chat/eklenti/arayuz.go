@@ -1,4 +1,4 @@
-package main
+package eklenti
 
 // arayuz.go — Özel Chat'in AND masaüstündeki ekranı (arayüz kipi, bkz. paket
 // arayuz): solda konuşmalar, sağda seçili konuşmanın mesaj akışı ve yazma

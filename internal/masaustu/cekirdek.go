@@ -63,6 +63,9 @@ type Cekirdek struct {
 	// GomuluEklentiler, alt süreç açmadan aynı süreçte (io.Pipe ile)
 	// çalıştırılacak eklentilerin kurucularıdır (mobil uygulamalar için).
 	GomuluEklentiler map[string]func(istemci *pluginapi.Client, veriDizini string) arayuz.Model
+	// ResmiGomulu, indirilebilir ikili olmadan Ayarlar › Resmi eklentiler
+	// üzerinden kurulup kaldırılabilen gömülü resmi eklenti kataloğudur.
+	ResmiGomulu []pluginmgr.Plugin
 }
 
 // cekirdek, Cekirdek'in arayüz tarafındaki çalışma durumudur.

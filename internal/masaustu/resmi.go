@@ -10,8 +10,10 @@ package masaustu
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/updater"
 	"github.com/lucian95511/and/pluginapi"
@@ -84,6 +87,93 @@ func resmiHataMetni(err error) string {
 	return err.Error()
 }
 
+const mobilKuruluDosyaAdi = "mobil_eklentiler.json"
+
+// MobilKuruluEklentiler, dir içindeki mobil_eklentiler.json'da kayıtlı
+// kurulu resmi eklentileri katalogdan seçip (state'deki etkin/kapalı durumu
+// uygulanmış olarak) döner. Dosya yoksa ya da boşsa nil döner: eklentiler
+// kullanıcı kurmadan sistemde görünmez.
+func MobilKuruluEklentiler(dir string, katalog []pluginmgr.Plugin) []pluginmgr.Plugin {
+	if dir == "" || len(katalog) == 0 {
+		return nil
+	}
+	veri, err := os.ReadFile(filepath.Join(dir, mobilKuruluDosyaAdi))
+	if err != nil {
+		return nil
+	}
+	var adlar []string
+	if json.Unmarshal(veri, &adlar) != nil || len(adlar) == 0 {
+		return nil
+	}
+	secilen := make([]pluginmgr.Plugin, 0, len(adlar))
+	eklendi := make(map[string]bool, len(adlar))
+	for _, ad := range adlar {
+		if eklendi[ad] {
+			continue
+		}
+		for _, k := range katalog {
+			if k.Name() == ad {
+				k.Enabled = true
+				secilen = append(secilen, k)
+				eklendi[ad] = true
+				break
+			}
+		}
+	}
+	if len(secilen) == 0 {
+		return nil
+	}
+	pluginmgr.ApplySavedState(secilen, dir)
+	return secilen
+}
+
+func (d *cekirdek) resmiGomuluBul(ad string) (pluginmgr.Plugin, bool) {
+	for _, g := range d.ResmiGomulu {
+		if g.Name() == ad {
+			return g, true
+		}
+	}
+	return pluginmgr.Plugin{}, false
+}
+
+func (d *cekirdek) resmiMi(p pluginmgr.Plugin) bool {
+	if pluginmgr.ResmiMi(p) {
+		return true
+	}
+	if p.Harici {
+		return false
+	}
+	_, ok := d.resmiGomuluBul(p.Name())
+	return ok
+}
+
+func gomuluKurululariKaydet(dir string, eklentiler, katalog []pluginmgr.Plugin) error {
+	if dir == "" {
+		return nil
+	}
+	katalogAd := make(map[string]bool, len(katalog))
+	for _, k := range katalog {
+		katalogAd[k.Name()] = true
+	}
+	var adlar []string
+	goruldu := map[string]bool{}
+	for _, p := range eklentiler {
+		if p.Harici || !katalogAd[p.Name()] || goruldu[p.Name()] {
+			continue
+		}
+		adlar = append(adlar, p.Name())
+		goruldu[p.Name()] = true
+	}
+	if adlar == nil {
+		adlar = []string{}
+	}
+	veri, err := json.MarshalIndent(adlar, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, mobilKuruluDosyaAdi), veri, 0o600)
+}
+
 // kuruluAdlar, AND'ın şu an bildiği, dışarıdan kurulmamış eklentilerin
 // adlarıdır.
 func (d *cekirdek) kuruluAdlar() map[string]bool {
@@ -99,6 +189,24 @@ func (d *cekirdek) kuruluAdlar() map[string]bool {
 }
 
 func (u *Uygulama) resmiEklentiListesi(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	if len(d.ResmiGomulu) > 0 {
+		kurulu := d.kuruluAdlar()
+		liste := make([]resmiEklentiBilgisi, 0, len(d.ResmiGomulu))
+		for _, g := range d.ResmiGomulu {
+			m := g.Manifest
+			kat, sira := kategorisi(g)
+			liste = append(liste, resmiEklentiBilgisi{
+				Ad: m.Name, Etiket: etiketi(g), Aciklama: dil.T(pluginui.Safe(m.Description)),
+				Surum: pluginui.Safe(m.Version), Izinler: izinOzetleri(m.Permissions),
+				Kategori: kat, KategoriKodu: m.Category, Kurulu: kurulu[m.Name], sira: sira,
+			})
+		}
+		slices.SortStableFunc(liste, func(a, b resmiEklentiBilgisi) int {
+			return cmp.Or(cmp.Compare(a.sira, b.sira), strings.Compare(a.Etiket, b.Etiket))
+		})
+		jsonYaz(w, map[string]any{"eklentiler": liste})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	_, katalog, err := u.resmiKatalog(ctx)
@@ -133,6 +241,10 @@ func (u *Uygulama) resmiEklentiKur(w http.ResponseWriter, r *http.Request, d *ce
 	}
 	if jsonOku(r, &istek) != nil {
 		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	if len(d.ResmiGomulu) > 0 {
+		u.resmiGomuluKur(w, d, istek.Ad)
 		return
 	}
 	ad, ok := pluginmgr.ResmiAd(istek.Ad)
@@ -204,7 +316,7 @@ func (u *Uygulama) resmiEklentiKaldir(w http.ResponseWriter, r *http.Request, d 
 	d.mu.Lock()
 	var pl *pluginmgr.Plugin
 	for i := range d.eklentiler {
-		if d.eklentiler[i].Name() == istek.Ad && pluginmgr.ResmiMi(d.eklentiler[i]) {
+		if d.eklentiler[i].Name() == istek.Ad && d.resmiMi(d.eklentiler[i]) {
 			p := d.eklentiler[i]
 			pl = &p
 		}
@@ -239,20 +351,78 @@ func (u *Uygulama) resmiEklentiKaldir(w http.ResponseWriter, r *http.Request, d 
 		}
 	}
 	var err error
-	for {
-		if err = pluginmgr.ResmiKaldir(u.dir, *pl); err == nil || time.Now().After(son) {
-			break
+	if pluginmgr.ResmiMi(*pl) {
+		for {
+			if err = pluginmgr.ResmiKaldir(u.dir, *pl); err == nil || time.Now().After(son) {
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
 		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	if err != nil {
-		hataYaz(w, http.StatusConflict, err.Error())
-		return
+		if err != nil {
+			hataYaz(w, http.StatusConflict, err.Error())
+			return
+		}
 	}
 	d.mu.Lock()
 	d.eklentiler = slices.DeleteFunc(d.eklentiler, func(p pluginmgr.Plugin) bool { return !p.Harici && p.Name() == pl.Name() })
+	if len(d.ResmiGomulu) > 0 {
+		_ = gomuluKurululariKaydet(u.dir, d.eklentiler, d.ResmiGomulu)
+		_ = pluginmgr.SaveState(d.eklentiler, u.dir)
+	}
 	d.mu.Unlock()
 	menu := d.menuEklentileri()
 	u.yayin.gonder("menu", menu)
+	if d.Bildirim != nil {
+		u.yayin.gonder("bildirim", bildirim.Olay{
+			Tur:       bildirim.OlayAyarlar,
+			Okunmamis: d.gecerliOkunmamisSayisi(),
+			Ayarlar:   d.Bildirim.Ayarlar(),
+		})
+	}
 	jsonYaz(w, map[string]any{"menu": menu, "mesaj": dil.F("%s kaldırıldı.", etiketi(*pl))})
+}
+
+func (u *Uygulama) resmiGomuluKur(w http.ResponseWriter, d *cekirdek, ad string) {
+	g, ok := d.resmiGomuluBul(ad)
+	if !ok {
+		hataYaz(w, http.StatusNotFound, "")
+		return
+	}
+	if !u.resmi.isMu.TryLock() {
+		hataYaz(w, http.StatusConflict, dil.T("Başka bir eklenti kuruluyor ya da kaldırılıyor; bitince yeniden dene."))
+		return
+	}
+	defer u.resmi.isMu.Unlock()
+	if d.kuruluAdlar()[g.Name()] {
+		hataYaz(w, http.StatusConflict, dil.F("%s zaten kurulu.", g.Name()))
+		return
+	}
+	g.Enabled = true
+	d.mu.Lock()
+	d.eklentiler = slices.DeleteFunc(d.eklentiler, func(p pluginmgr.Plugin) bool { return !p.Harici && p.Name() == g.Name() })
+	d.eklentiler = append(d.eklentiler, g)
+	err := gomuluKurululariKaydet(u.dir, d.eklentiler, d.ResmiGomulu)
+	if err == nil {
+		err = pluginmgr.SaveState(d.eklentiler, u.dir)
+	}
+	d.mu.Unlock()
+	if err != nil {
+		hataYaz(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	menu := d.menuEklentileri()
+	u.yayin.gonder("menu", menu)
+	if d.Bildirim != nil {
+		u.yayin.gonder("bildirim", bildirim.Olay{
+			Tur:       bildirim.OlayAyarlar,
+			Okunmamis: d.gecerliOkunmamisSayisi(),
+			Ayarlar:   d.Bildirim.Ayarlar(),
+		})
+	}
+	jsonYaz(w, map[string]any{
+		"menu":   menu,
+		"mesaj":  dil.F("%s kuruldu.", etiketi(g)),
+		"izinli": true,
+		"tema":   g.Manifest.Category == pluginapi.KategoriTema,
+	})
 }

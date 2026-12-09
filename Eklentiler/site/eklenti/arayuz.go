@@ -1,4 +1,4 @@
-package main
+package eklenti
 
 // arayuz.go — Site'nin AND masaüstündeki ekranı (arayüz kipi, bkz. paket
 // arayuz): sayfa listesi, şablon seçimi, düzenleme formu ve taslaklar. Ekran
