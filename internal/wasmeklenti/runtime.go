@@ -190,7 +190,7 @@ func Calistir(ctx context.Context, a OturumAyar) error {
 		fsCfg = wazero.NewFSConfig()
 	}
 
-	rtCfg := wazero.NewRuntimeConfig().
+	rtCfg := yeniRuntimeConfig().
 		WithCloseOnContextDone(true).
 		WithMemoryLimitPages(bellekSayfaSiniri)
 	rt := wazero.NewRuntimeWithConfig(ctx, rtCfg)

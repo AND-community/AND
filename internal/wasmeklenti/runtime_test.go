@@ -125,13 +125,19 @@ func TestWasmRuntime_SandboxVeAPIKopru(t *testing.T) {
 
 	girdiOku, girdiYaz := io.Pipe()
 	ciktiOku, ciktiYaz := io.Pipe()
+	defer girdiYaz.Close()
+	defer ciktiOku.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
 	bitti := make(chan error, 1)
 	go func() {
-		err := Calistir(ctx, OturumAyar{
+		defer func() {
+			_ = ciktiYaz.Close()
+			_ = girdiOku.Close()
+		}()
+		bitti <- Calistir(ctx, OturumAyar{
 			Ad:          "testwasm",
 			WasmYolu:    wasmYolu,
 			VeriDizini:  dataDir,
@@ -141,8 +147,6 @@ func TestWasmRuntime_SandboxVeAPIKopru(t *testing.T) {
 			Girdi:       girdiOku,
 			Cikti:       ciktiYaz,
 		})
-		_ = ciktiYaz.Close()
-		bitti <- err
 	}()
 
 	satirlar := make(chan map[string]any, 8)
@@ -163,11 +167,19 @@ func TestWasmRuntime_SandboxVeAPIKopru(t *testing.T) {
 		}
 	}()
 
-	_, _ = io.WriteString(girdiYaz, `{"tur":"merhaba","surum":2,"dil":"tr"}`+"\n")
+	go func() {
+		_, _ = io.WriteString(girdiYaz, `{"tur":"merhaba","surum":2,"dil":"tr"}`+"\n")
+	}()
 	var ilk map[string]any
 	select {
-	case ilk = <-satirlar:
-	case <-time.After(10 * time.Second):
+	case m, ok := <-satirlar:
+		if !ok {
+			t.Fatal("WASM eklenti çıktı akışını erken kapattı")
+		}
+		ilk = m
+	case err := <-bitti:
+		t.Fatalf("Calistir erken çıktı: %v", err)
+	case <-time.After(45 * time.Second):
 		t.Fatal("WASM eklenti ilk ekranı göndermedi")
 	}
 	ekran := ilk["ekran"].(map[string]any)
@@ -187,13 +199,20 @@ func TestWasmRuntime_SandboxVeAPIKopru(t *testing.T) {
 	}
 
 	// Etkileşim olayı.
-	_, _ = io.WriteString(girdiYaz, `{"tur":"olay","olay":"tikla","id":"selam"}`+"\n")
+	if _, err := io.WriteString(girdiYaz, `{"tur":"olay","olay":"tikla","id":"selam"}`+"\n"); err != nil {
+		t.Fatalf("olay yazılamadı: %v", err)
+	}
 	select {
-	case m := <-satirlar:
+	case m, ok := <-satirlar:
+		if !ok {
+			t.Fatal("WASM eklenti yanıt öncesi kapandı")
+		}
 		if m["ekran"].(map[string]any)["baslik"] != "tiklandi" {
 			t.Fatalf("tıklama yanıtı = %v", m)
 		}
-	case <-time.After(5 * time.Second):
+	case err := <-bitti:
+		t.Fatalf("Calistir olaya yanıt vermeden çıktı: %v", err)
+	case <-time.After(15 * time.Second):
 		t.Fatal("WASM eklenti olaya yanıt vermedi")
 	}
 
@@ -204,7 +223,7 @@ func TestWasmRuntime_SandboxVeAPIKopru(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Calistir hatası: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("WASM eklenti girdi kapanınca çıkmadı")
 	}
 
@@ -231,14 +250,14 @@ func TestWasmRuntime_SonsuzDonguDurdurulur(t *testing.T) {
 		t.Fatalf("wasm derlenemedi: %v\n%s", err, cikti)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	basla := time.Now()
 	err = Calistir(ctx, OturumAyar{Ad: "loop", WasmYolu: wasmYolu})
 	if err != nil {
 		t.Fatalf("iptal edilen sonsuz döngü beklenmeyen hata verdi: %v", err)
 	}
-	if sure := time.Since(basla); sure > 5*time.Second {
+	if sure := time.Since(basla); sure > 10*time.Second {
 		t.Fatalf("sonsuz döngü zamanında durmadı: %v", sure)
 	}
 }

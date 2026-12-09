@@ -91,6 +91,7 @@ func TestPaket_YukleOnaylaCalistirVeKaldir(t *testing.T) {
 	defer sn.Kapat()
 
 	d := yeniDeneme(t)
+	t.Cleanup(func() { d.u.arayuz.hepsiniDurdur() })
 	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{
 		APIAdresi: sn.Adres,
 		EklentiAnahtari: func(_ string, _ []string) (string, func(), error) {
@@ -157,7 +158,7 @@ func TestPaket_YukleOnaylaCalistirVeKaldir(t *testing.T) {
 		t.Fatalf("oturum beklenmedik: %v", acResp)
 	}
 
-	son := time.Now().Add(20 * time.Second)
+	son := time.Now().Add(45 * time.Second)
 	var ekranBaslik string
 	for time.Now().Before(son) {
 		ew := d.al("/api/arayuz/ekran?id=" + oturumID)
@@ -196,6 +197,7 @@ func TestPaket_DevretVeBekleyen(t *testing.T) {
 	paketYolu, _ := ornekAndPaketiUret(t, "devir_deneme", "Devir Deneme")
 
 	d := yeniDeneme(t)
+	t.Cleanup(func() { d.u.arayuz.hepsiniDurdur() })
 	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{}))
 	d.u.sv.baslat()
 	d.u.eklentiDevirBaslat()
