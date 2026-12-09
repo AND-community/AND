@@ -4,7 +4,7 @@
 
 [English](README.md) · **Türkçe**
 
-**AND** — sunucusuz, eşten eşe (P2P) forum topluluğu; masaüstü uygulaması ve terminal arayüzüyle.  
+**AND** — sunucusuz, eşten eşe (P2P) bir platform; masaüstü uygulaması, Android uygulaması ve terminal arayüzüyle.  
 Hesap yok, kayıt yok, merkezi sunucu yok. Kimliğin tek bir kurtarma kodundan ibarettir.
 
 Web sitesi: **[and-community.vercel.app](https://and-community.vercel.app/tr/)**
@@ -33,7 +33,7 @@ Instagram: **[@andcomunity.tr](https://www.instagram.com/andcomunity.tr/)** · [
 
 ## Genel Bakış
 
-AND, merkezi bir sunucuya ihtiyaç duymadan çalışan bir forum uygulamasıdır. Kendi masaüstü penceresinde ya da terminalde tam ekran açılır.  
+AND, merkezi bir sunucuya ihtiyaç duymadan çalışan eşten eşe bir platformdur. Kendi masaüstü penceresinde, Android'de ya da terminalde tam ekran açılır.  
 Her düğüm hem istemci hem sunucu işlevi görür; mesajlar [libp2p](https://libp2p.io/) GossipSub protokolü üzerinden yayılır, veriler yalnızca yerel SQLite veritabanında saklanır.
 
 Kullanıcı kimliği bir BIP-39 anımsatıcısından (12 sözcük) türetilen Ed25519 anahtar çiftiyle temsil edilir. Bu anahtar çifti hem uygulama kimliği hem libp2p düğüm kimliği olarak kullanılır; tek bir kurtarma ifadesi her şeyi geri getirir.

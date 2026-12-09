@@ -4,7 +4,7 @@
 
 **English** · [Türkçe](README.tr.md)
 
-**AND** — a serverless, peer-to-peer (P2P) forum community, with a desktop app and a terminal interface.  
+**AND** — a serverless, peer-to-peer (P2P) platform, with a desktop app, Android app and terminal interface.  
 No accounts, no sign-up, no central server. Your identity is a single recovery code.
 
 Website: **[and-community.vercel.app](https://and-community.vercel.app/)**
@@ -33,7 +33,7 @@ Instagram: **[@andcomunity.en](https://www.instagram.com/andcomunity.en/)** · [
 
 ## Overview
 
-AND is a forum application that runs without any central server. It opens in its own desktop window, or full-screen in the terminal.  
+AND is a peer-to-peer platform that runs without any central server. It opens in its own desktop window, on Android, or full-screen in the terminal.  
 Every node is both a client and a server: messages spread over the [libp2p](https://libp2p.io/) GossipSub protocol, and data is stored only in a local SQLite database.
 
 A user's identity is an Ed25519 key pair derived from 128 bits of entropy (the equivalent of a 12-word BIP-39 mnemonic). The same key pair serves as both the application identity and the libp2p node identity, so a single recovery code brings everything back.
