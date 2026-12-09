@@ -73,9 +73,7 @@ jobs:
           # Güncelleyicinin sürüm aradığı depo: bu iş akışının çalıştığı depo.
           # github.com/lucian95511/and modül yoludur, depo adı değildir.
           REPO="${{ github.repository }}"
-          LDFLAGS="-s -w \
-            -X github.com/lucian95511/and/internal/updater.Version=${VERSION} \
-            -X github.com/lucian95511/and/internal/updater.GitHubRepo=${REPO}"
+          LDFLAGS="-s -w -X github.com/lucian95511/and/internal/updater.Version=${VERSION} -X github.com/lucian95511/and/internal/updater.GitHubRepo=${REPO}"
 
           # İsteğe bağlı sürüm imzası: depodaki ed25519 genel anahtarı (gizli
           # değildir) derlemeye gömülür; o zaman otomatik güncelleme
@@ -90,6 +88,7 @@ jobs:
             fi
             LDFLAGS="${LDFLAGS} -X github.com/lucian95511/and/internal/updater.UpdateSigningKeyHex=${PUBKEY_HEX}"
           fi
+          echo "AND_LDFLAGS=${LDFLAGS}" >> "$GITHUB_ENV"
 
           SUFFIX="${{ matrix.suffix }}"
           OS="${{ matrix.goos }}"
@@ -158,7 +157,7 @@ jobs:
             zip -qr "${PAKET}.zip" "${PAKET}"
             (cd "${PAKET}" && zip -q "../cmd/and-kur/paket.zip" and.exe andmod.exe and-masaustu.exe LICENSE.txt THIRD_PARTY_NOTICES.txt)
             GOOS="${OS}" GOARCH="${ARCH}" CGO_ENABLED="0" go build -trimpath \
-              -ldflags "${LDFLAGS} -H=windowsgui" \
+              -ldflags "${AND_LDFLAGS} -H=windowsgui" \
               -o "AND-${{ github.ref_name }}-${OS}-${ARCH}-kurulum.exe" \
               ./cmd/and-kur
             git checkout -- cmd/and-kur/paket.zip
