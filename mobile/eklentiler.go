@@ -36,5 +36,10 @@ func mobilGomuluEklentiler(dir string) (kurulu, katalog []pluginmgr.Plugin, fabr
 		fabrikalar[g.manifest.Name] = g.fabrika
 	}
 	kurulu = masaustu.MobilKuruluEklentiler(dir, katalog)
+	harici := pluginmgr.DiscoverHarici(dir, katalog)
+	if len(harici) > 0 {
+		pluginmgr.ApplySavedState(harici, dir)
+		kurulu = append(kurulu, harici...)
+	}
 	return kurulu, katalog, fabrikalar
 }

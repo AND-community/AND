@@ -46,6 +46,7 @@ type Kurulum struct {
 	Ad            string    `json:"ad"`
 	Surum         string    `json:"surum,omitempty"`
 	Program       string    `json:"program"`
+	Wasm          bool      `json:"wasm,omitempty"`
 	Ozet          string    `json:"sha256"`
 	ManifestOzeti string    `json:"manifest_sha256"`
 	Kaynak        string    `json:"kaynak,omitempty"`
@@ -176,6 +177,7 @@ func Kur(dataDir string, p *Paket) (k Kurulum, guncelleme bool, err error) {
 		Ad:            ad,
 		Surum:         p.Manifest.Version,
 		Program:       filepath.Base(p.Program),
+		Wasm:          p.Wasm,
 		Ozet:          p.Ozet,
 		ManifestOzeti: p.ManifestOzeti,
 		Kaynak:        p.Kaynak,
@@ -294,6 +296,12 @@ func artiklariTemizle(dizin string) {
 	}
 }
 
+// DiscoverHarici, veri dizinine dışarıdan kurulmuş eklentileri (ör. taşınabilir
+// .and paketlerini) yerlesik listede çakışanlar hariç döndürür.
+func DiscoverHarici(dataDir string, yerlesik []Plugin) []Plugin {
+	return discoverHarici(dataDir, yerlesik)
+}
+
 // discoverHarici, dışarıdan kurulmuş eklentileri bulur. Kaydı olmayan,
 // manifest'i okunamayan, programı eksik olan ya da AND'la gelen bir
 // eklentiyle aynı adı taşıyanlar atlanır.
@@ -376,7 +384,7 @@ func (p *Plugin) KurulumBilgisi() (Kurulum, bool) {
 // da çalışır.
 var ingilizceKomutlar = map[string]string{
 	"eklenti": "plugin", "liste": "list", "kur": "install", "kaldir": "remove",
-	"dogrula": "check", "yeni": "new", "yardim": "help",
+	"dogrula": "check", "yeni": "new", "paketle": "pack", "yardim": "help",
 }
 
 // Komut, bir "and eklenti" komutunun arayüz dilindeki yazılışıdır: Türkçede

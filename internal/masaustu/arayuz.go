@@ -10,6 +10,7 @@ package masaustu
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/wasmeklenti"
 )
 
 const (
@@ -46,6 +48,7 @@ var errEklentiYanitVermiyor = errors.New("masaustu: eklenti girdisini okumuyor")
 type arayuzOturumu struct {
 	id, ad, etiket string
 	cmd            *exec.Cmd
+	iptal          func()
 	geriAl         func()
 	bittiC         chan struct{}
 
@@ -131,6 +134,41 @@ func (y *arayuzler) icBaslat(ad, etiket string, m arayuz.Model, geriAl func()) (
 	errC := make(chan error, 1)
 	go func() {
 		err := arayuz.CalistirBoru(m, eklentiOkur, eklentiYazar)
+		_ = eklentiYazar.Close()
+		_ = eklentiOkur.Close()
+		errC <- err
+	}()
+	go y.okuBoru(o, andOkur, errC)
+	return o, nil
+}
+
+// wasmBaslat, taşınabilir (.and / WebAssembly) bir eklentiyi korumalı
+// wazero sanal alanında ve bellek içi borular (io.Pipe) üzerinden başlatır.
+func (y *arayuzler) wasmBaslat(ad, etiket string, ayar wasmeklenti.OturumAyar, geriAl func()) (*arayuzOturumu, error) {
+	eklentiOkur, andYazar := io.Pipe()
+	andOkur, eklentiYazar := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	o := &arayuzOturumu{
+		id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket,
+		iptal: cancel, geriAl: geriAl,
+		giris: andYazar, bittiC: make(chan struct{}), kuyruk: make(chan []byte, kuyrukBoyu),
+	}
+	go o.yazici()
+	y.mu.Lock()
+	y.liste[o.id] = o
+	y.mu.Unlock()
+	_ = o.gonder(arayuz.AndMesaji{Tur: "merhaba", Surum: arayuz.Surum, Dil: dil.Etkin()})
+
+	ayar.Girdi = eklentiOkur
+	ayar.Cikti = eklentiYazar
+	ayar.Hata = sinirliGunluk(ad)
+
+	errC := make(chan error, 1)
+	go func() {
+		err := wasmeklenti.Calistir(ctx, ayar)
 		_ = eklentiYazar.Close()
 		_ = eklentiOkur.Close()
 		errC <- err
@@ -353,6 +391,9 @@ func (o *arayuzOturumu) durdur() {
 		select {
 		case <-o.bittiC:
 		case <-time.After(durdurmaSuresi):
+			if o.iptal != nil {
+				o.iptal()
+			}
 			if o.cmd != nil && o.cmd.Process != nil {
 				_ = o.cmd.Process.Kill()
 			}
@@ -408,6 +449,9 @@ func (y *arayuzler) hepsiniDurdur() {
 		select {
 		case <-o.bittiC:
 		case <-time.After(time.Until(son)):
+			if o.iptal != nil {
+				o.iptal()
+			}
 			if o.cmd != nil && o.cmd.Process != nil {
 				_ = o.cmd.Process.Kill()
 			}

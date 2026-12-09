@@ -21,6 +21,7 @@ import (
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/pluginmgr"
+	"github.com/lucian95511/and/internal/wasmeklenti"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/ui"
@@ -42,6 +43,7 @@ type eklentiBilgisi struct {
 	// Resmi, eklentinin Ayarlar'dan kaldırılabilen bir resmi eklenti
 	// olmasıdır (bkz. resmi.go).
 	Resmi   bool        `json:"resmi,omitempty"`
+	Wasm    bool        `json:"wasm,omitempty"`
 	Tema    bool        `json:"tema,omitempty"`
 	Izinler []izinOzeti `json:"izinler,omitempty"`
 	// Kategori, eklentinin bölümünün etkin dildeki başlığıdır (bkz.
@@ -117,7 +119,7 @@ func (u *Uygulama) eklentiListesi(w http.ResponseWriter, _ *http.Request, d *cek
 		liste = append(liste, eklentiBilgisi{
 			Ad: p.Name(), Etiket: etiketi(p), Aciklama: dil.T(pluginui.Safe(p.Manifest.Description)),
 			Surum: pluginui.Safe(p.Manifest.Version), Yazar: pluginui.Safe(p.Manifest.Author),
-			Etkin: p.Enabled, Harici: p.Harici, Resmi: d.resmiMi(p), Tema: p.Manifest.Category == pluginapi.KategoriTema,
+			Etkin: p.Enabled, Harici: p.Harici, Resmi: d.resmiMi(p), Wasm: p.WasmMi(), Tema: p.Manifest.Category == pluginapi.KategoriTema,
 			Izinler: izinOzetleri(p.Manifest.Permissions), Kategori: kat, KategoriKodu: p.Manifest.Category, sira: sira,
 		})
 	}
@@ -277,9 +279,9 @@ func (u *Uygulama) eklentiAc(w http.ResponseWriter, r *http.Request, d *cekirdek
 		}
 	}
 
-	// Arayüz kipindeki eklenti her zaman AND'ın içinde açılır: masaüstünde
-	// terminal sürümüne geçiş yoktur.
-	if istek.Gomulu || gomulu || arayuzKipinde(*pl) {
+	// Arayüz kipindeki eklenti ve taşınabilir WASM (.and) eklentileri her zaman
+	// AND'ın içinde açılır: masaüstünde ya da mobilde terminal süreci açılmaz.
+	if istek.Gomulu || gomulu || pl.WasmMi() || arayuzKipinde(*pl) {
 		oz, err := u.icerideBaslat(d, *pl, istek.Sutun, istek.Satir)
 		if err == nil {
 			jsonYaz(w, map[string]any{"acildi": true, "oturum": oz.ID, "tur": oz.Tur})
@@ -378,6 +380,21 @@ func (u *Uygulama) icerideBaslat(d *cekirdek, pl pluginmgr.Plugin, sutun, satir 
 			}
 			return oturumOzeti{o.id, oturumArayuz}, nil
 		}
+	}
+	if pl.WasmMi() {
+		o, err := u.arayuz.wasmBaslat(pl.Name(), etiketi(pl), wasmeklenti.OturumAyar{
+			Ad:          pl.Name(),
+			WasmYolu:    pl.ExePath,
+			VeriDizini:  u.dir,
+			APIAdresi:   d.APIAdresi,
+			APIAnahtari: anahtar,
+			Dil:         dil.Etkin(),
+		}, geriAl)
+		if err != nil {
+			geriAl()
+			return oturumOzeti{}, err
+		}
+		return oturumOzeti{o.id, oturumArayuz}, nil
 	}
 	if arayuzKipinde(pl) {
 		cmd := pl.Launch(d.APIAdresi, anahtar, u.dir, ui.GomuluOrtamDegiskeni+"=1",

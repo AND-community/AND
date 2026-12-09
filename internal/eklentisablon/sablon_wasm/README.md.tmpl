@@ -1,0 +1,14 @@
+# [[.Etiket]]
+
+A portable `.and` plugin for [AND](https://github.com/AND-community/AND) (WebAssembly / WASI).
+A single `[[.Ad]].and` package runs sandboxed on Windows, Linux, macOS, and Android.
+
+## Build & Package
+
+```sh
+go mod tidy
+GOOS=wasip1 GOARCH=wasm go build -o plugin.wasm .
+and eklenti paketle .
+```
+
+Install the generated `[[.Ad]].and` file from **Settings › Plugins** (or double-click on Windows, or tap the `.and` file on Android).

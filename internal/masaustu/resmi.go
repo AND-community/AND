@@ -316,7 +316,7 @@ func (u *Uygulama) resmiEklentiKaldir(w http.ResponseWriter, r *http.Request, d 
 	d.mu.Lock()
 	var pl *pluginmgr.Plugin
 	for i := range d.eklentiler {
-		if d.eklentiler[i].Name() == istek.Ad && d.resmiMi(d.eklentiler[i]) {
+		if d.eklentiler[i].Name() == istek.Ad && (d.resmiMi(d.eklentiler[i]) || d.eklentiler[i].Harici) {
 			p := d.eklentiler[i]
 			pl = &p
 		}
@@ -351,7 +351,19 @@ func (u *Uygulama) resmiEklentiKaldir(w http.ResponseWriter, r *http.Request, d 
 		}
 	}
 	var err error
-	if pluginmgr.ResmiMi(*pl) {
+	switch {
+	case pl.Harici:
+		for {
+			if err = pluginmgr.Kaldir(u.dir, pl.Name()); err == nil || time.Now().After(son) {
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		if err != nil {
+			hataYaz(w, http.StatusConflict, err.Error())
+			return
+		}
+	case pluginmgr.ResmiMi(*pl):
 		for {
 			if err = pluginmgr.ResmiKaldir(u.dir, *pl); err == nil || time.Now().After(son) {
 				break
@@ -364,10 +376,15 @@ func (u *Uygulama) resmiEklentiKaldir(w http.ResponseWriter, r *http.Request, d 
 		}
 	}
 	d.mu.Lock()
-	d.eklentiler = slices.DeleteFunc(d.eklentiler, func(p pluginmgr.Plugin) bool { return !p.Harici && p.Name() == pl.Name() })
-	if len(d.ResmiGomulu) > 0 {
-		_ = gomuluKurululariKaydet(u.dir, d.eklentiler, d.ResmiGomulu)
+	if pl.Harici {
+		d.eklentiler = slices.DeleteFunc(d.eklentiler, func(p pluginmgr.Plugin) bool { return p.Harici && p.Name() == pl.Name() })
 		_ = pluginmgr.SaveState(d.eklentiler, u.dir)
+	} else {
+		d.eklentiler = slices.DeleteFunc(d.eklentiler, func(p pluginmgr.Plugin) bool { return !p.Harici && p.Name() == pl.Name() })
+		if len(d.ResmiGomulu) > 0 {
+			_ = gomuluKurululariKaydet(u.dir, d.eklentiler, d.ResmiGomulu)
+			_ = pluginmgr.SaveState(d.eklentiler, u.dir)
+		}
 	}
 	d.mu.Unlock()
 	menu := d.menuEklentileri()

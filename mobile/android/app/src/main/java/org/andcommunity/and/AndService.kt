@@ -145,6 +145,17 @@ class AndService : Service(), BildirimDinleyici, DurumDinleyici {
         dugum?.girisBaglantisi(baglanti)
     }
 
+    /** Telefondan açılan yerel .and paketini Go çekirdeğine iletir. */
+    fun eklentiPaketiAc(yol: String): Boolean {
+        val d = dugum ?: return false
+        return try {
+            d.eklentiPaketiAc(yol)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun dugumuBaslat() {
         // Önceki servis kapanışı SQLite WAL dosyasını kapatıyorsa bitmesini bekle.
         try {

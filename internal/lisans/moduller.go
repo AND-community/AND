@@ -118,6 +118,7 @@ var moduller = []Modul{
 	{Yol: "github.com/remyoudompheng/bigfft", Surum: "v0.0.0-20230129092748-24d4a6f8daec", Lisans: "BSD-3-Clause"},
 	{Yol: "github.com/rivo/uniseg", Surum: "v0.4.7", Lisans: "MIT"},
 	{Yol: "github.com/spaolacci/murmur3", Surum: "v1.1.0", Lisans: "BSD-3-Clause"},
+	{Yol: "github.com/tetratelabs/wazero", Surum: "v1.12.0", Lisans: "Apache-2.0"},
 	{Yol: "github.com/tyler-smith/go-bip39", Surum: "v1.1.0", Lisans: "MIT"},
 	{Yol: "github.com/wailsapp/go-webview2", Surum: "v1.0.23", Lisans: "ISC, MIT"},
 	{Yol: "github.com/whyrusleeping/go-keyspace", Surum: "v0.0.0-20160322163242-5b898ac5add1", Lisans: "MIT"},

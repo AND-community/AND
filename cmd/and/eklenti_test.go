@@ -198,3 +198,36 @@ func TestOnayla(t *testing.T) {
 		}
 	}
 }
+
+func TestEklentiKomutu_YeniWasmVePaketle(t *testing.T) {
+	eklentiTestOrtami(t)
+	hedef := filepath.Join(t.TempDir(), "wasm_eklenti")
+	cikti, err := eklentiCalistir(t, "", "yeni", "wasm_eklenti", hedef, "--wasm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icermeli(t, cikti, "✓ wasm_eklenti eklentisi oluşturuldu", "and eklenti paketle .")
+
+	// Geçerli WASM başlığı koyup paketle + kur + doğrula döngüsünü test et.
+	if err := os.WriteFile(filepath.Join(hedef, "plugin.wasm"), []byte{0x00, 'a', 's', 'm', 0x01, 0x00, 0x00, 0x00}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	paketYolu := filepath.Join(t.TempDir(), "wasm_eklenti.and")
+	pCikti, err := eklentiCalistir(t, "", "paketle", hedef, "-o", paketYolu)
+	if err != nil {
+		t.Fatalf("paketle: %v", err)
+	}
+	icermeli(t, pCikti, "✓ ", "paketi oluşturuldu", "SHA-256:")
+
+	dCikti, err := eklentiCalistir(t, "", "dogrula", paketYolu)
+	if err != nil {
+		t.Fatalf("dogrula .and: %v", err)
+	}
+	icermeli(t, dCikti, "wasm/wasi", "İzole korumalı alan (.and)")
+
+	kCikti, err := eklentiCalistir(t, "", "kur", "--evet", paketYolu)
+	if err != nil {
+		t.Fatalf("kur .and: %v", err)
+	}
+	icermeli(t, kCikti, "✓ wasm_eklenti kuruldu")
+}

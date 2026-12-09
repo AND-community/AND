@@ -15,10 +15,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -160,9 +163,20 @@ class MainActivity : AppCompatActivity() {
 
     // Tarayıcının açtığı and://giris bağlantısı, servis bağlanana dek burada bekler.
     private var bekleyenGiris: String? = null
+    // Telefondan açılan .and dosyası servis bağlanana dek burada bekler.
+    private var bekleyenPaketYol: String? = null
+    private var dosyaSecimGeriCagir: ValueCallback<Array<Uri>>? = null
     // Etkinlik bir web sitesi girişi için açıldıysa (and:// ya da giriş onayı
     // bildirimi) karardan sonra kullanıcı tarayıcıya döndürülür.
     private var girisIcinAcildi = false
+
+    private val dosyaSecici = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { sonuc ->
+        val geriCagir = dosyaSecimGeriCagir
+        dosyaSecimGeriCagir = null
+        geriCagir?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(sonuc.resultCode, sonuc.data))
+    }
 
     private val bildirimIzniIste = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -175,6 +189,7 @@ class MainActivity : AppCompatActivity() {
             bagli = true
             arayuzuYukle(s)
             bekleyenGirisiIlet()
+            bekleyenPaketiIlet()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -221,6 +236,27 @@ class MainActivity : AppCompatActivity() {
                 setSupportZoom(false)
             }
             addJavascriptInterface(AndKopru(), "AndKopru")
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    dosyaSecimGeriCagir?.onReceiveValue(null)
+                    dosyaSecimGeriCagir = filePathCallback
+                    val secimIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    return try {
+                        dosyaSecici.launch(Intent.createChooser(secimIntent, getString(R.string.app_name)))
+                        true
+                    } catch (_: Exception) {
+                        dosyaSecimGeriCagir = null
+                        false
+                    }
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
@@ -294,7 +330,10 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(kokKap)
 
         // Sistem etkinliği yeniden kurarsa bağlantı ikinci kez işlenmez.
-        if (savedInstanceState == null) girisHedefiniOku(intent)
+        if (savedInstanceState == null) {
+            girisHedefiniOku(intent)
+            paketHedefiniOku(intent)
+        }
         bildirimHedefiniOku(intent)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -316,6 +355,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         girisHedefiniOku(intent)
+        paketHedefiniOku(intent)
         bildirimHedefiniOku(intent)
         bekleyenBildirimiAc()
     }
@@ -347,6 +387,66 @@ class MainActivity : AppCompatActivity() {
         s.girisBaglantisi(baglanti)
     }
 
+    private fun paketHedefiniOku(intent: Intent?) {
+        if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        if (intent.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        val sema = uri.scheme?.lowercase()
+        if (sema != "content" && sema != "file") return
+        if (!andDosyasiMi(uri)) return
+        intent.data = null
+        Thread({
+            try {
+                val hedef = File(cacheDir, "gelen_eklenti.and")
+                contentResolver.openInputStream(uri)?.use { giris ->
+                    hedef.outputStream().use { cikis ->
+                        val tampon = ByteArray(16 * 1024)
+                        var toplam = 0L
+                        val sinir = 32L * 1024 * 1024
+                        while (true) {
+                            val n = giris.read(tampon)
+                            if (n <= 0) break
+                            toplam += n
+                            if (toplam > sinir) {
+                                return@Thread
+                            }
+                            cikis.write(tampon, 0, n)
+                        }
+                    }
+                } ?: return@Thread
+                bekleyenPaketYol = hedef.absolutePath
+                runOnUiThread { bekleyenPaketiIlet() }
+            } catch (_: Exception) {
+            }
+        }, "and-paket-kopyala").start()
+    }
+
+    private fun andDosyasiMi(uri: Uri): Boolean {
+        val mime = contentResolver.getType(uri)?.lowercase()
+        if (mime == "application/vnd.and.plugin") return true
+        val yol = uri.lastPathSegment?.lowercase().orEmpty()
+        if (yol.endsWith(".and")) return true
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0 && c.getString(idx)?.lowercase()?.endsWith(".and") == true) {
+                        return true
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return false
+    }
+
+    private fun bekleyenPaketiIlet() {
+        val yol = bekleyenPaketYol ?: return
+        val s = servis ?: return
+        bekleyenPaketYol = null
+        Thread({ s.eklentiPaketiAc(yol) }, "and-paket-ac").start()
+    }
+
     private fun bildirimHedefiniOku(intent: Intent?) {
         val kaynak = intent?.getStringExtra(AndService.EXTRA_KAYNAK)
         if (!kaynak.isNullOrEmpty()) {
@@ -375,6 +475,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        dosyaSecimGeriCagir?.onReceiveValue(null)
+        dosyaSecimGeriCagir = null
         if (bagli) {
             unbindService(baglanti)
             bagli = false

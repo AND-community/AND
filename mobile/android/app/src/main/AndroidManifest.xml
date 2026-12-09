@@ -36,6 +36,23 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="and" android:host="giris" />
             </intent-filter>
+            <!-- .and taşınabilir eklenti paketlerini telefondan tek dokunuşla açma -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="application/vnd.and.plugin" />
+                <data android:scheme="file" android:mimeType="application/vnd.and.plugin" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.and" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.and" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.AND" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.AND" />
+            </intent-filter>
         </activity>
 
         <service

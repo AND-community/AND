@@ -1,0 +1,100 @@
+package arayuz
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"strconv"
+)
+
+// Olay türleri (Olay.Olay).
+const (
+	OlayTikla        = "tikla"
+	OlaySec          = "sec"
+	OlayAc           = "ac"
+	OlayGonder       = "gonder"
+	OlayDegisti      = "degisti"
+	OlaySekme        = "sekme"
+	OlayDiyalogKapat = "diyalogKapat"
+	OlayGeri         = "geri"
+)
+
+// Olay, kullanıcının ekranda yaptığı bir şeydir; modele tea.Msg olarak gelir.
+// ID, olayın çıktığı öğenin kimliğidir; Deger seçilen öğe, sekme ya da yazılan
+// değer (liste/tablo satırı düğmesinde satırın kimliği); Degerler, gönderilen
+// formun bütün alanları.
+type Olay struct {
+	Olay     string
+	ID       string
+	Deger    string
+	Degerler map[string]string
+}
+
+// Merhaba, AND'ın ilk mesajıdır: konuştuğu protokol sürümü ve arayüz dili.
+type Merhaba struct {
+	Surum int
+	Dil   string
+}
+
+// Gorunurluk, eklentinin ekranının kullanıcıya görünüp görünmediğidir.
+// Başlangıçta eklenti görünmüyor sayılır.
+type Gorunurluk struct {
+	Gorunur bool
+}
+
+// Git (sürüm 2), kullanıcının eklentiyi belli bir yere açmak istediğidir:
+// eklentinin menü öğesine (bkz. Menu) tıklandı ya da AND bir bağlantıyı
+// (ör. Ctrl+K'de bir konu) eklentiye yönlendirdi. Hedef eklentinin kendi
+// verdiği kimliktir; tanımadığı hedefi eklenti yok sayar.
+type Git struct {
+	Hedef string
+}
+
+// AndMesaji, AND'ın eklentinin standart girdisine yazdığı bir satırdır (Tur:
+// merhaba, gorunur, olay). Deger, gorunur'da bir JSON bool, olay'da bir JSON
+// dizgesidir.
+type AndMesaji struct {
+	Tur      string            `json:"tur"`
+	Surum    int               `json:"surum,omitempty"`
+	Dil      string            `json:"dil,omitempty"`
+	Olay     string            `json:"olay,omitempty"`
+	ID       string            `json:"id,omitempty"`
+	Deger    json.RawMessage   `json:"deger,omitempty"`
+	Degerler map[string]string `json:"degerler,omitempty"`
+	Hedef    string            `json:"hedef,omitempty"`
+}
+
+// Etkin, AND'ın eklentiyi arayüz kipinde başlatıp başlatmadığıdır.
+func Etkin() bool {
+	n, err := strconv.Atoi(os.Getenv(OrtamDegiskeni))
+	return err == nil && n >= 1
+}
+
+// OlayaCevir, AND'ın standart girdiye yazdığı bir JSON satırını olaya
+// (Merhaba, Gorunurluk, Olay ya da Git) çevirir; tanınmayan ya da bozuk
+// satırda (nil, false) döner.
+func OlayaCevir(satir []byte) (any, bool) {
+	satir = bytes.TrimSpace(satir)
+	if len(satir) == 0 {
+		return nil, false
+	}
+	var a AndMesaji
+	if json.Unmarshal(satir, &a) != nil {
+		return nil, false
+	}
+	switch a.Tur {
+	case "merhaba":
+		return Merhaba{Surum: a.Surum, Dil: a.Dil}, true
+	case "gorunur":
+		var g bool
+		_ = json.Unmarshal(a.Deger, &g)
+		return Gorunurluk{Gorunur: g}, true
+	case "olay":
+		var d string
+		_ = json.Unmarshal(a.Deger, &d)
+		return Olay{Olay: a.Olay, ID: a.ID, Deger: d, Degerler: a.Degerler}, true
+	case "git":
+		return Git{Hedef: a.Hedef}, true
+	}
+	return nil, false
+}

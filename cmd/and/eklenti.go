@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,6 +33,8 @@ var eklentiVeriDizini = veriDiziniYolu
 type eklentiBayraklari struct {
 	konum  []string
 	evet   bool
+	wasm   bool
+	cikti  string
 	sha256 string
 	modul  string
 	and    string
@@ -46,6 +49,7 @@ func eklentiArgumanlari(args []string) (eklentiBayraklari, error) {
 	degerli := map[string]*string{
 		"--sha256": &b.sha256, "--modul": &b.modul, "--module": &b.modul,
 		"--and": &b.and, "--yazar": &b.yazar, "--author": &b.yazar, "--etiket": &b.etiket, "--label": &b.etiket,
+		"-o": &b.cikti, "--cikti": &b.cikti, "--çıktı": &b.cikti, "--out": &b.cikti,
 	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -61,6 +65,9 @@ func eklentiArgumanlari(args []string) (eklentiBayraklari, error) {
 		switch ad {
 		case "-e", "--evet", "-y", "--yes":
 			b.evet = true
+			continue
+		case "--wasm":
+			b.wasm = true
 			continue
 		}
 		hedef, ok := degerli[ad]
@@ -122,9 +129,14 @@ func eklentiKomutu(args []string, in io.Reader, out io.Writer) error {
 		return eklentiDogrula(b.konum[0], b.sha256, out)
 	case "yeni", "new":
 		if len(b.konum) < 1 || len(b.konum) > 2 {
-			return kullanim("yeni", yer(dil.T("ad")), "["+dil.T("klasör")+"]", "[--modul "+yer(dil.T("yol"))+"]", "[--and "+yer(dil.T("klasör"))+"]")
+			return kullanim("yeni", yer(dil.T("ad")), "["+dil.T("klasör")+"]", "[--wasm]", "[--modul "+yer(dil.T("yol"))+"]", "[--and "+yer(dil.T("klasör"))+"]")
 		}
 		return eklentiYeni(b, out)
+	case "paketle", "pack":
+		if len(b.konum) > 1 {
+			return kullanim("paketle", "["+dil.T("klasör")+"]", "[-o "+yer(dil.T("dosya.and"))+"]")
+		}
+		return eklentiPaketle(b, out)
 	case "yardim", "yardım", "help", "-h", "--help":
 		_, err := io.WriteString(out, eklentiYardimi())
 		return err
@@ -162,11 +174,14 @@ func eklentiYardimi() string {
 		satir(k("kaldir", yer(dil.T("ad"))), dil.T("kurulu bir eklentiyi kaldırır")),
 		satir(k("dogrula", kaynakYeri()), dil.T("bir paketi kurmadan denetler")),
 		satir(k("yeni", yer(dil.T("ad")), "["+dil.T("klasör")+"]"), dil.T("yeni bir eklenti projesi oluşturur")),
+		satir("    --wasm", dil.T("tüm işletim sistemlerinde ve mobilde çalışan .and iskeleti kurar")),
 		satir("    --modul "+yer(dil.T("yol")), dil.F("Go modül yolu (varsayılan %s)", "example.com/"+yer(dil.T("ad")))),
 		satir("    --and "+yer(dil.T("klasör")), dil.T("AND'ın yerel bir kopyasına karşı geliştir")),
 		satir("    --yazar "+yer(dil.T("ad"))+", --etiket "+yer(dil.T("ad")), dil.T("manifest'teki yazar ve menüde görünen ad")),
+		satir(k("paketle", "["+dil.T("klasör")+"]"), dil.T("taşınabilir bir .and eklenti paketi oluşturur")),
+		satir("    -o, --cikti "+yer(dil.T("dosya.and")), dil.T("oluşturulacak .and dosyasının yolu")),
 		"",
-		dil.T("Eklenti paketi: plugin.json ile and-plugin-<ad>[.exe] programını taşıyan bir klasör, .zip ya da .tar.gz. Birden çok platform için programlar and-plugin-<ad>_<işletim>_<mimari>[.exe] adını taşır."),
+		dil.T("Eklenti paketi: taşınabilir .and paketi (plugin.json + plugin.wasm) ya da plugin.json ile and-plugin-<ad>[.exe] taşıyan bir klasör, .zip ya da .tar.gz."),
 		dil.T("Ayrıntılar: PLUGINS.md (İngilizce), EKLENTILER.md (Türkçe)"),
 	}, "\n") + "\n"
 }
@@ -263,6 +278,9 @@ func paketOzeti(out io.Writer, p *pluginmgr.Paket) {
 		kv("Açıklama", m.Description)
 	}
 	kv("Program", fmt.Sprintf("%s  %s  %s", filepath.Base(p.Program), p.Platform, dil.F("%d dosya, %s", p.DosyaSayisi, boyutYazisi(p.Boyut))))
+	if p.Wasm {
+		fmt.Fprintln(out, "  "+dil.T("İzole korumalı alan (.and): sistemine, başka dosyalara ve AND dışı ağa erişemez."))
+	}
 	kv("SHA-256", p.Ozet)
 	if p.ArsivOzeti != "" {
 		kv("Paket", "SHA-256 "+p.ArsivOzeti)
@@ -402,18 +420,30 @@ func eklentiYeni(b eklentiBayraklari, out io.Writer) error {
 		}
 	}
 	yazilan, err := eklentisablon.Olustur(hedef, eklentisablon.Secenekler{
-		Ad: ad, Etiket: b.etiket, Modul: b.modul, Yazar: b.yazar, ANDKaynak: b.and,
+		Ad: ad, Etiket: b.etiket, Modul: b.modul, Yazar: b.yazar, ANDKaynak: b.and, Wasm: b.wasm,
 	})
 	if err != nil {
 		return err
+	}
+	fmt.Fprintln(out, "✓ "+dil.F("%s eklentisi oluşturuldu: %s (%d dosya)", ad, hedef, len(yazilan)))
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, dil.T("Sonraki adımlar:"))
+	if b.wasm {
+		for _, s := range []string{
+			"cd " + hedef,
+			"go mod tidy",
+			"GOOS=wasip1 GOARCH=wasm go build -o plugin.wasm .",
+			pluginmgr.Komut("paketle", ".") + "        # " + ad + pluginmgr.PaketUzantisi + " " + dil.T("üretir"),
+			pluginmgr.Komut("kur", ad+pluginmgr.PaketUzantisi) + "   # " + dil.T("AND'a kur"),
+		} {
+			fmt.Fprintln(out, "  "+s)
+		}
+		return nil
 	}
 	ek := ""
 	if filepath.Separator == '\\' {
 		ek = ".exe"
 	}
-	fmt.Fprintln(out, "✓ "+dil.F("%s eklentisi oluşturuldu: %s (%d dosya)", ad, hedef, len(yazilan)))
-	fmt.Fprintln(out)
-	fmt.Fprintln(out, dil.T("Sonraki adımlar:"))
 	for _, s := range []string{
 		"cd " + hedef,
 		"go mod tidy",
@@ -424,6 +454,35 @@ func eklentiYeni(b eklentiBayraklari, out io.Writer) error {
 	} {
 		fmt.Fprintln(out, "  "+s)
 	}
+	return nil
+}
+
+func eklentiPaketle(b eklentiBayraklari, out io.Writer) error {
+	klasor := "."
+	if len(b.konum) == 1 {
+		klasor = b.konum[0]
+	}
+	wasmYolu := filepath.Join(klasor, pluginmgr.WasmProgramAdi)
+	if _, err := os.Stat(wasmYolu); os.IsNotExist(err) {
+		if _, modErr := os.Stat(filepath.Join(klasor, "go.mod")); modErr == nil {
+			goAraci, lookErr := exec.LookPath("go")
+			if lookErr != nil {
+				return errors.New(dil.T("plugin.wasm yok ve go aracı bulunamadı"))
+			}
+			cmd := exec.Command(goAraci, "build", "-o", pluginmgr.WasmProgramAdi, ".")
+			cmd.Dir = klasor
+			cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm")
+			if cikti, buildErr := cmd.CombinedOutput(); buildErr != nil {
+				return fmt.Errorf("%s: %w\n%s", dil.T("WebAssembly derlemesi başarısız"), buildErr, string(cikti))
+			}
+		}
+	}
+	sonuc, err := pluginmgr.Paketle(klasor, b.cikti)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "✓ "+dil.F("%s paketi oluşturuldu (%s)", sonuc.Yol, boyutYazisi(sonuc.Boyut)))
+	fmt.Fprintln(out, "  SHA-256:", sonuc.Ozet)
 	return nil
 }
 

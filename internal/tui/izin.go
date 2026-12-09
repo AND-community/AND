@@ -58,6 +58,15 @@ func (m appModel) eklentiAc(i int, env []string) (tea.Model, tea.Cmd) {
 		m.screen = screenIzin
 		return m, nil
 	}
+	if pl.WasmMi() {
+		m.izinIstegi = &izinIstegi{
+			eklenti: i,
+			onceki:  m.screen,
+			hata:    dil.F("%s taşınabilir (.and) eklentisi yalnızca masaüstü ve mobil arayüzde açılır.", pl.Label()),
+		}
+		m.screen = screenIzin
+		return m, nil
+	}
 	istenen := pl.Manifest.Permissions
 	if !pluginmgr.IzinOnayli(m.dataDir, pl.Name(), istenen) {
 		m.izinIstegi = &izinIstegi{eklenti: i, izinler: istenen, env: env, onceki: m.screen}

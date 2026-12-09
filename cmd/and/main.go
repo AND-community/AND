@@ -203,6 +203,11 @@ func run() error {
 	if girisBag != "" && webgiris.Devret(dir, girisBag) {
 		return nil
 	}
+	// Çift tıklanan bir .and paketi varsa ve AND zaten açıksa ona devredilir.
+	paketYolu := eklentiPaketiArgumani(os.Args[1:])
+	if paketYolu != "" && pkgmasaustu.EklentiDevret(dir, paketYolu) {
+		return nil
+	}
 	// Aynı veri dizininde ikinci bir AND açılmaz: iki süreç aynı dosyalara
 	// yazınca biri diğerinin kaydettiklerini (DM geçmişi, giden kutusu,
 	// yasak listeleri…) sessizce ezerdi. Masaüstünde zaten açık (ör. sistem
@@ -239,6 +244,7 @@ func run() error {
 		masaustu *masaustuArayuzu
 	)
 	if masaustuKipi {
+		eklentiUzantiKaydet()
 		// Masaüstünde konsol yoktur: günlükler en baştan and.log'a gider.
 		log.SetOutput(kutuphaneGunlugu(filepath.Join(dir, "and.log")))
 		ma, err := masaustuAc(dir, identityFile)
@@ -247,6 +253,9 @@ func run() error {
 		}
 		defer ma.Kapat()
 		masaustu = ma
+		if paketYolu != "" {
+			_ = ma.EklentiPaketiAc(paketYolu)
+		}
 		if id, err = ma.Giris(); err != nil {
 			if masaustuKapatildi(err) {
 				return nil // kullanıcı girişten önce pencereyi kapattı

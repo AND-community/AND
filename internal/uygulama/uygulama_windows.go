@@ -342,6 +342,7 @@ func kurDosyalar(dosyalar map[string][]byte, surum string, sec KurSecenekleri, e
 
 	_ = kaldirmaKaydiYaz(dizin, andExe, surum, int(toplamBayt/1024))
 	_ = webgiris.SemaKaydet(andExe)
+	_ = UzantiKaydet(andExe)
 
 	const shcneAssocChanged = 0x08000000
 	pSHChangeNotify.Call(shcneAssocChanged, 0, 0, 0)
@@ -457,6 +458,7 @@ func Kaldir(veriDizini string, veriSil bool) error {
 	_ = BaslangicAyarla(false)
 	_ = registry.DeleteKey(registry.CURRENT_USER, uninstallRegYolu)
 	_ = webgiris.SemaSil()
+	_ = UzantiSil()
 
 	dizin, err := KurulumDizini()
 	if err == nil {

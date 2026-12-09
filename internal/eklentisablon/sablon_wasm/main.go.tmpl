@@ -1,0 +1,71 @@
+// [[.Etiket]] — taşınabilir (.and / WebAssembly) bir AND eklentisi.
+// Windows, Linux, macOS ve Android'de aynı .and paketiyle korumalı alanda çalışır.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/lucian95511/and/arayuz"
+	"github.com/lucian95511/and/wasmsdk"
+)
+
+const etiket = [[printf "%q" .Etiket]]
+
+type eklenti struct {
+	c *wasmsdk.Client
+}
+
+func (e *eklenti) Basla(o *wasmsdk.Oturum, _ arayuz.Merhaba) {
+	e.ciz(o)
+}
+
+func (e *eklenti) Olay(o *wasmsdk.Oturum, ev arayuz.Olay) {
+	if ev.ID == "yenile" {
+		e.ciz(o)
+		o.Bildir("Güncellendi", "iyi")
+	}
+}
+
+func (e *eklenti) ciz(o *wasmsdk.Oturum) {
+	kimlik, kimlikErr := e.c.Identity()
+	esler, _ := e.c.Peers()
+	sohbet, _ := e.c.AllChat()
+
+	andSayisi := 0
+	for _, p := range esler {
+		if p.AND {
+			andSayisi++
+		}
+	}
+
+	govde := []arayuz.Oge{}
+	if kimlikErr != nil {
+		govde = append(govde, arayuz.Metin(kimlikErr.Error(), arayuz.IleStil("hata")))
+	} else {
+		govde = append(govde, arayuz.AnahtarDeger(
+			arayuz.Cift{Anahtar: "Kullanıcı", Deger: kimlik.Name},
+			arayuz.Cift{Anahtar: "AND Düğümleri", Deger: fmt.Sprintf("%d", andSayisi)},
+			arayuz.Cift{Anahtar: "Sohbet İletisi", Deger: fmt.Sprintf("%d", len(sohbet))},
+			arayuz.Cift{Anahtar: "Veri Alanı", Deger: wasmsdk.DataDir(), Kod: true},
+		))
+	}
+
+	o.Ekran(arayuz.Ekran{
+		Baslik:    etiket,
+		AltBaslik: "Taşınabilir .and eklentisi",
+		Araclar: []arayuz.Oge{
+			arayuz.Dugme("yenile", "Yenile", arayuz.IleIkon("yenile"), arayuz.Birincil),
+		},
+		Govde: ptr(arayuz.Bolum("Durum", govde...)),
+	})
+}
+
+func ptr(o arayuz.Oge) *arayuz.Oge { return &o }
+
+func main() {
+	if err := wasmsdk.Calistir(&eklenti{c: wasmsdk.NewClient()}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

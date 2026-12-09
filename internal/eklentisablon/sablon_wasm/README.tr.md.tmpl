@@ -1,0 +1,14 @@
+# [[.Etiket]]
+
+[AND](https://github.com/AND-community/AND) için taşınabilir bir `.and` (WebAssembly / WASI) eklentisidir.
+Tek bir `[[.Ad]].and` paketi Windows, Linux, macOS ve Android'de korumalı alanda çalışır.
+
+## Derle ve Paketle
+
+```sh
+go mod tidy
+GOOS=wasip1 GOARCH=wasm go build -o plugin.wasm .
+and eklenti paketle .
+```
+
+Oluşan `[[.Ad]].and` dosyasını **Ayarlar › Eklentiler** bölümünden yükleyebilir, Windows'ta çift tıklayabilir ya da Android'de açabilirsiniz.

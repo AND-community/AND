@@ -36,6 +36,14 @@ type Plugin struct {
 func (p *Plugin) Name() string  { return p.Manifest.Name }
 func (p *Plugin) Label() string { return p.Manifest.Label }
 
+// WasmMi, eklentinin izole WebAssembly (.and) modülü olup olmadığını bildirir.
+func (p *Plugin) WasmMi() bool {
+	if strings.EqualFold(filepath.Ext(p.ExePath), ".wasm") {
+		return true
+	}
+	return p.kurulum != nil && p.kurulum.Wasm
+}
+
 func (p *Plugin) Launch(apiAddr, apiToken, dataDir string, extraEnv ...string) *exec.Cmd {
 	cmd := exec.Command(p.ExePath)
 	cmd.Dir = filepath.Dir(p.ExePath) // her eklenti kendi dizininde çalışır

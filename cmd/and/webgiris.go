@@ -10,9 +10,11 @@ import (
 	"log"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/uygulama"
 	"github.com/lucian95511/and/internal/webgiris"
 )
 
@@ -57,8 +59,49 @@ func webGirisKur(ctx context.Context, dir, baglanti string, portlar ...int) *web
 var (
 	semaKaydet       = webgiris.SemaKaydet
 	semaSil          = webgiris.SemaSil
+	uzantiKaydet     = uygulama.UzantiKaydet
 	calistirilabilir = os.Executable
 )
+
+// eklentiUzantiKaydet, .and eklenti paketi uzantısını (Windows/Linux) bu AND
+// çalıştırılabilir dosyasına kaydeder; go run/test geçici derlemelerine dokunmaz.
+func eklentiUzantiKaydet() {
+	exe, err := calistirilabilir()
+	if err != nil || !semaKaydedilsin(exe) {
+		return
+	}
+	if err := uzantiKaydet(exe); err != nil {
+		log.Printf(".and uzantısı kaydedilemedi: %v", err)
+	}
+}
+
+// eklentiPaketiArgumani, komut satırındaki "--eklenti-ac <dosya>" ya da doğrudan
+// verilen .and paketi yolunu döndürür.
+func eklentiPaketiArgumani(args []string) string {
+	var aday string
+	for i, a := range args {
+		if v, ok := strings.CutPrefix(a, "--eklenti-ac="); ok {
+			aday = v
+			break
+		}
+		if a == "--eklenti-ac" && i+1 < len(args) {
+			aday = args[i+1]
+			break
+		}
+		if !strings.HasPrefix(a, "-") && strings.HasSuffix(strings.ToLower(a), ".and") {
+			aday = a
+			break
+		}
+	}
+	aday = strings.TrimSpace(aday)
+	if aday == "" {
+		return ""
+	}
+	if mutlak, err := filepath.Abs(aday); err == nil {
+		return mutlak
+	}
+	return aday
+}
 
 // webGirisSema, and:// şemasını bu AND'a kaydeder (acik) ya da kaydı siler.
 // "go run"/"go test" derlemeleri kayda hiç dokunmaz (bkz. semaKaydedilsin).

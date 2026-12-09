@@ -725,6 +725,15 @@ func (d *Dugum) GirisBaglantisi(baglanti string) {
 	go func() { _ = d.webGiris.BaglantiAc(d.ctx, baglanti) }()
 }
 
+// EklentiPaketiAc, telefondan açılan yerel .and paketini doğrulayıp
+// kullanıcıya kurulum onayı sunar.
+func (d *Dugum) EklentiPaketiAc(yol string) error {
+	if d == nil || d.ui == nil || strings.TrimSpace(yol) == "" {
+		return errors.New("mobile: eklenti paketi açılamıyor")
+	}
+	return d.ui.EklentiPaketiAc(yol)
+}
+
 func (d *Dugum) durumuIzle(node *network.Node) {
 	tik := time.NewTicker(4 * time.Second)
 	defer tik.Stop()

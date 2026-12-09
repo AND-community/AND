@@ -33,7 +33,7 @@ const GoSurumu = "1.26.4"
 // ANDModulu, AND'ın Go modül yoludur.
 const ANDModulu = "github.com/lucian95511/and"
 
-//go:embed sablon
+//go:embed sablon sablon_wasm
 var sablonlar embed.FS
 
 // dosyalar, iskeletin dosyalarıdır: şablon adı → oluşturulacak dosya.
@@ -45,6 +45,14 @@ var dosyalar = []struct{ sablon, hedef string }{
 	{"ceviri.go.tmpl", "ceviri.go"},
 	{"ceviri.json.tmpl", "ceviri.json"},
 	{"ceviri_test.go.tmpl", "ceviri_test.go"},
+	{"README.md.tmpl", "README.md"},
+	{"README.tr.md.tmpl", "README.tr.md"},
+	{"gitignore.tmpl", ".gitignore"},
+}
+
+var wasmDosyalar = []struct{ sablon, hedef string }{
+	{"go.mod.tmpl", "go.mod"},
+	{"main.go.tmpl", "main.go"},
 	{"README.md.tmpl", "README.md"},
 	{"README.tr.md.tmpl", "README.tr.md"},
 	{"gitignore.tmpl", ".gitignore"},
@@ -63,6 +71,9 @@ type Secenekler struct {
 	// ANDKaynak, AND'ın yerel bir kopyasının klasörüdür; verilirse go.mod
 	// AND'ı ondan alır (replace). Boşsa "go mod tidy" yayımlanmış AND'ı indirir.
 	ANDKaynak string
+	// Wasm, tüm platformlarda (Windows, Linux, macOS, Android) çalışan
+	// taşınabilir .and WebAssembly eklenti iskeleti oluşturur.
+	Wasm bool
 }
 
 var modulDeseni = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~/-]*[A-Za-z0-9]$|^[A-Za-z0-9]$`)
@@ -102,9 +113,16 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 		GoSurumu string
 	}{s, GoSurumu}
 
+	kokKlasor := "sablon"
+	secilenDosyalar := dosyalar
+	if s.Wasm {
+		kokKlasor = "sablon_wasm"
+		secilenDosyalar = wasmDosyalar
+	}
+
 	yazilan := []string{}
-	for _, d := range dosyalar {
-		icerik, err := isle(d.sablon, veri)
+	for _, d := range secilenDosyalar {
+		icerik, err := isleKlasor(kokKlasor, d.sablon, veri)
 		if err != nil {
 			return yazilan, err
 		}
@@ -114,6 +132,10 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 		yazilan = append(yazilan, d.hedef)
 	}
 
+	uiSurum := 0
+	if s.Wasm {
+		uiSurum = 1
+	}
 	manifest, err := json.MarshalIndent(struct {
 		pluginapi.Manifest
 		// Permissions boşken de yazılsın: yazar nereye ekleyeceğini görsün.
@@ -121,6 +143,7 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 	}{
 		Manifest: pluginapi.Manifest{
 			Name: s.Ad, Label: s.Etiket, Version: "0.1.0", Author: s.Yazar, MinAPI: pluginapi.APIVersion,
+			UI:          uiSurum,
 			Category:    pluginapi.KategoriArac,
 			Description: dil.T("Kimliğini, bağlı AND düğümlerini ve genel sohbeti gösteren bir AND eklentisi."),
 		},
@@ -137,7 +160,11 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 
 // isle, bir şablonu doldurur; Go dosyaları gofmt'tan geçer.
 func isle(ad string, veri any) ([]byte, error) {
-	ham, err := sablonlar.ReadFile("sablon/" + ad)
+	return isleKlasor("sablon", ad, veri)
+}
+
+func isleKlasor(kok, ad string, veri any) ([]byte, error) {
+	ham, err := sablonlar.ReadFile(kok + "/" + ad)
 	if err != nil {
 		return nil, err
 	}

@@ -201,3 +201,46 @@ func TestIskelet_UctanUca(t *testing.T) {
 	}
 	t.Fatal("kurulan eklenti bulunamadı")
 }
+
+func TestIskeletWasm_UctanUca(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: wasm eklenti iskeleti derlenmiyor")
+	}
+	goAraci, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go aracı yok")
+	}
+	hedef := filepath.Join(t.TempDir(), "hava_wasm")
+	if _, err := Olustur(hedef, Secenekler{
+		Ad:        "hava_wasm",
+		Modul:     "example.com/kullanici/hava_wasm",
+		ANDKaynak: andKoku(t),
+		Wasm:      true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sum, err := os.ReadFile(filepath.Join(andKoku(t), "go.sum")); err == nil {
+		_ = os.WriteFile(filepath.Join(hedef, "go.sum"), sum, 0o644)
+	}
+
+	cmd := exec.Command(goAraci, "build", "-mod=mod", "-o", "plugin.wasm", ".")
+	cmd.Dir = hedef
+	cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "GOWORK=off")
+	if cikti, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("wasm build: %v\n%s", err, cikti)
+	}
+
+	paketYolu := filepath.Join(t.TempDir(), "hava_wasm.and")
+	sonuc, err := pluginmgr.Paketle(hedef, paketYolu)
+	if err != nil {
+		t.Fatalf("Paketle: %v", err)
+	}
+	p, err := pluginmgr.Hazirla(sonuc.Yol, "", sonuc.Ozet)
+	if err != nil {
+		t.Fatalf("Hazirla: %v", err)
+	}
+	defer p.Kapat()
+	if !p.Wasm || p.Manifest.Name != "hava_wasm" {
+		t.Fatalf("WASM paketi beklenmedik: Wasm=%v Name=%s", p.Wasm, p.Manifest.Name)
+	}
+}

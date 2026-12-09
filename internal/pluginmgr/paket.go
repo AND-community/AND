@@ -42,6 +42,10 @@ const (
 	paketEnFazlaDosya = 4000
 	// ManifestDosyasi, her eklenti klasöründeki manifest'in adıdır.
 	ManifestDosyasi = "plugin.json"
+	// PaketUzantisi, taşınabilir WebAssembly eklenti paketlerinin dosya uzantısıdır.
+	PaketUzantisi = ".and"
+	// WasmProgramAdi, taşınabilir bir .and paketindeki WebAssembly ikilisinin adıdır.
+	WasmProgramAdi = "plugin.wasm"
 )
 
 // indirmeIstemcisi, https adresinden kurulumda kullanılır; testler değiştirir.
@@ -83,6 +87,9 @@ type Paket struct {
 	ArsivOzeti string
 	// Platform, programın dosya başlığından okunan "isletim/mimari"sidir.
 	Platform string
+	// Wasm, paketin tüm işletim sistemlerinde ve mobilde çalışan izole
+	// WebAssembly (.and) eklentisi olmasıdır.
+	Wasm bool
 	// Boyut ve DosyaSayisi, kurulacak klasörün toplamıdır.
 	Boyut       int64
 	DosyaSayisi int
@@ -104,7 +111,49 @@ func (p *Paket) Kapat() error {
 	return err
 }
 
-// Hazirla, kaynağı (klasör, .zip, .tar.gz/.tgz dosyası ya da https adresi)
+// HazirlaOkuyucu, bir akıştan (ör. yüklenen .and dosyasından) gelen paketi
+// geciciUst altında geçici bir arşive yazıp Hazirla ile açar ve denetler.
+func HazirlaOkuyucu(r io.Reader, kaynakAd, geciciUst, beklenenOzet string) (*Paket, error) {
+	if geciciUst != "" {
+		if err := os.MkdirAll(geciciUst, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	indirDir, err := os.MkdirTemp(geciciUst, ".yukleme-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(indirDir)
+	ek := arsivUzantisi(kaynakAd)
+	if ek == "" {
+		ek = PaketUzantisi
+	}
+	yol := filepath.Join(indirDir, "paket"+ek)
+	f, err := os.OpenFile(yol, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	n, err := io.Copy(f, io.LimitReader(r, paketEnFazlaBayt+1))
+	if kerr := f.Close(); err == nil {
+		err = kerr
+	}
+	if err != nil {
+		return nil, err
+	}
+	if n > paketEnFazlaBayt {
+		return nil, errors.New(dil.T("paket çok büyük"))
+	}
+	p, err := Hazirla(yol, geciciUst, beklenenOzet)
+	if err != nil {
+		return nil, err
+	}
+	if ad := filepath.Base(strings.TrimSpace(kaynakAd)); ad != "" && ad != "." {
+		p.Kaynak = ad
+	}
+	return p, nil
+}
+
+// Hazirla, kaynağı (klasör, .and, .zip, .tar.gz/.tgz dosyası ya da https adresi)
 // geciciUst altında geçici bir dizine açar ve denetler. beklenenOzet boş
 // değilse arşivin SHA-256'sı onunla eşleşmelidir. geciciUst boşsa sistemin
 // geçici dizini kullanılır; kurulumda eklenti dizini verilir ki taşıma aynı
@@ -239,12 +288,47 @@ func (p *Paket) denetle(acik string) error {
 	})
 }
 
-// programSec, paketteki programlardan bu bilgisayara uyanı seçer ve
-// and-plugin-<ad>[.exe] adını verir. Çok platformlu paketlerde programlar
-// sürümlerdeki gibi and-plugin-<ad>_<isletim>_<mimari>[.exe] adını taşır;
-// öteki platformların programları kurulmaz.
+// programSec, paketteki WebAssembly modülünü (plugin.wasm) ya da bu
+// bilgisayara uyan yerli programı (and-plugin-<ad>[.exe]) seçer.
+// Taşınabilir .and eklentileri tüm masaüstü ve mobil platformlarda çalışır.
 func (p *Paket) programSec() error {
 	ad := p.Manifest.Name
+	wasmHedef := filepath.Join(p.Kok, WasmProgramAdi)
+	wasmAlternatif := filepath.Join(p.Kok, "and-plugin-"+ad+".wasm")
+	secilenWasm := ""
+	switch {
+	case dosyaVar(wasmHedef):
+		secilenWasm = wasmHedef
+	case dosyaVar(wasmAlternatif):
+		secilenWasm = wasmAlternatif
+	}
+	if secilenWasm != "" {
+		isletim, mimari, err := programPlatformu(secilenWasm)
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(secilenWasm), err)
+		}
+		if isletim != "wasm" || mimari != "wasi" {
+			return errors.New(dil.F("%s geçerli bir WebAssembly (WASM) modülü değil", filepath.Base(secilenWasm)))
+		}
+		if p.Manifest.UI < 1 {
+			return errors.New(dil.T("taşınabilir (.and) eklentisi plugin.json'da \"ui\": 1 (ya da üstü) belirtmeli"))
+		}
+		if secilenWasm != wasmHedef {
+			if err := os.Rename(secilenWasm, wasmHedef); err != nil {
+				return err
+			}
+		}
+		p.Wasm = true
+		p.Platform = "wasm/wasi"
+		p.Program = wasmHedef
+		p.Ozet, err = dosyaOzeti(wasmHedef)
+		return err
+	}
+
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		return errors.New(dil.T("mobil cihazlarda yalnızca taşınabilir WebAssembly (.and) eklentileri çalıştırılabilir"))
+	}
+
 	ek := ""
 	if runtime.GOOS == "windows" {
 		ek = ".exe"
@@ -372,6 +456,8 @@ func arsivUzantisi(p string) string {
 		return ".tar.gz"
 	case strings.HasSuffix(k, ".tgz"):
 		return ".tgz"
+	case strings.HasSuffix(k, ".and"):
+		return ".and"
 	case strings.HasSuffix(k, ".zip"):
 		return ".zip"
 	}
@@ -404,7 +490,7 @@ func arsivAc(arsiv, hedef string) error {
 	case len(baslik) >= 2 && baslik[0] == 0x1f && baslik[1] == 0x8b:
 		return tarGzAc(f, hedef)
 	}
-	return errors.New(dil.T("desteklenmeyen paket: klasör, .zip ya da .tar.gz olmalı"))
+	return errors.New(dil.T("desteklenmeyen paket: klasör, .and, .zip ya da .tar.gz olmalı"))
 }
 
 // acici, arşiv açarken sınırları ve yolların güvenliğini denetler.
@@ -601,18 +687,25 @@ func programPlatformu(yol string) (isletim, mimari string, err error) {
 		return "", "", err
 	}
 	defer f.Close()
-	baslik := make([]byte, 4)
-	if _, err := io.ReadFull(f, baslik); err != nil {
+	baslik := make([]byte, 8)
+	n, err := io.ReadFull(f, baslik)
+	if n < 4 || (err != nil && !errors.Is(err, io.ErrUnexpectedEOF)) {
 		return "", "", errors.New(dil.T("çalıştırılabilir bir program değil"))
 	}
+	baslik = baslik[:n]
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return "", "", err
+	}
 	switch {
+	case len(baslik) == 8 && string(baslik) == "\x00asm\x01\x00\x00\x00":
+		return "wasm", "wasi", nil
 	case baslik[0] == 'M' && baslik[1] == 'Z':
 		pf, err := pe.NewFile(f)
 		if err != nil {
 			return "", "", errors.New(dil.T("çalıştırılabilir bir program değil"))
 		}
 		return "windows", peMimarisi(pf.Machine), nil
-	case string(baslik) == "\x7fELF":
+	case string(baslik[:4]) == "\x7fELF":
 		ef, err := elf.NewFile(f)
 		if err != nil {
 			return "", "", errors.New(dil.T("çalıştırılabilir bir program değil"))
@@ -625,7 +718,7 @@ func programPlatformu(yol string) (isletim, mimari string, err error) {
 			isletim = "freebsd"
 		}
 		return isletim, elfMimarisi(ef.Machine), nil
-	case isMachO(baslik):
+	case isMachO(baslik[:4]):
 		if ff, err := macho.NewFatFile(f); err == nil {
 			// Evrensel program: bu mimariyi içeriyorsa onu söyle.
 			mimari := ""
@@ -708,6 +801,9 @@ func machoMimarisi(c macho.Cpu) string {
 // çalışıp çalışamayacağıdır. İşletim sistemi tutmalı; mimaride işletim
 // sisteminin kendi öykünmesiyle çalışanlar da kabul edilir.
 func platformUyumlu(isletim, mimari string) bool {
+	if isletim == "wasm" && mimari == "wasi" {
+		return true
+	}
 	if isletim != "" && isletim != runtime.GOOS {
 		return false
 	}

@@ -71,6 +71,9 @@ type Uygulama struct {
 	baslatmaMu sync.Mutex
 	// resmi, resmi eklentilerin kataloğu ve kurulumlarıdır (bkz. resmi.go).
 	resmi resmiDurum
+	// paketler, dışarıdan/dosyadan yüklenen .and paketlerinin önizleme ve kurulum
+	// yönetimidir (bkz. paket_kur.go).
+	paketler *paketYonetimi
 
 	// guncelleme, indirilen yeni sürümün bildirimidir (boşsa yok).
 	guncelleme atomic.Pointer[string]
@@ -117,6 +120,7 @@ func Ac(dir, kimlikDosyasi string) (*Uygulama, error) {
 	}
 	sv := u.sv
 	sv.baslat()
+	u.eklentiDevirBaslat()
 
 	adres := sv.acilisAdresi()
 	p, err := pencereAc(adres, filepath.Join(dir, "masaustu"), zeminRengi(tui.TemaOku(dir)))
@@ -169,6 +173,7 @@ func yeniUygulama(dir, kimlikDosyasi string) (*Uygulama, error) {
 		giris:    yeniGiris(kimlikDosyasi),
 		term:     yeniTerminaller(),
 		arayuz:   yeniArayuzler(),
+		paketler: yeniPaketYonetimi(),
 		bekletme: hesap.YeniBekletme(dir),
 	}
 	u.rotalar()
@@ -226,6 +231,7 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	// İzinleri onaylı eklentiler AND açılınca arka planda başlar (bkz.
 	// eklentileriBaslat).
 	go u.eklentileriBaslat(d)
+	go u.bekleyenPaketiHazirla(d)
 	// Kimliğini kurtarma koduyla geri yükleyen yeni bir cihaz (ör. telefon)
 	// görünen adı ve şifreli kimlik dosyasını aynı ağdaki bu cihazdan alır
 	// (bkz. hesap.KimlikYanitlayici, esle/kimlik.go).
@@ -252,6 +258,8 @@ var kimlikYanitAyarla = func(*esle.KimlikAyar) {}
 // kapanır (ekranları bu pencereydi). Ayrı pencerede açılanlar sürer.
 func (u *Uygulama) Kapat() {
 	u.bitir()
+	u.eklentiDevirKapat()
+	u.paketler.kapat()
 	u.esleKapat()
 	u.yayin.kapat()
 	u.term.yayin.kapat()

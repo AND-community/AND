@@ -62,9 +62,10 @@ type sunucu struct {
 	srv   *http.Server
 	mux   *http.ServeMux
 
-	mu         sync.Mutex
-	acilisKodu string // ilk kullanımda silinir
-	oturum     string
+	mu            sync.Mutex
+	acilisKodu    string // ilk kullanımda silinir
+	oturum        string
+	devirAnahtari string
 }
 
 func rastgele() string {
@@ -81,11 +82,12 @@ func yeniSunucu() (*sunucu, error) {
 		return nil, err
 	}
 	s := &sunucu{
-		adres:      ln.Addr().String(),
-		ln:         ln,
-		mux:        http.NewServeMux(),
-		acilisKodu: rastgele(),
-		oturum:     rastgele(),
+		adres:         ln.Addr().String(),
+		ln:            ln,
+		mux:           http.NewServeMux(),
+		acilisKodu:    rastgele(),
+		oturum:        rastgele(),
+		devirAnahtari: rastgele(),
 	}
 	statik, err := fs.Sub(webDosyalari, "web")
 	if err != nil {
@@ -155,6 +157,12 @@ func (s *sunucu) koru(h http.Handler) http.Handler {
 			s.ac(w, r)
 			return
 		}
+		if r.Method == http.MethodPost && r.URL.Path == "/devir/eklenti" &&
+			r.Header.Get("Origin") == "" && esit(r.Header.Get("X-AND-Devir"), s.devirAnahtari) {
+			r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+			h.ServeHTTP(w, r)
+			return
+		}
 		c, err := r.Cookie(cerezAdi)
 		if err != nil || !esit(c.Value, s.oturum) {
 			http.Error(w, "", http.StatusForbidden)
@@ -216,11 +224,14 @@ func jsonOku(r *http.Request, v any) error {
 
 func temiz(s string) string { return strings.TrimSpace(s) }
 
-// govdeSiniri, bir isteğin gövdesinin üst sınırıdır. Arayüz kipindeki
-// eklentilerin olayları (ör. bir dosya düzenleyicinin içeriği) protokolün satır
-// sınırına dek büyüyebilir; geri kalan her istek enBuyukGovde'yle sınırlıdır.
+// govdeSiniri, bir isteğin gövdesinin üst sınırıdır. Yüklenen .and paketleri
+// en çok 32 MiB, arayüz eklentisi olayları protokolün satır sınırına dek
+// büyüyebilir; geri kalan her istek enBuyukGovde'yle sınırlıdır.
 func govdeSiniri(yol string) int64 {
-	if yol == "/api/arayuz/olay" {
+	switch yol {
+	case "/api/eklenti/paket/yukle":
+		return 32 << 20
+	case "/api/arayuz/olay":
 		return arayuz.SatirSiniri
 	}
 	return enBuyukGovde

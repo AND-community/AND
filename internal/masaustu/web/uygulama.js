@@ -530,6 +530,9 @@
     });
     // Açılışta arka planda başlayan eklentiler (kenar çubuğunda yeşil nokta).
     k.addEventListener("terminaller", () => { if (D.asama === "uygulama") oturumlariYukle(); });
+    // Çift tıklanan ya da telefondan açılan .and paketi kurulum onayı.
+    k.addEventListener("eklenti-paket", (e) => eklentiPaketDiyalogu(JSON.parse(e.data)));
+    k.addEventListener("eklenti-paket-hata", (e) => bildir(JSON.parse(e.data), "hata"));
   }
 
   let uygulamayaGeciyor = false;
@@ -554,6 +557,9 @@
       if (D.gorunum !== "forum") forumYukle().catch(() => {});
       ciz();
       webGirisEsitle();
+      api("/api/eklenti/paket/bekleyen").then((r) => {
+        if (r && r.paket) eklentiPaketDiyalogu(r.paket);
+      }).catch(() => {});
       if (window.AndKopru && typeof window.AndKopru.hazir === "function") {
         window.AndKopru.hazir();
       }
@@ -3284,11 +3290,11 @@
       gezinmeCiz();
       bildirimleriYukle();
     };
-    // Resmi bir eklenti kaldırılırken açıksa önce kapatılır.
     const kaldir = async (e, dugme) => {
-      const evet = await onayla(tf("%s kaldırılsın mı?", e.etiket),
-        t("Eklenti bu bilgisayardan silinir; kendi kaydettiği dosyalar kalır. İstediğin zaman Resmi eklentiler bölümünden yeniden kurabilirsin."),
-        tb("kaldır"), true);
+      const aciklama = e.harici
+        ? t("Eklenti bu cihazdan kaldırılır; kendi kaydettiği dosyalar kalır. İstediğin zaman .and paketini yeniden yükleyebilirsin.")
+        : t("Eklenti bu bilgisayardan silinir; kendi kaydettiği dosyalar kalır. İstediğin zaman Resmi eklentiler bölümünden yeniden kurabilirsin.");
+      const evet = await onayla(tf("%s kaldırılsın mı?", e.etiket), aciklama, tb("kaldır"), true);
       if (!evet) return;
       dugme.disabled = true;
       try {
@@ -3323,12 +3329,15 @@
           bildir(err.message, "hata");
         }
       });
-      const kaldirDugmesi = e.resmi ? el("button", { class: "dugme kucuk tehlike", title: tb("kaldır") }, tb("kaldır")) : null;
+      const kaldirDugmesi = (e.resmi || e.harici) ? el("button", { class: "dugme kucuk tehlike", title: tb("kaldır") }, tb("kaldır")) : null;
       if (kaldirDugmesi) kaldirDugmesi.addEventListener("click", () => kaldir(e, kaldirDugmesi));
       return el("div", { class: "eklenti-karti" },
         el("div", { class: "eklenti-simgesi" }, ikon(kategoriIkonu(e.kategoriKodu))),
         el("div", { class: "bilgi" },
-          el("div", { class: "ad" }, e.etiket, e.harici ? el("span", { class: "rozet uyari" }, t("dışarıdan")) : null),
+          el("div", { class: "ad" },
+            e.etiket,
+            e.wasm ? el("span", { class: "rozet iyi" }, ".and") : null,
+            e.harici ? el("span", { class: "rozet uyari" }, t("dışarıdan")) : null),
           el("div", { class: "ust-bilgi" }, [e.surum && "v" + e.surum, e.yazar].filter(Boolean).join(" · ")),
           e.aciklama ? el("p", { class: "aciklama" }, e.aciklama) : null,
           e.izinler && e.izinler.length ? el("div", { class: "izinler" }, e.izinler.map((iz) => el("span", { class: "rozet kategori", title: iz.aciklama }, iz.baslik))) : null),
@@ -3337,6 +3346,89 @@
           e.etkin && !e.tema ? el("button", { class: "dugme kucuk", on: { click: () => eklentiGoster(e.ad) } }, ikon(kategoriIkonu(e.kategoriKodu)), tb("aç")) : null,
           kaldirDugmesi));
     };
+
+    const dosyaGirdisi = el("input", { type: "file", accept: ".and,.zip,.tar.gz,.tgz", class: "gizli" });
+    const dosyaDugmesi = el("button", { type: "button", class: "dugme birincil" }, ikon("indir"), t("Dosya seç (.and)"));
+    let yukleniyor = false;
+    const dosyaYukle = async (dosya) => {
+      if (!dosya || yukleniyor) return;
+      yukleniyor = true;
+      dosyaDugmesi.disabled = true;
+      bosalt(dosyaDugmesi, ikon("indir"), t("İnceleniyor…"));
+      try {
+        const fd = new FormData();
+        fd.append("dosya", dosya);
+        const res = await fetch("/api/eklenti/paket/yukle", {
+          method: "POST",
+          headers: { "X-AND": "1" },
+          body: fd,
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.hata || t("Paket okunamadı."));
+        if (j.paket) eklentiPaketDiyalogu(j.paket);
+      } catch (err) {
+        bildir(err.message, "hata");
+      } finally {
+        yukleniyor = false;
+        dosyaDugmesi.disabled = false;
+        bosalt(dosyaDugmesi, ikon("indir"), t("Dosya seç (.and)"));
+        dosyaGirdisi.value = "";
+      }
+    };
+    dosyaDugmesi.addEventListener("click", () => dosyaGirdisi.click());
+    dosyaGirdisi.addEventListener("change", () => { if (dosyaGirdisi.files && dosyaGirdisi.files[0]) dosyaYukle(dosyaGirdisi.files[0]); });
+
+    const surukleAlani = el("div", { class: "eklenti-surukle" },
+      el("div", { class: "eklenti-surukle-metin" },
+        el("b", null, t(".and eklenti paketi yükle")),
+        el("span", { class: "soluk" }, t("Bilgisayarda çift tıklayarak, sürükleyip bırakarak ya da dosyayı seçerek kur. Aynı .and dosyası Windows, Linux, macOS ve Android'de izole korumalı alanda çalışır."))),
+      el("div", { class: "eklenti-surukle-dugme" }, dosyaGirdisi, dosyaDugmesi));
+    surukleAlani.addEventListener("dragover", (ev) => { ev.preventDefault(); surukleAlani.classList.add("uzerinde"); });
+    surukleAlani.addEventListener("dragleave", () => surukleAlani.classList.remove("uzerinde"));
+    surukleAlani.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      surukleAlani.classList.remove("uzerinde");
+      if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0]) dosyaYukle(ev.dataTransfer.files[0]);
+    });
+
+    const adresGirdisi = el("input", {
+      class: "girdi",
+      type: "url",
+      placeholder: "https://.../eklenti.and",
+      "aria-label": t("Paket bağlantısı"),
+      autocomplete: "off",
+      autocapitalize: "off",
+      spellcheck: "false",
+    });
+    const adresDugmesi = el("button", { type: "submit", class: "dugme" }, ikon("kure"), t("İndir ve incele"));
+    const adresFormu = el("form", {
+      class: "eklenti-adres-form",
+      on: {
+        submit: async (ev) => {
+          ev.preventDefault();
+          const adres = adresGirdisi.value.trim();
+          if (!adres) return;
+          adresDugmesi.disabled = true;
+          bosalt(adresDugmesi, ikon("kure"), t("İnceleniyor…"));
+          try {
+            const j = await api("/api/eklenti/paket/adres", { adres });
+            if (j.paket) eklentiPaketDiyalogu(j.paket);
+            adresGirdisi.value = "";
+          } catch (err) {
+            bildir(err.message, "hata");
+          } finally {
+            adresDugmesi.disabled = false;
+            bosalt(adresDugmesi, ikon("kure"), t("İndir ve incele"));
+          }
+        },
+      },
+    }, adresGirdisi, adresDugmesi);
+
+    const toplulukBolumu = el("div", { class: "bolum" },
+      el("h3", null, t("Topluluk eklentisi (.and)")),
+      el("p", { class: "paragraf soluk" }, t("Resmi olmayan topluluk eklentilerini .and dosyası veya HTTPS bağlantısı olarak yükle. Kurulumdan önce izinler ve dosya özeti gösterilir.")),
+      el("div", { class: "kutu eklenti-yukle" }, surukleAlani, adresFormu));
+
     // Resmi eklentiler AND'la gelmez; kullanıcı istediğini buradan kurar.
     // Liste GitHub'dan geldiği için sekme beklemeden çizilir, liste sonra dolar.
     const resmiKart = (e) => {
@@ -3377,6 +3469,7 @@
           el("h4", null, ikon(kategoriIkonu(g.ogeler[0].kategoriKodu)), g.kategori, el("span", { class: "sayi" }, String(g.ogeler.length))),
           el("div", { class: "kutu" }, g.ogeler.map(kart)))))
         : bosDurum("eklenti", t("Eklenti yok"), t("Aşağıdaki resmi eklentilerden istediğini kurabilirsin."))),
+      toplulukBolumu,
       resmiBolumu);
     let rr;
     try {
@@ -3389,6 +3482,100 @@
     resmiListesi.replaceWith(rr.hata ? el("div", { class: "kutu kutu-ic soluk" }, rr.hata)
       : kurulabilir.length ? el("div", { class: "kutu" }, kurulabilir.map(resmiKart))
         : el("div", { class: "kutu kutu-ic soluk" }, t("Bütün resmi eklentiler kurulu.")));
+  }
+
+  let aktifPaketDiyalogKapat = null;
+  function paketBoyutuYaz(n) {
+    if (!n || n < 1024) return (n || 0) + " B";
+    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+    return (n / 1048576).toFixed(1) + " MB";
+  }
+
+  function eklentiPaketDiyalogu(p) {
+    if (!p || !p.id) return;
+    if (aktifPaketDiyalogKapat) {
+      aktifPaketDiyalogKapat();
+      aktifPaketDiyalogKapat = null;
+    }
+    let kararVerildi = false;
+    const kurDugme = el("button", { class: "dugme birincil" }, p.guncelleme ? t("Güncelle") : tb("kur"));
+    const vazgecDugme = el("button", { class: "dugme" }, tb("vazgeç"));
+
+    const guvenlikKutusu = p.wasm
+      ? el("div", { class: "paket-guvenlik iyi" }, ikon("kalkan"),
+        el("div", null,
+          el("b", null, t("İzole korumalı alan (.and)")),
+          el("span", null, t("Bu eklenti sistemine, başka dosyalara ve AND dışı ağa erişemeden yalnızca kendi izole veri klasörüyle çalışır."))))
+      : el("div", { class: "uyari-kutusu" }, ikon("uyari"),
+        el("div", null, t("Bu paket yerli çalıştırılabilir program içeriyor (.wasm değil); işletim sisteminin yetkileriyle çalışır.")));
+
+    const govde = [
+      el("div", { class: "paket-ozet" },
+        el("div", { class: "eklenti-simgesi" }, ikon(kategoriIkonu(p.kategoriKodu))),
+        el("div", { class: "bilgi" },
+          el("div", { class: "ad" },
+            p.etiket,
+            p.wasm ? el("span", { class: "rozet iyi" }, ".and") : el("span", { class: "rozet uyari" }, p.platform)),
+          el("div", { class: "ust-bilgi" }, [
+            p.surum && "v" + p.surum,
+            p.yazar,
+            p.kategori,
+            paketBoyutuYaz(p.boyut),
+          ].filter(Boolean).join(" · ")),
+          p.aciklama ? el("p", { class: "aciklama" }, p.aciklama) : null)),
+      p.guncelleme
+        ? el("div", { class: "uyari-kutusu" }, ikon("bilgi"),
+          el("div", null, tf("%s zaten kurulu; bu sürümle güncellenecek.", p.etiket)))
+        : null,
+      el("div", { class: "uyari-kutusu" }, ikon("uyari"),
+        el("div", null, t("Bu eklenti resmi değildir ve AND geliştiricileri tarafından incelenmedi. Yalnızca güvendiğin kaynaklardan kur."))),
+      guvenlikKutusu,
+      p.izinler && p.izinler.length
+        ? el("div", { class: "izin-listesi" }, p.izinler.map((iz) => el("div", { class: "izin" }, ikon("kalkan"), el("div", null, el("b", null, iz.baslik), el("span", null, iz.aciklama)))))
+        : el("p", { class: "paragraf soluk" }, t("Özel izin istemiyor: yalnızca herkese açık içeriği okuyabilir.")),
+      (p.uyarilar || []).map((u) => el("div", { class: "uyari-kutusu" }, ikon("uyari"), el("div", null, u))),
+      el("div", { class: "paket-parmak-izi" },
+        el("span", { class: "soluk" }, "SHA-256"),
+        el("code", null, p.arsivOzeti || p.ozet)),
+    ];
+
+    let kapat = () => {};
+    kurDugme.addEventListener("click", async () => {
+      kararVerildi = true;
+      kurDugme.disabled = true;
+      vazgecDugme.disabled = true;
+      bosalt(kurDugme, t("Kuruluyor…"));
+      try {
+        const s = await api("/api/eklenti/paket/onayla", { id: p.id, onay: true });
+        D.oturum.menu = s.menu || [];
+        gezinmeCiz();
+        bildirimleriYukle();
+        bildir(s.mesaj, "iyi");
+        kapat();
+        if (D.gorunum === "ayarlar" && D.ayarSekmesi === "eklentiler") sayfaCiz();
+      } catch (err) {
+        kararVerildi = false;
+        kurDugme.disabled = false;
+        vazgecDugme.disabled = false;
+        bosalt(kurDugme, p.guncelleme ? t("Güncelle") : tb("kur"));
+        bildir(err.message, "hata");
+      }
+    });
+    vazgecDugme.addEventListener("click", () => kapat());
+
+    kapat = pencereAc({
+      baslik: tf("%s kurulsun mu?", p.etiket),
+      govde,
+      dugmeler: [vazgecDugme, kurDugme],
+      kapaninca: () => {
+        if (aktifPaketDiyalogKapat === kapat) aktifPaketDiyalogKapat = null;
+        if (!kararVerildi) {
+          kararVerildi = true;
+          api("/api/eklenti/paket/onayla", { id: p.id, onay: false }).catch(() => {});
+        }
+      },
+    });
+    aktifPaketDiyalogKapat = kapat;
   }
 
   function kvSatiri(s) {
