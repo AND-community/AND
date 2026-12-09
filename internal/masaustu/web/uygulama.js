@@ -2762,30 +2762,42 @@
       kimlik ? kimlik.satir : null,
       el("p", { class: "paragraf soluk" }, t("Site yalnızca bu siteye özel bir kimlik alır; siteler seni birbirleriyle eşleştiremez. E-posta ya da parola paylaşılmaz.")),
       hatirla ? hatirla.satir : null);
-    const gonder = async (onay) => {
-      karar = true;
-      try {
-        await api("/api/webgiris/karar", { id: o.id, onay, ad: !!(ad && ad.kutu.checked), and_kimligi: !!(kimlik && kimlik.kutu.checked),
-          hatirla: !!(hatirla && hatirla.kutu.checked), adres: !!(adres && adres.kutu.checked) });
-        if (onay && o.kanal === "yerel") bildir(tf("%s sitesine giriş yapılıyor…", ist.alan), "iyi");
-        // Android: AND bu giriş için açıldıysa kullanıcı tarayıcıya döner.
-        if (window.AndKopru && typeof window.AndKopru.girisTamam === "function") window.AndKopru.girisTamam();
-      } catch (e) { bildir(e.message, "hata"); }
+    const tarayiciyaDon = () => {
+      // Android: AND bu giriş için açıldıysa kullanıcı tarayıcıya döner.
+      if (window.AndKopru && typeof window.AndKopru.girisTamam === "function") window.AndKopru.girisTamam();
     };
-    // Site, AND'ın penceresini kullanıcı tarayıcıda yazarken öne getirebilir:
-    // odak onay düğmesine ya da bir kutucuğa değil pencerenin kendisine gider ve
-    // onay düğmesi pencere açılınca ve AND her öne geldiğinde kısa bir süre
-    // kilitli kalır. O sırada basılan Enter onay vermez, Boşluk "bu siteyi
-    // hatırla"yı değiştirmez.
-    const onayDugmesi = el("button", { class: "dugme birincil", disabled: true, on: { click: () => { gonder(true); kapat(); } } }, ikon("muhur"), o.ilk ? t("Kaydol") : t("Giriş yap"));
     let kilit = 0;
     let kilitli = false;
+    let isleniyor = false;
+    const onayDugmesi = el("button", { class: "dugme birincil", disabled: true }, ikon("muhur"), o.ilk ? t("Kaydol") : t("Giriş yap"));
+    const vazgecDugmesi = el("button", { class: "dugme" }, tb("vazgeç"));
     // Onay düğmesi kilitliyken ya da adres kutusu işaretsizken kapalıdır.
     const dugmeyiGuncelle = () => {
       const adresEksik = !!(adres && !adres.kutu.checked);
-      onayDugmesi.disabled = kilitli || adresEksik;
+      onayDugmesi.disabled = isleniyor || kilitli || adresEksik;
       onayDugmesi.title = adresEksik ? t("Onaylamak için önce adres çubuğuna bakıp kutuyu işaretle.") : "";
     };
+    const gonder = async (onay) => {
+      if (isleniyor) return;
+      isleniyor = true;
+      vazgecDugmesi.disabled = true;
+      dugmeyiGuncelle();
+      try {
+        await api("/api/webgiris/karar", { id: o.id, onay, ad: !!(ad && ad.kutu.checked), and_kimligi: !!(kimlik && kimlik.kutu.checked),
+          hatirla: !!(hatirla && hatirla.kutu.checked), adres: !!(adres && adres.kutu.checked) });
+        karar = true;
+        if (onay && o.kanal === "yerel") bildir(tf("%s sitesine giriş yapılıyor…", ist.alan), "iyi");
+        kapat();
+        tarayiciyaDon();
+      } catch (e) {
+        isleniyor = false;
+        vazgecDugmesi.disabled = false;
+        dugmeyiGuncelle();
+        bildir(e.message, "hata");
+      }
+    };
+    onayDugmesi.addEventListener("click", () => gonder(true));
+    vazgecDugmesi.addEventListener("click", () => gonder(false));
     const kilitle = () => {
       kilitli = true;
       dugmeyiGuncelle();
@@ -2800,7 +2812,7 @@
       govde,
       odak: govde,
       dugmeler: [
-        el("button", { class: "dugme", on: { click: () => { gonder(false); kapat(); } } }, tb("vazgeç")),
+        vazgecDugmesi,
         onayDugmesi,
       ],
       kapaninca: () => {
@@ -2808,7 +2820,9 @@
         window.removeEventListener("focus", kilitle);
         // Diyalog kararsız kapandıysa (Esc, perde) reddedilmiş sayılır;
         // iptal olayıyla kapandıysa onay zaten yok.
-        if (!karar && webGirisDiyaloglari.has(o.id)) api("/api/webgiris/karar", { id: o.id, onay: false }).catch(() => {});
+        if (!karar && !isleniyor && webGirisDiyaloglari.has(o.id)) {
+          api("/api/webgiris/karar", { id: o.id, onay: false }).catch(() => {}).finally(tarayiciyaDon);
+        }
         webGirisDiyaloglari.delete(o.id);
       },
     });
@@ -2997,6 +3011,7 @@
   async function webGirisSekmesi(ic) {
     const r = await api("/api/webgiris");
     if (!r.var) { bosalt(ic, bosDurum("kure", t("AND ile Giriş bu AND'da yok"))); return; }
+    for (const o of r.bekleyenler || []) webGirisDiyalogu(o);
     const anahtarli = (baslik, aciklama, deger, degisti) => {
       const k = el("input", { type: "checkbox", checked: deger, "aria-label": baslik });
       k.addEventListener("change", () => degisti(k));
@@ -3015,7 +3030,7 @@
     };
     const adres = el("input", { class: "girdi", placeholder: "ornek.com", "aria-label": t("Site adresi"), autocomplete: "off",
       inputmode: "url", autocapitalize: "off", autocorrect: "off", spellcheck: "false", enterkeyhint: "next" });
-    const kod = el("input", { class: "girdi es-aralikli", placeholder: "K7Q4-M2XD", "aria-label": t("Kod"), autocomplete: "off", maxlength: 12,
+    const kod = el("input", { class: "girdi es-aralikli", placeholder: "K7Q4-M2XD", "aria-label": t("Kod"), autocomplete: "off", maxlength: 16,
       autocapitalize: "characters", autocorrect: "off", spellcheck: "false", enterkeyhint: "go" });
     // Sayfanın gösterdiği "adres · KOD" satırı bir kerede yapıştırılabilir:
     // adres ve kod kendi kutularına ayrılır.
