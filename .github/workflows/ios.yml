@@ -134,7 +134,7 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           if [ "$rc" -ne 0 ]; then
-            ERR_MSG="$(grep -B 1 -A 4 -E 'error:|fatal error:|Multiple commands' /tmp/xcodebuild.log | tail -n 30 | tr '\n' ' ' | head -c 3500)"
+            ERR_MSG="$(grep -B 1 -A 12 -E 'Undefined symbols|error:|fatal error:|Multiple commands' /tmp/xcodebuild.log | tail -n 35 | tr '\n' ' ' | head -c 3500)"
             if [ -z "${ERR_MSG}" ]; then
               ERR_MSG="$(tail -n 25 /tmp/xcodebuild.log | tr '\n' ' ' | head -c 3500)"
             fi
