@@ -134,7 +134,11 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           if [ "$rc" -ne 0 ]; then
-            tail -n 50 /tmp/xcodebuild.log | grep -v '^$' | tail -n 30 | while IFS= read -r line; do echo "::error::${line}"; done
+            ERR_MSG="$(grep -E 'error:|fatal error:|Command .* failed|BUILD FAILED' /tmp/xcodebuild.log | tail -n 25 | tr '\n' ' ' | head -c 3500)"
+            if [ -z "${ERR_MSG}" ]; then
+              ERR_MSG="$(tail -n 25 /tmp/xcodebuild.log | tr '\n' ' ' | head -c 3500)"
+            fi
+            echo "::error::${ERR_MSG}"
             exit "$rc"
           fi
           mkdir -p "${RUNNER_TEMP}/ipa-stage/Payload" dist-ios
