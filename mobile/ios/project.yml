@@ -1,0 +1,26 @@
+name: AND
+options:
+  bundleIdPrefix: org.andcommunity
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  AND:
+    type: application
+    platform: iOS
+    sources:
+      - path: AndApp
+    info:
+      path: AndApp/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.andcommunity.and
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_BITCODE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+    dependencies:
+      - framework: Frameworks/AndMobile.xcframework
+        embed: true

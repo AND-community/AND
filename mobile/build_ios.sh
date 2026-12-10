@@ -18,11 +18,13 @@ if ! command -v gomobile >/dev/null 2>&1; then
 fi
 
 echo "[1/2] Go çekirdeği iOS AndMobile.xcframework kütüphanesine derleniyor..."
+IOS_TARGET="${IOS_TARGET:-ios}"
+LDFLAGS="${AND_IOS_LDFLAGS:--s -w -checklinkname=0}"
 (
   cd "$KOK"
   go get -tool golang.org/x/mobile/cmd/gobind
   go get golang.org/x/mobile/bind
-  gomobile bind -target=ios -ldflags="-s -w" -o "$HEDEF/AndMobile.xcframework" ./mobile
+  gomobile bind -target="${IOS_TARGET}" -ldflags="${LDFLAGS}" -o "$HEDEF/AndMobile.xcframework" ./mobile
 )
 
 echo "[2/2] AndMobile.xcframework oluşturuldu: $HEDEF/AndMobile.xcframework"
