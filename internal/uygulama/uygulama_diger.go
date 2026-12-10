@@ -1,10 +1,10 @@
-//go:build !windows
+//go:build !windows && !linux && !darwin
 
 package uygulama
 
 import "errors"
 
-var errDesteklenmiyor = errors.New("bu özellik yalnızca Windows'ta desteklenir")
+var errDesteklenmiyor = errors.New("bu özellik yalnızca Windows, Linux ve macOS'ta desteklenir")
 
 func UygulamaKimligiAyarla()         {}
 func Destekli() bool                 { return false }

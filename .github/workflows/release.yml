@@ -162,7 +162,112 @@ jobs:
               ./cmd/and-kur
             git checkout -- cmd/and-kur/paket.zip
           else
+            if [ "${OS}" = "darwin" ]; then
+              APP="${PAKET}/AND.app/Contents"
+              mkdir -p "${APP}/MacOS" "${APP}/Resources"
+              cp "${PAKET}/and" "${APP}/MacOS/and"
+              cp "${PAKET}/andmod" "${APP}/MacOS/andmod"
+              chmod 755 "${APP}/MacOS/and" "${APP}/MacOS/andmod"
+              cp internal/masaustu/web/logo.png "${APP}/Resources/and.png"
+              VER_CLEAN="${GITHUB_REF_NAME#v}"
+              cat > "${APP}/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>AND</string>
+  <key>CFBundleDisplayName</key><string>AND</string>
+  <key>CFBundleIdentifier</key><string>org.andcommunity.and</string>
+  <key>CFBundleVersion</key><string>${VER_CLEAN}</string>
+  <key>CFBundleShortVersionString</key><string>${VER_CLEAN}</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleExecutable</key><string>and</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>AND Eklenti Paketi</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSItemContentTypes</key><array><string>org.andcommunity.plugin</string></array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.andcommunity.plugin</string>
+      <key>UTTypeDescription</key><string>AND Eklenti Paketi</string>
+      <key>UTTypeConformsTo</key><array><string>public.zip-archive</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key><array><string>and</string></array>
+        <key>public.mime-type</key><array><string>application/vnd.and.plugin</string></array>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>AND Web Login</string>
+      <key>CFBundleURLSchemes</key><array><string>and</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>
+EOF
+            fi
             tar -czf "${PAKET}.tar.gz" "${PAKET}"
+            if [ "${OS}" = "linux" ]; then
+              DEB_ARCH="${ARCH}"
+              DEB_DIR="deb-${ARCH}"
+              VER_CLEAN="${GITHUB_REF_NAME#v}"
+              mkdir -p "${DEB_DIR}/DEBIAN" "${DEB_DIR}/usr/bin" \
+                "${DEB_DIR}/usr/share/applications" \
+                "${DEB_DIR}/usr/share/mime/packages" \
+                "${DEB_DIR}/usr/share/icons/hicolor/256x256/apps"
+              install -m 755 "${PAKET}/and" "${DEB_DIR}/usr/bin/and"
+              install -m 755 "${PAKET}/andmod" "${DEB_DIR}/usr/bin/andmod"
+              install -m 644 internal/masaustu/web/logo.png "${DEB_DIR}/usr/share/icons/hicolor/256x256/apps/and.png"
+              cat > "${DEB_DIR}/usr/share/applications/and.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=AND
+Comment=Peer-to-peer network without a central server
+Exec=/usr/bin/and --masaustu %u
+Icon=and
+Terminal=false
+Categories=Network;Chat;
+MimeType=application/vnd.and.plugin;x-scheme-handler/and;
+EOF
+              cat > "${DEB_DIR}/usr/share/mime/packages/and-eklenti.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.and.plugin">
+    <comment>AND Eklenti Paketi</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.and"/>
+  </mime-type>
+</mime-info>
+EOF
+              cat > "${DEB_DIR}/DEBIAN/control" <<EOF
+Package: and-community
+Version: ${VER_CLEAN}
+Section: net
+Priority: optional
+Architecture: ${DEB_ARCH}
+Maintainer: AND Community <https://github.com/AND-community/AND>
+Description: Peer-to-peer network without a central server
+ Portable P2P forum, sites, direct messages, and sandboxed .and plugins.
+EOF
+              cat > "${DEB_DIR}/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+command -v update-mime-database >/dev/null 2>&1 && update-mime-database /usr/share/mime || true
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/share/applications || true
+EOF
+              chmod 755 "${DEB_DIR}/DEBIAN/postinst"
+              dpkg-deb --build "${DEB_DIR}" "AND-${{ github.ref_name }}-linux-${ARCH}.deb"
+            fi
           fi
 
       - name: Artifact yükle
@@ -175,6 +280,7 @@ jobs:
             and-plugin-*
             AND-*.zip
             AND-*.tar.gz
+            AND-*.deb
             AND-*-kurulum.exe
           if-no-files-found: ignore
 

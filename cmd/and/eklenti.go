@@ -165,6 +165,11 @@ func eklentiKomutu(args []string, in io.Reader, out io.Writer) error {
 			return kullanim("veri", "temizle", yer(dil.T("ad")), "[-e]")
 		}
 		return eklentiVeriTemizleKomutu(b.konum[1], b.evet, in, out)
+	case "guncelle", "güncelle", "update":
+		if len(b.konum) != 1 {
+			return kullanim("guncelle", yer(dil.T("ad")), "[-e]", "[--anahtar-degisimi-evet]")
+		}
+		return eklentiGuncelle(b.konum[0], b, in, out)
 	case "yardim", "yardım", "help", "-h", "--help":
 		_, err := io.WriteString(out, eklentiYardimi())
 		return err
@@ -213,6 +218,7 @@ func eklentiYardimi() string {
 		satir(k("anahtar", "["+yer(dil.T("anahtar.key"))+"]"), dil.T("yeni Ed25519 eklenti imza anahtarı üretir")),
 		satir(k("imzala", yer(dil.T("dosya.and")), yer(dil.T("anahtar.key"))), dil.T("hazır bir .and paketini imzalar")),
 		satir(k("veri", "temizle", yer(dil.T("ad"))), dil.T("eklentinin /data klasörünü temizler")),
+		satir(k("guncelle", yer(dil.T("ad"))), dil.T("eklentiyi update_url üzerinden günceller")),
 		"",
 		dil.T("Eklenti paketi: taşınabilir .and paketi (plugin.json + plugin.wasm) ya da plugin.json ile and-plugin-<ad>[.exe] taşıyan bir klasör, .zip ya da .tar.gz."),
 		dil.T("Ayrıntılar: PLUGINS.md (İngilizce), EKLENTILER.md (Türkçe)"),
@@ -625,6 +631,51 @@ func eklentiVeriTemizleKomutu(ad string, evet bool, in io.Reader, out io.Writer)
 		return err
 	}
 	fmt.Fprintln(out, "✓ "+dil.F("%s verileri temizlendi.", ad))
+	return nil
+}
+
+func eklentiGuncelle(ad string, b eklentiBayraklari, in io.Reader, out io.Writer) error {
+	dir, err := eklentiVeriDizini()
+	if err != nil {
+		return err
+	}
+	kb, ok := pluginmgr.Kurulumlar(dir)[ad]
+	if !ok {
+		return errors.New(dil.F("%s adlı dışarıdan kurulmuş bir eklenti yok (liste: %s)", ad, pluginmgr.Komut("liste")))
+	}
+	if strings.TrimSpace(kb.UpdateURL) == "" {
+		return errors.New(dil.T("Bu eklenti için güncelleme adresi (update_url) tanımlı değil."))
+	}
+	p, err := pluginmgr.Hazirla(kb.UpdateURL, pluginmgr.KullaniciDizini(dir), "")
+	if err != nil {
+		return err
+	}
+	defer p.Kapat()
+	if p.Manifest.Name != kb.Ad {
+		return errors.New(dil.F("Güncelleme paketindeki eklenti adı eşleşmiyor (%s).", p.Manifest.Name))
+	}
+	if p.Ozet == kb.Ozet && p.Manifest.Version == kb.Surum && (kb.ArsivOzeti == "" || p.ArsivOzeti == kb.ArsivOzeti) {
+		fmt.Fprintln(out, "✓ "+dil.F("%s zaten güncel (v%s).", kb.Ad, strings.TrimPrefix(kb.Surum, "v")))
+		return nil
+	}
+	p.AnahtarDegisimiIzinli = b.anahtarDegisimi
+	paketOzeti(out, p)
+	fmt.Fprintln(out)
+	if tofu := pluginmgr.TOFUHatasi(dir, p); tofu != "" {
+		if !b.anahtarDegisimi {
+			return errors.New(tofu + " " + dil.T("Güvenlik için güncelleme durduruldu."))
+		}
+		fmt.Fprintln(out, "! "+tofu)
+	}
+	if !b.evet && !onayla(in, out, dil.T("Kurulsun mu?")) {
+		fmt.Fprintln(out, dil.T("Kurulmadı."))
+		return nil
+	}
+	yeni, _, err := pluginmgr.Kur(dir, p)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "✓ "+dil.F("%s güncellendi: %s", yeni.Ad, filepath.Join(pluginmgr.KullaniciDizini(dir), yeni.Ad)))
 	return nil
 }
 

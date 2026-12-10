@@ -255,6 +255,54 @@ func (u *Uygulama) paketAdres(w http.ResponseWriter, r *http.Request, _ *cekirde
 	jsonYaz(w, map[string]any{"paket": aday.onizleme})
 }
 
+func (u *Uygulama) eklentiGuncelleDenetle(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	var istek struct {
+		Ad string `json:"ad"`
+	}
+	if jsonOku(r, &istek) != nil || strings.TrimSpace(istek.Ad) == "" {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	kb, ok := pluginmgr.Kurulumlar(u.dir)[istek.Ad]
+	if !ok {
+		hataYaz(w, http.StatusNotFound, "")
+		return
+	}
+	if strings.TrimSpace(kb.UpdateURL) == "" {
+		hataYaz(w, http.StatusBadRequest, dil.T("Bu eklenti için güncelleme adresi (update_url) tanımlı değil."))
+		return
+	}
+
+	p, err := pluginmgr.Hazirla(kb.UpdateURL, pluginmgr.KullaniciDizini(u.dir), "")
+	if err != nil {
+		hataYaz(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if p.Manifest.Name != kb.Ad {
+		_ = p.Kapat()
+		hataYaz(w, http.StatusBadRequest, dil.F("Güncelleme paketindeki eklenti adı eşleşmiyor (%s).", p.Manifest.Name))
+		return
+	}
+	etiket := p.Manifest.Label
+	if etiket == "" {
+		etiket = kb.Ad
+	}
+	if p.Ozet == kb.Ozet && p.Manifest.Version == kb.Surum && (kb.ArsivOzeti == "" || p.ArsivOzeti == kb.ArsivOzeti) {
+		_ = p.Kapat()
+		jsonYaz(w, map[string]any{
+			"guncel": true,
+			"mesaj":  dil.F("%s zaten güncel (v%s).", pluginui.Safe(etiket), strings.TrimPrefix(kb.Surum, "v")),
+		})
+		return
+	}
+	aday := u.yeniAdayOlustur(p)
+	u.paketler.yerlestir(aday)
+	jsonYaz(w, map[string]any{
+		"guncel": false,
+		"paket":  aday.onizleme,
+	})
+}
+
 func (u *Uygulama) paketBekleyen(w http.ResponseWriter, _ *http.Request, _ *cekirdek) {
 	u.paketler.mu.Lock()
 	var oz *paketOnizleme

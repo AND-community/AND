@@ -33,7 +33,12 @@ import (
 	"time"
 
 	"github.com/lucian95511/and/arayuz"
+	"github.com/lucian95511/and/internal/uygulama"
 )
+
+func init() {
+	uygulama.SimgeKaydet(LogoBaytlari)
+}
 
 //go:embed web
 var webDosyalari embed.FS

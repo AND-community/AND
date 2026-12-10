@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -313,5 +315,63 @@ func TestEklentiKomutu_ImzaVeVeriYonetimi(t *testing.T) {
 	icermeli(t, kCikti, "✓ imzali_cli kaldırıldı.", "✓ imzali_cli verileri temizlendi.")
 	if b, _, _ := wasmeklenti.VeriBoyutu(dir, "imzali_cli"); b != 0 {
 		t.Fatalf("--veri sonrası veri boyutu = %d", b)
+	}
+}
+
+func TestEklentiKomutu_UpdateURL(t *testing.T) {
+	dir := eklentiTestOrtami(t)
+	anahtar := filepath.Join(t.TempDir(), "u.key")
+	if _, _, err := pluginmgr.AnahtarUret(anahtar); err != nil {
+		t.Fatal(err)
+	}
+
+	proje := t.TempDir()
+	var guncelBayt []byte
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/app.and" {
+			_, _ = w.Write(guncelBayt)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	t.Cleanup(pluginmgr.DenemeIndirmeIstemcisi(srv.Client()))
+
+	yazManifest := func(surum string) {
+		m := `{"name":"oto_cli","label":"Oto CLI","version":"` + surum + `","ui":1,"update_url":"` + srv.URL + `/app.and"}`
+		_ = os.WriteFile(filepath.Join(proje, "plugin.json"), []byte(m), 0o644)
+	}
+	yazManifest("1.0.0")
+	_ = os.WriteFile(filepath.Join(proje, "plugin.wasm"), []byte{0x00, 'a', 's', 'm', 0x01, 0x00, 0x00, 0x00}, 0o644)
+
+	p1 := filepath.Join(t.TempDir(), "oto1.and")
+	if _, err := eklentiCalistir(t, "", "paketle", proje, "-o", p1, "--imzala", anahtar); err != nil {
+		t.Fatal(err)
+	}
+	guncelBayt, _ = os.ReadFile(p1)
+	if _, err := eklentiCalistir(t, "", "kur", "-e", p1); err != nil {
+		t.Fatal(err)
+	}
+
+	g1, err := eklentiCalistir(t, "", "guncelle", "oto_cli")
+	if err != nil {
+		t.Fatalf("guncelle 1: %v", err)
+	}
+	icermeli(t, g1, "zaten güncel")
+
+	yazManifest("1.2.0")
+	p2 := filepath.Join(t.TempDir(), "oto2.and")
+	if _, err := eklentiCalistir(t, "", "paketle", proje, "-o", p2, "--imzala", anahtar); err != nil {
+		t.Fatal(err)
+	}
+	guncelBayt, _ = os.ReadFile(p2)
+
+	g2, err := eklentiCalistir(t, "", "guncelle", "oto_cli", "-e")
+	if err != nil {
+		t.Fatalf("guncelle 2: %v", err)
+	}
+	icermeli(t, g2, "✓ oto_cli güncellendi")
+	if k := pluginmgr.Kurulumlar(dir)["oto_cli"]; k.Surum != "1.2.0" {
+		t.Fatalf("güncellenen sürüm = %+v", k)
 	}
 }

@@ -63,6 +63,16 @@ var indirmeIstemcisi = &http.Client{
 	},
 }
 
+// DenemeIndirmeIstemcisi, testlerde HTTPS paket indirme istemcisini geçici
+// olarak değiştirir ve eski durumuna döndüren işlevi döner.
+func DenemeIndirmeIstemcisi(c *http.Client) func() {
+	eski := indirmeIstemcisi
+	if c != nil {
+		indirmeIstemcisi = c
+	}
+	return func() { indirmeIstemcisi = eski }
+}
+
 var adDeseni = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$`)
 
 // GecerliAd, bir eklenti adının (manifest'teki name) kurulabilir olup
@@ -272,6 +282,14 @@ func (p *Paket) denetle(acik string) error {
 		}
 	}
 	sanitizeManifest(&m)
+	if uRaw := strings.TrimSpace(m.UpdateURL); uRaw != "" {
+		if u, uerr := url.Parse(uRaw); uerr != nil || u.Scheme != "https" || u.Host == "" {
+			p.Uyarilar = append(p.Uyarilar, dil.T("plugin.json içindeki update_url yok sayıldı (yalnızca https desteklenir)"))
+			m.UpdateURL = ""
+		} else {
+			m.UpdateURL = u.String()
+		}
+	}
 	p.Manifest = m
 	p.ManifestOzeti = baytOzeti(ham)
 	if len(bilinmeyen) > 0 {

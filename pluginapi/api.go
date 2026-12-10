@@ -50,6 +50,10 @@ type Manifest struct {
 	// yoksa eklenti terminalde açılır. Yeni özellikleri (ör. sürüm 2'nin menüsü)
 	// isteğe bağlı kullanan eklenti 1 yazar ve Merhaba.Surum'a bakar.
 	UI int `json:"ui,omitempty"`
+	// UpdateURL, topluluk eklentilerinin yeni sürümleri için isteğe bağlı
+	// HTTPS indirme adresidir (eklenti güncellemeleri mevcut imza anahtarı
+	// sabitlemesi / TOFU ile doğrulanır).
+	UpdateURL string `json:"update_url,omitempty"`
 }
 
 type IdentityInfo struct {

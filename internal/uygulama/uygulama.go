@@ -1,14 +1,74 @@
 package uygulama
 
-// uygulama.go — AND'ı işletim sisteminde tam bir masaüstü uygulaması
-// (kurulum dizini, Başlat menüsü / masaüstü kısayolları, başlangıçta açma,
-// program kaldırma ve sürüm yenileme) olarak yöneten paket. Windows dışındaki
-// sistemlerde Destekli() false döner.
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+)
 
-// AppUserModelID, Windows görev çubuğu ve bildirimlerinin AND penceresini
-// Başlat Menüsü/Masaüstü kısayollarıyla doğru gruplaması için kullanılan
-// uygulama kimliğidir.
+// uygulama.go — AND'ı işletim sisteminde tam bir masaüstü uygulaması
+// (kurulum dizini, uygulama menüsü / masaüstü kısayolları, başlangıçta açma,
+// program kaldırma ve sürüm yenileme) olarak yöneten paket.
+
+// AppUserModelID, görev çubuğu ve bildirimlerin AND penceresini
+// uygulama kısayollarıyla doğru eşlemesi için kullanılan uygulama kimliğidir.
 const AppUserModelID = "AND.Community.AND"
+
+var (
+	simgeMu    sync.RWMutex
+	simgeGetir func() []byte
+)
+
+// SimgeKaydet, masaüstü simge (PNG) sağlayıcısını kaydeder (döngüsel bağımlılık olmadan).
+func SimgeKaydet(f func() []byte) {
+	simgeMu.Lock()
+	simgeGetir = f
+	simgeMu.Unlock()
+}
+
+func simgeBaytlari() []byte {
+	simgeMu.RLock()
+	f := simgeGetir
+	simgeMu.RUnlock()
+	if f == nil {
+		return nil
+	}
+	return f()
+}
+
+func dosyaKopyala(kaynak, hedef string, kip os.FileMode) error {
+	in, err := os.Open(kaynak)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if err := os.MkdirAll(filepath.Dir(hedef), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(hedef), ".kopya-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpYol := tmp.Name()
+	_, kErr := io.Copy(tmp, in)
+	if cErr := tmp.Close(); kErr == nil {
+		kErr = cErr
+	}
+	if kErr != nil {
+		_ = os.Remove(tmpYol)
+		return kErr
+	}
+	if err := os.Chmod(tmpYol, kip); err != nil {
+		_ = os.Remove(tmpYol)
+		return err
+	}
+	if err := os.Rename(tmpYol, hedef); err != nil {
+		_ = os.Remove(tmpYol)
+		return err
+	}
+	return nil
+}
 
 // DurumBilgisi, AND masaüstü uygulamasının sistemdeki kurulum durumudur.
 type DurumBilgisi struct {

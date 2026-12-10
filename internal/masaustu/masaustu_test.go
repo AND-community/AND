@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -417,29 +418,35 @@ func TestOlaylar_Akis(t *testing.T) {
 // bire bir aynı olmalı (yoksa metin çevrilmeden görünür ya da kullanılmayan
 // bir çeviri kalır).
 func TestArayuzMetinleri(t *testing.T) {
-	js, err := webDosyalari.ReadFile("web/uygulama.js")
-	if err != nil {
-		t.Fatal(err)
+	dosyalar, err := fs.Glob(webDosyalari, "web/*.js")
+	if err != nil || len(dosyalar) == 0 {
+		t.Fatalf("web/*.js bulunamadı: %v", err)
 	}
 	re := regexp.MustCompile(`\b(?:t|tf|tb|K)\("((?:[^"\\]|\\.)*)"`)
 	jsde := map[string]bool{}
-	for _, m := range re.FindAllStringSubmatch(string(js), -1) {
-		s, err := strconv.Unquote(`"` + m[1] + `"`)
+	for _, ad := range dosyalar {
+		js, err := webDosyalari.ReadFile(ad)
 		if err != nil {
-			t.Fatalf("%q: %v", m[1], err)
+			t.Fatal(err)
 		}
-		jsde[s] = true
+		for _, m := range re.FindAllStringSubmatch(string(js), -1) {
+			s, err := strconv.Unquote(`"` + m[1] + `"`)
+			if err != nil {
+				t.Fatalf("%s: %q: %v", ad, m[1], err)
+			}
+			jsde[s] = true
+		}
 	}
 	listede := map[string]bool{}
 	for _, s := range arayuzKaynaklari {
 		listede[s] = true
 		if !jsde[s] {
-			t.Errorf("metinler.go'da var, uygulama.js'de yok: %q", s)
+			t.Errorf("metinler.go'da var, web/*.js'de yok: %q", s)
 		}
 	}
 	for s := range jsde {
 		if !listede[s] {
-			t.Errorf("uygulama.js'de var, metinler.go'da yok: %q (metinler.go'yu yeniden üret)", s)
+			t.Errorf("web/*.js'de var, metinler.go'da yok: %q (metinler.go'yu yeniden üret)", s)
 		}
 	}
 }
@@ -447,10 +454,19 @@ func TestArayuzMetinleri(t *testing.T) {
 // TestArayuzHTMLYorumlamaz: ağdan gelen içerik yalnızca metin düğümü olarak
 // yazılır; HTML yorumlayan API'ler arayüzde hiç kullanılmamalı.
 func TestArayuzHTMLYorumlamaz(t *testing.T) {
-	js, _ := webDosyalari.ReadFile("web/uygulama.js")
-	for _, yasak := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "srcdoc"} {
-		if bytes.Contains(js, []byte(yasak)) {
-			t.Errorf("uygulama.js %q kullanıyor", yasak)
+	dosyalar, err := fs.Glob(webDosyalari, "web/*.js")
+	if err != nil || len(dosyalar) == 0 {
+		t.Fatalf("web/*.js bulunamadı: %v", err)
+	}
+	for _, ad := range dosyalar {
+		js, err := webDosyalari.ReadFile(ad)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, yasak := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "srcdoc"} {
+			if bytes.Contains(js, []byte(yasak)) {
+				t.Errorf("%s %q kullanıyor", ad, yasak)
+			}
 		}
 	}
 }

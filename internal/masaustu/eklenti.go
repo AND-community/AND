@@ -51,6 +51,9 @@ type eklentiBilgisi struct {
 	YayinciParmakIzi string      `json:"yayinciParmakIzi,omitempty"`
 	VeriBoyutu       int64       `json:"veriBoyutu,omitempty"`
 	VeriDosyaSayisi  int         `json:"veriDosyaSayisi,omitempty"`
+	Calisiyor        bool        `json:"calisiyor,omitempty"`
+	BellekBayt       uint64      `json:"bellekBayt,omitempty"`
+	GuncellemeAdresi string      `json:"guncellemeAdresi,omitempty"`
 	Simge            string      `json:"simge,omitempty"`
 	Izinler          []izinOzeti `json:"izinler,omitempty"`
 	// Kategori, eklentinin bölümünün etkin dildeki başlığıdır (bkz.
@@ -133,6 +136,10 @@ func (u *Uygulama) eklentiListesi(w http.ResponseWriter, _ *http.Request, d *cek
 			if kb, ok := p.KurulumBilgisi(); ok {
 				bilgi.Imzali = kb.Imzali
 				bilgi.YayinciParmakIzi = pluginmgr.AnahtarParmakIzi(kb.YayinciAnahtari)
+				bilgi.GuncellemeAdresi = kb.UpdateURL
+			}
+			if bilgi.GuncellemeAdresi == "" {
+				bilgi.GuncellemeAdresi = p.Manifest.UpdateURL
 			}
 			bilgi.Simge = pluginmgr.SimgeDataURI(filepath.Dir(p.ExePath))
 		}
@@ -140,6 +147,14 @@ func (u *Uygulama) eklentiListesi(w http.ResponseWriter, _ *http.Request, d *cek
 			vb, vs, _ := wasmeklenti.VeriBoyutu(u.dir, p.Name())
 			bilgi.VeriBoyutu = vb
 			bilgi.VeriDosyaSayisi = vs
+		}
+		if oz, calisiyor := u.calisanOturum(p.Name()); calisiyor {
+			bilgi.Calisiyor = true
+			if oz.Tur == oturumArayuz {
+				if ao := u.arayuz.bul(oz.ID); ao != nil && ao.wasmBellek != nil {
+					bilgi.BellekBayt = ao.wasmBellek.Load()
+				}
+			}
 		}
 		liste = append(liste, bilgi)
 	}
@@ -429,6 +444,49 @@ func (u *Uygulama) eklentiVeriTemizle(w http.ResponseWriter, r *http.Request, d 
 		"tamam":      true,
 		"veriBoyutu": 0,
 		"mesaj":      dil.F("%s verileri temizlendi.", etiketi(*pl)),
+	})
+}
+
+func (u *Uygulama) eklentiYenidenBaslat(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	var istek struct {
+		Ad string `json:"ad"`
+	}
+	if jsonOku(r, &istek) != nil || strings.TrimSpace(istek.Ad) == "" {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	d.mu.Lock()
+	var pl *pluginmgr.Plugin
+	for i := range d.eklentiler {
+		if d.eklentiler[i].Name() == istek.Ad && d.eklentiler[i].Enabled {
+			p := d.eklentiler[i]
+			pl = &p
+			break
+		}
+	}
+	d.mu.Unlock()
+	if pl == nil {
+		hataYaz(w, http.StatusNotFound, "")
+		return
+	}
+	gomulu := d.GomuluEklentiler != nil && d.GomuluEklentiler[pl.Name()] != nil
+	if !gomulu {
+		if err := pluginmgr.Dogrula(*pl); err != nil {
+			hataYaz(w, http.StatusConflict, err.Error())
+			return
+		}
+	}
+	u.eklentiDurdurBekle(pl.Name())
+	oz, err := u.icerideBaslat(d, *pl, kendiligindenSutun, kendiligindenSatir)
+	if err != nil {
+		hataYaz(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	jsonYaz(w, map[string]any{
+		"acildi": true,
+		"oturum": oz.ID,
+		"tur":    oz.Tur,
+		"mesaj":  dil.F("%s yeniden başlatıldı.", etiketi(*pl)),
 	})
 }
 

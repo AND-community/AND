@@ -53,6 +53,7 @@ type Kurulum struct {
 	ArsivOzeti      string            `json:"arsiv_sha256,omitempty"`
 	Imzali          bool              `json:"imzali,omitempty"`
 	YayinciAnahtari string            `json:"yayinci_anahtari,omitempty"`
+	UpdateURL       string            `json:"update_url,omitempty"`
 	Kaynak          string            `json:"kaynak,omitempty"`
 	Zaman           time.Time         `json:"kuruldu"`
 }
@@ -202,6 +203,7 @@ func Kur(dataDir string, p *Paket) (k Kurulum, guncelleme bool, err error) {
 		ArsivOzeti:      p.ArsivOzeti,
 		Imzali:          p.Imzali,
 		YayinciAnahtari: p.YayinciAnahtari,
+		UpdateURL:       p.Manifest.UpdateURL,
 		Kaynak:          p.Kaynak,
 		Zaman:           time.Now().UTC(),
 	}
@@ -429,7 +431,7 @@ var ingilizceKomutlar = map[string]string{
 	"eklenti": "plugin", "liste": "list", "kur": "install", "kaldir": "remove",
 	"dogrula": "check", "yeni": "new", "paketle": "pack",
 	"anahtar": "keygen", "imzala": "sign", "veri": "data", "temizle": "clear",
-	"yardim": "help",
+	"guncelle": "update", "yardim": "help",
 }
 
 // Komut, bir "and eklenti" komutunun arayüz dilindeki yazılışıdır: Türkçede

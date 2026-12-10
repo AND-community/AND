@@ -84,7 +84,7 @@ jobs:
           go get -tool golang.org/x/mobile/cmd/gobind
           go get golang.org/x/mobile/bind
 
-          LDFLAGS="-checklinkname=0 -X github.com/lucian95511/and/internal/updater.Derleme=${GITHUB_SHA} -X github.com/lucian95511/and/internal/updater.GitHubRepo=${GITHUB_REPOSITORY}"
+          LDFLAGS="-s -w -checklinkname=0 -X github.com/lucian95511/and/internal/updater.Derleme=${GITHUB_SHA} -X github.com/lucian95511/and/internal/updater.GitHubRepo=${GITHUB_REPOSITORY}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME}"
             LDFLAGS="${LDFLAGS} -X github.com/lucian95511/and/internal/updater.Version=${VERSION}"
@@ -118,11 +118,31 @@ jobs:
             exit "$rc"
           fi
 
+      - name: Yayın imza anahtarını hazırla (varsa)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ]; then
+            umask 077
+            KEYSTORE_PATH="${RUNNER_TEMP}/and-release.jks"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${KEYSTORE_PATH}"
+            echo "AND_RELEASE_STORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "AND_RELEASE_STORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "AND_RELEASE_KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> "$GITHUB_ENV"
+            echo "AND_RELEASE_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "Kalıcı Android release imzası etkin."
+          else
+            echo "::notice::ANDROID_KEYSTORE_BASE64 sırrı tanımlı değil; önbelleklenen geliştirme anahtarıyla imzalı release APK üretiliyor."
+          fi
+
       - name: Android APK derle
         working-directory: mobile/android
         run: |
           set +e
-          gradle assembleDebug -PandVersionCode="${AND_VERSION_CODE}" -PandVersionName="${AND_VERSION_NAME}" --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+          gradle assembleRelease -PandVersionCode="${AND_VERSION_CODE}" -PandVersionName="${AND_VERSION_NAME}" --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
           rc=${PIPESTATUS[0]}
           set -e
           if [ "$rc" -ne 0 ]; then
@@ -135,7 +155,7 @@ jobs:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           mkdir -p dist-android
-          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk dist-android/AND-android.apk
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk dist-android/AND-android.apk
           (cd dist-android && sha256sum AND-android.apk > SHA256SUMS.txt && cp SHA256SUMS.txt AND-android-SHA256SUMS.txt)
           if [[ "${GITHUB_REF}" == refs/tags/v* ]] && [ -f ".github/update-signing-pubkey.hex" ]; then
             if [ -z "${UPDATE_SIGNING_KEY}" ]; then

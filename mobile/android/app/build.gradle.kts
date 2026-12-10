@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -18,9 +20,34 @@ android {
         versionName = andVersionName
     }
 
+    val releaseStorePath = System.getenv("AND_RELEASE_STORE_FILE")
+        ?: (findProperty("andReleaseStoreFile") as String?)
+    val releaseStoreFile = releaseStorePath?.takeIf { it.isNotBlank() }?.let { File(it) }
+    val hasReleaseSigning = releaseStoreFile?.isFile == true
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = System.getenv("AND_RELEASE_STORE_PASSWORD")
+                    ?: (findProperty("andReleaseStorePassword") as String?) ?: ""
+                keyAlias = System.getenv("AND_RELEASE_KEY_ALIAS")
+                    ?: (findProperty("andReleaseKeyAlias") as String?) ?: ""
+                keyPassword = System.getenv("AND_RELEASE_KEY_PASSWORD")
+                    ?: (findProperty("andReleaseKeyPassword") as String?) ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

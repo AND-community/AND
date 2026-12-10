@@ -1,8 +1,7 @@
-//go:build !windows && !linux
+//go:build !windows && !linux && !darwin
 
 package uygulama
 
-// UzantiKaydet ve UzantiSil, Windows ve Linux dışındaki sistemlerde şimdilik
-// etkisizdir (.and paketleri uygulama içinden doğrudan seçilebilir).
+// UzantiKaydet ve UzantiSil, desteklenmeyen platformlarda boş işlemdir.
 func UzantiKaydet(string) error { return nil }
 func UzantiSil() error          { return nil }

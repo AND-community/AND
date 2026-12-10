@@ -20,10 +20,14 @@ import (
 )
 
 func ornekAndPaketiUret(t *testing.T, ad, etiket string) (string, string) {
-	return ornekAndPaketiUretImzali(t, ad, etiket, "")
+	return ornekAndPaketiUretAyarli(t, ad, etiket, "1.0.0", "", "")
 }
 
 func ornekAndPaketiUretImzali(t *testing.T, ad, etiket, anahtarYolu string) (string, string) {
+	return ornekAndPaketiUretAyarli(t, ad, etiket, "1.0.0", "", anahtarYolu)
+}
+
+func ornekAndPaketiUretAyarli(t *testing.T, ad, etiket, surum, updateURL, anahtarYolu string) (string, string) {
 	t.Helper()
 	goBin, err := exec.LookPath("go")
 	if err != nil {
@@ -43,7 +47,11 @@ func ornekAndPaketiUretImzali(t *testing.T, ad, etiket, anahtarYolu string) (str
 	if sum, err := os.ReadFile(filepath.Join(repoKok, "go.sum")); err == nil {
 		_ = os.WriteFile(filepath.Join(proje, "go.sum"), sum, 0o644)
 	}
-	manifest := `{"name":"` + ad + `","label":"` + etiket + `","version":"1.0.0","author":"Topluluk","ui":1}`
+	manifest := `{"name":"` + ad + `","label":"` + etiket + `","version":"` + surum + `","author":"Topluluk","ui":1`
+	if updateURL != "" {
+		manifest += `,"update_url":"` + updateURL + `"`
+	}
+	manifest += `}`
 	if err := os.WriteFile(filepath.Join(proje, "plugin.json"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -328,5 +336,92 @@ func TestPaket_ImzaTOFUveVeriTemizle(t *testing.T) {
 	}
 	if b, _, _ := wasmeklenti.VeriBoyutu(d.u.dir, "imzali_ui"); b != 0 {
 		t.Fatalf("veriSil sonrası boyut = %d", b)
+	}
+}
+
+func TestPaket_GuncelleDenetleVeYenidenBaslat(t *testing.T) {
+	onceki := dil.Etkin()
+	dil.Ayarla("tr")
+	t.Cleanup(func() { dil.Ayarla(onceki) })
+
+	var sunulan []byte
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/oto.and" {
+			_, _ = w.Write(sunulan)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	t.Cleanup(pluginmgr.DenemeIndirmeIstemcisi(srv.Client()))
+
+	p1, _ := ornekAndPaketiUretAyarli(t, "oto_ui", "Oto UI", "1.0.0", srv.URL+"/oto.and", "")
+	sunulan, _ = os.ReadFile(p1)
+
+	d := yeniDeneme(t)
+	t.Cleanup(func() { d.u.arayuz.hepsiniDurdur() })
+	sn, err := pluginapitest.Yeni().Ornek().Baslat(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sn.Kapat()
+	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{
+		APIAdresi: sn.Adres,
+		EklentiAnahtari: func(_ string, _ []string) (string, func(), error) {
+			return sn.Anahtar, func() {}, nil
+		},
+	}))
+
+	// Kur
+	r := httptest.NewRequest(http.MethodPost, "/api/eklenti/paket/adres", strings.NewReader(`{"adres":"`+srv.URL+`/oto.and"}`))
+	r.Host = d.u.sv.adres
+	r.AddCookie(&http.Cookie{Name: cerezAdi, Value: d.u.sv.oturum})
+	r.Header.Set(istekBasligi, "1")
+	w := httptest.NewRecorder()
+	d.u.sv.srv.Handler.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("paket adres = %d %s", w.Code, w.Body.String())
+	}
+	oz1 := jsonCoz(t, w)["paket"].(map[string]any)
+	if w := d.gonder("/api/eklenti/paket/onayla", map[string]any{"id": oz1["id"], "onay": true}); w.Code != http.StatusOK {
+		t.Fatalf("onay 1 = %d %s", w.Code, w.Body.String())
+	}
+
+	// Başlat -> Çalışıyor ve BellekBayt görünmeli -> Yeniden başlat
+	if w := d.gonder("/api/eklenti/ac", map[string]any{"ad": "oto_ui"}); w.Code != http.StatusOK {
+		t.Fatalf("ac = %d %s", w.Code, w.Body.String())
+	}
+	time.Sleep(150 * time.Millisecond)
+	info := kuruluEklentiler(t, d)["oto_ui"]
+	if info["calisiyor"] != true || info["guncellemeAdresi"] != srv.URL+"/oto.and" {
+		t.Fatalf("eklenti bilgisi = %v", info)
+	}
+	if w := d.gonder("/api/eklenti/yeniden-baslat", map[string]string{"ad": "oto_ui"}); w.Code != http.StatusOK {
+		t.Fatalf("yeniden baslat = %d %s", w.Code, w.Body.String())
+	}
+
+	// Güncelleme denetle (aynı sürüm -> guncel: true)
+	w1 := d.gonder("/api/eklenti/guncelle-denetle", map[string]string{"ad": "oto_ui"})
+	if w1.Code != http.StatusOK || jsonCoz(t, w1)["guncel"] != true {
+		t.Fatalf("guncel=true bekleniyordu: %d %s", w1.Code, w1.Body.String())
+	}
+
+	// Yeni sürüm (1.1.0) yükle -> guncel: false + önizleme
+	p2, _ := ornekAndPaketiUretAyarli(t, "oto_ui", "Oto UI", "1.1.0", srv.URL+"/oto.and", "")
+	sunulan, _ = os.ReadFile(p2)
+	w2 := d.gonder("/api/eklenti/guncelle-denetle", map[string]string{"ad": "oto_ui"})
+	if w2.Code != http.StatusOK {
+		t.Fatalf("guncelle-denetle 2 = %d %s", w2.Code, w2.Body.String())
+	}
+	res2 := jsonCoz(t, w2)
+	if res2["guncel"] != false {
+		t.Fatalf("guncelleme bekleniyordu: %v", res2)
+	}
+	p2Oz := res2["paket"].(map[string]any)
+	if w := d.gonder("/api/eklenti/paket/onayla", map[string]any{"id": p2Oz["id"], "onay": true}); w.Code != http.StatusOK {
+		t.Fatalf("guncelleme onayi = %d %s", w.Code, w.Body.String())
+	}
+	if s, _ := kuruluEklentiler(t, d)["oto_ui"]["surum"].(string); s != "1.1.0" {
+		t.Fatalf("güncellenen sürüm = %q", s)
 	}
 }

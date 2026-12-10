@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lucian95511/and/arayuz"
@@ -51,6 +52,7 @@ type arayuzOturumu struct {
 	iptal          func()
 	geriAl         func()
 	bittiC         chan struct{}
+	wasmBellek     *atomic.Uint64
 
 	// Eklentiye giden satırlar kuyruktan tek bir yazıcı goroutine'iyle
 	// yazılır (bkz. yazici): eklenti girdisini okumasa da gönderen hiçbir
@@ -151,11 +153,13 @@ func (y *arayuzler) wasmBaslat(ad, etiket string, ayar wasmeklenti.OturumAyar, g
 
 	var b [8]byte
 	_, _ = rand.Read(b[:])
+	mem := &atomic.Uint64{}
 	o := &arayuzOturumu{
 		id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket,
-		iptal: cancel, geriAl: geriAl,
+		iptal: cancel, geriAl: geriAl, wasmBellek: mem,
 		giris: andYazar, bittiC: make(chan struct{}), kuyruk: make(chan []byte, kuyrukBoyu),
 	}
+	ayar.BellekBayt = mem
 	go o.yazici()
 	y.mu.Lock()
 	y.liste[o.id] = o

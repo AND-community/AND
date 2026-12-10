@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lucian95511/and/arayuz"
@@ -58,6 +59,7 @@ type OturumAyar struct {
 	APIAdresi    string
 	APIAnahtari  string
 	Dil          string
+	BellekBayt   *atomic.Uint64
 	Girdi        io.Reader
 	Cikti        io.Writer
 	Hata         io.Writer
@@ -79,12 +81,20 @@ type apiKopru struct {
 	apiAdresi   string
 	apiAnahtari string
 	hc          *http.Client
+	bellek      *atomic.Uint64
 
 	mu       sync.Mutex
 	sonYanit []byte
 }
 
+func (k *apiKopru) bellegiGuncelle(m api.Module) {
+	if k.bellek != nil && m != nil && m.Memory() != nil {
+		k.bellek.Store(uint64(m.Memory().Size()))
+	}
+}
+
 func (k *apiKopru) cagir(ctx context.Context, m api.Module, reqPtr, reqLen uint32) int32 {
+	k.bellegiGuncelle(m)
 	if reqLen == 0 || reqLen > istekSiniri {
 		return -1
 	}
@@ -138,6 +148,7 @@ func (k *apiKopru) cagir(ctx context.Context, m api.Module, reqPtr, reqLen uint3
 }
 
 func (k *apiKopru) oku(_ context.Context, m api.Module, bufPtr, bufLen uint32) int32 {
+	k.bellegiGuncelle(m)
 	k.mu.Lock()
 	veri := k.sonYanit
 	k.sonYanit = nil
@@ -224,6 +235,11 @@ func Calistir(ctx context.Context, a OturumAyar) error {
 		apiAdresi:   a.APIAdresi,
 		apiAnahtari: a.APIAnahtari,
 		hc:          &http.Client{Timeout: 35 * time.Second},
+		bellek:      a.BellekBayt,
+	}
+	if a.BellekBayt != nil {
+		a.BellekBayt.Store(max(uint64(len(wasmBayt)), 64<<10))
+		defer a.BellekBayt.Store(0)
 	}
 	if _, err := rt.NewHostModuleBuilder("and").
 		NewFunctionBuilder().WithFunc(kopru.cagir).Export("api_cagir").
