@@ -26,7 +26,7 @@ permissions:
 jobs:
   ios-ipa:
     name: iOS IPA derle (imzasız)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - name: Kaynak kodu al
