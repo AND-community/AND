@@ -9,6 +9,7 @@ import (
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/pluginmgr"
+	"github.com/lucian95511/and/internal/wasmeklenti"
 )
 
 // eklentiTestOrtami, komutların gerçek veri dizinine dokunmaması için geçici
@@ -230,4 +231,87 @@ func TestEklentiKomutu_YeniWasmVePaketle(t *testing.T) {
 		t.Fatalf("kur .and: %v", err)
 	}
 	icermeli(t, kCikti, "✓ wasm_eklenti kuruldu")
+}
+
+func TestEklentiKomutu_ImzaVeVeriYonetimi(t *testing.T) {
+	dir := eklentiTestOrtami(t)
+	anahtar1 := filepath.Join(t.TempDir(), "dev1.key")
+	a1Cikti, err := eklentiCalistir(t, "", "anahtar", anahtar1)
+	if err != nil {
+		t.Fatalf("anahtar 1: %v", err)
+	}
+	icermeli(t, a1Cikti, "Eklenti imza anahtarı oluşturuldu", "Parmak izi")
+
+	anahtar2 := filepath.Join(t.TempDir(), "dev2.key")
+	if _, err := eklentiCalistir(t, "", "anahtar", anahtar2); err != nil {
+		t.Fatalf("anahtar 2: %v", err)
+	}
+
+	proje := t.TempDir()
+	_ = os.WriteFile(filepath.Join(proje, "plugin.json"), []byte(`{"name":"imzali_cli","label":"İmzalı CLI","version":"1.0.0","ui":1}`), 0o644)
+	_ = os.WriteFile(filepath.Join(proje, "plugin.wasm"), []byte{0x00, 'a', 's', 'm', 0x01, 0x00, 0x00, 0x00}, 0o644)
+
+	paket1 := filepath.Join(t.TempDir(), "imzali_cli.and")
+	pCikti, err := eklentiCalistir(t, "", "paketle", proje, "-o", paket1, "--imzala", anahtar1)
+	if err != nil {
+		t.Fatalf("paketle --imzala: %v", err)
+	}
+	icermeli(t, pCikti, "Geliştirici imzası eklendi")
+
+	dCikti, err := eklentiCalistir(t, "", "dogrula", paket1)
+	if err != nil {
+		t.Fatalf("dogrula imzalı: %v", err)
+	}
+	icermeli(t, dCikti, "Geliştirici imzası doğrulandı")
+
+	if _, err := eklentiCalistir(t, "", "kur", "-e", paket1); err != nil {
+		t.Fatalf("kur imzalı: %v", err)
+	}
+
+	// Veri dizini oluştur ve listeleme + temizleme komutlarını doğrula.
+	veriYol := wasmeklenti.VeriDizini(dir, "imzali_cli")
+	_ = os.MkdirAll(veriYol, 0o700)
+	_ = os.WriteFile(filepath.Join(veriYol, "durum.json"), make([]byte, 2048), 0o600)
+
+	lCikti, err := eklentiCalistir(t, "", "liste")
+	if err != nil {
+		t.Fatalf("liste: %v", err)
+	}
+	icermeli(t, lCikti, "imzali_cli", "İmzalı:", "2.0 KB")
+
+	vCikti, err := eklentiCalistir(t, "", "veri", "temizle", "imzali_cli", "-e")
+	if err != nil {
+		t.Fatalf("veri temizle: %v", err)
+	}
+	icermeli(t, vCikti, "✓ imzali_cli verileri temizlendi.")
+	if b, _, _ := wasmeklenti.VeriBoyutu(dir, "imzali_cli"); b != 0 {
+		t.Fatalf("veri boyutu temizlendikten sonra = %d", b)
+	}
+
+	// Farklı anahtarla imzalanan güncelleme TOFU ile engellenmeli; bayrakla geçmeli.
+	paket2 := filepath.Join(t.TempDir(), "imzali_cli_v2.and")
+	_ = os.WriteFile(filepath.Join(proje, "plugin.json"), []byte(`{"name":"imzali_cli","label":"İmzalı CLI","version":"1.1.0","ui":1}`), 0o644)
+	if _, err := eklentiCalistir(t, "", "paketle", proje, "-o", paket2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eklentiCalistir(t, "", "imzala", paket2, anahtar2); err != nil {
+		t.Fatalf("imzala: %v", err)
+	}
+	if _, err := eklentiCalistir(t, "", "kur", "-e", paket2); err == nil {
+		t.Fatal("farklı anahtarla güncelleme varsayılan reddedilmeliydi")
+	}
+	if _, err := eklentiCalistir(t, "", "kur", "-e", "--anahtar-degisimi-evet", paket2); err != nil {
+		t.Fatalf("anahtar değişimi onaylı kurulum geçmeliydi: %v", err)
+	}
+
+	_ = os.MkdirAll(veriYol, 0o700)
+	_ = os.WriteFile(filepath.Join(veriYol, "silinecek.txt"), []byte("x"), 0o600)
+	kCikti, err := eklentiCalistir(t, "", "kaldir", "imzali_cli", "-e", "--veri")
+	if err != nil {
+		t.Fatalf("kaldir --veri: %v", err)
+	}
+	icermeli(t, kCikti, "✓ imzali_cli kaldırıldı.", "✓ imzali_cli verileri temizlendi.")
+	if b, _, _ := wasmeklenti.VeriBoyutu(dir, "imzali_cli"); b != 0 {
+		t.Fatalf("--veri sonrası veri boyutu = %d", b)
+	}
 }

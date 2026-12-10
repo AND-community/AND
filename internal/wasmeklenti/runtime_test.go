@@ -282,3 +282,161 @@ func TestGecerliAPIIstegi(t *testing.T) {
 		}
 	}
 }
+
+func TestWasmRuntime_AssetsVeKotaVeOnbellek(t *testing.T) {
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go aracı bulunamadı")
+	}
+	repoKok, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	proje := t.TempDir()
+	goMod := "module example.com/fswasm\n\ngo 1.26.4\n\n" +
+		"require github.com/lucian95511/and v0.0.0-00010101000000-000000000000\n" +
+		"replace github.com/lucian95511/and => \"" + filepath.ToSlash(repoKok) + "\"\n"
+	_ = os.WriteFile(filepath.Join(proje, "go.mod"), []byte(goMod), 0o644)
+	if sum, err := os.ReadFile(filepath.Join(repoKok, "go.sum")); err == nil {
+		_ = os.WriteFile(filepath.Join(proje, "go.sum"), sum, 0o644)
+	}
+	_ = os.WriteFile(filepath.Join(proje, "plugin.json"), []byte(`{"name":"fswasm","label":"FS","version":"1.0.0","ui":1}`), 0o644)
+	_ = os.WriteFile(filepath.Join(proje, "bilgi.txt"), []byte("varlik-icerik"), 0o644)
+
+	mainGo := `package main
+
+import (
+	"os"
+
+	"github.com/lucian95511/and/arayuz"
+	"github.com/lucian95511/and/wasmsdk"
+)
+
+type app struct{}
+
+func (a *app) Basla(o *wasmsdk.Oturum, _ arayuz.Merhaba) {
+	okunan, rerr := wasmsdk.ReadAsset("bilgi.txt")
+	assetOku := "ok:" + string(okunan)
+	if rerr != nil {
+		assetOku = "err:" + rerr.Error()
+	}
+	assetYaz := "engellendi"
+	if werr := os.WriteFile("/assets/yasak.txt", []byte("x"), 0o600); werr == nil {
+		assetYaz = "yazildi"
+	}
+	kucuk := "yazildi"
+	if werr := os.WriteFile("/data/kucuk.txt", make([]byte, 128), 0o600); werr != nil {
+		kucuk = "hata:" + werr.Error()
+	}
+	buyuk := "engellendi"
+	if werr := os.WriteFile("/data/buyuk.bin", make([]byte, 8192), 0o600); werr == nil {
+		buyuk = "yazildi"
+	}
+	o.Ekran(arayuz.Ekran{
+		Baslik:    assetOku,
+		AltBaslik: assetYaz + "|" + kucuk + "|" + buyuk,
+	})
+}
+func (a *app) Olay(*wasmsdk.Oturum, arayuz.Olay) {}
+
+func main() { _ = wasmsdk.Calistir(&app{}) }
+`
+	_ = os.WriteFile(filepath.Join(proje, "main.go"), []byte(mainGo), 0o644)
+	wasmYolu := filepath.Join(proje, "plugin.wasm")
+	cmd := exec.Command(goBin, "build", "-mod=mod", "-o", wasmYolu, ".")
+	cmd.Dir = proje
+	cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "GOWORK=off")
+	if cikti, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("wasm derlenemedi: %v\n%s", err, cikti)
+	}
+
+	dataDir := t.TempDir()
+	t.Cleanup(func() { OnbellekTemizle(dataDir) })
+
+	calistirBirKez := func() (string, string) {
+		t.Helper()
+		gR, gW := io.Pipe()
+		cR, cW := io.Pipe()
+		defer gW.Close()
+		defer cR.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		bitti := make(chan error, 1)
+		go func() {
+			defer func() {
+				_ = cW.Close()
+				_ = gR.Close()
+			}()
+			bitti <- Calistir(ctx, OturumAyar{
+				Ad:         "fswasm",
+				WasmYolu:   wasmYolu,
+				VeriDizini: dataDir,
+				VeriKotasi: 4096,
+				Girdi:      gR,
+				Cikti:      cW,
+			})
+		}()
+		satirlar := make(chan map[string]any, 4)
+		go func() {
+			r := bufio.NewReader(cR)
+			for {
+				b, err := r.ReadBytes('\n')
+				if len(b) > 0 {
+					var m map[string]any
+					if json.Unmarshal(b, &m) == nil {
+						satirlar <- m
+					}
+				}
+				if err != nil {
+					close(satirlar)
+					return
+				}
+			}
+		}()
+		go func() { _, _ = io.WriteString(gW, `{"tur":"merhaba","surum":2,"dil":"tr"}`+"\n") }()
+		select {
+		case m, ok := <-satirlar:
+			if !ok {
+				t.Fatal("çıktı erken kapandı")
+			}
+			_ = gW.Close()
+			<-bitti
+			ek := m["ekran"].(map[string]any)
+			baslik, _ := ek["baslik"].(string)
+			alt, _ := ek["altBaslik"].(string)
+			return baslik, alt
+		case err := <-bitti:
+			t.Fatalf("Calistir erken çıktı: %v", err)
+		case <-time.After(30 * time.Second):
+			t.Fatal("ilk ekran zaman aşımı")
+		}
+		return "", ""
+	}
+
+	baslik1, alt1 := calistirBirKez()
+	if baslik1 != "ok:varlik-icerik" {
+		t.Fatalf("/assets okuma başarısız: %q", baslik1)
+	}
+	if alt1 != "engellendi|yazildi|engellendi" {
+		t.Fatalf("/assets veya kota sonucu beklenmedik: %q", alt1)
+	}
+
+	boyut, dosyaSayi, err := VeriBoyutu(dataDir, "fswasm")
+	if err != nil || boyut < 128 || boyut > 4096 || dosyaSayi < 1 {
+		t.Fatalf("VeriBoyutu = %d boyut, %d dosya, err=%v", boyut, dosyaSayi, err)
+	}
+
+	// İkinci çalıştırmada önbellek devredeyken aynı sonuç alınmalı.
+	baslik2, alt2 := calistirBirKez()
+	if baslik2 != baslik1 || alt2 != alt1 {
+		t.Fatalf("ikinci çalıştırma sonucu farklı: %q / %q", baslik2, alt2)
+	}
+
+	if err := VeriTemizle(dataDir, "fswasm"); err != nil {
+		t.Fatalf("VeriTemizle: %v", err)
+	}
+	boyutSonra, dosyaSonra, err := VeriBoyutu(dataDir, "fswasm")
+	if err != nil || boyutSonra != 0 || dosyaSonra != 0 {
+		t.Fatalf("VeriTemizle sonrası boyut = %d, dosya=%d, err=%v", boyutSonra, dosyaSonra, err)
+	}
+}

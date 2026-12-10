@@ -13,9 +13,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
@@ -42,10 +44,15 @@ type eklentiBilgisi struct {
 	Harici   bool   `json:"harici,omitempty"`
 	// Resmi, eklentinin Ayarlar'dan kaldırılabilen bir resmi eklenti
 	// olmasıdır (bkz. resmi.go).
-	Resmi   bool        `json:"resmi,omitempty"`
-	Wasm    bool        `json:"wasm,omitempty"`
-	Tema    bool        `json:"tema,omitempty"`
-	Izinler []izinOzeti `json:"izinler,omitempty"`
+	Resmi            bool        `json:"resmi,omitempty"`
+	Wasm             bool        `json:"wasm,omitempty"`
+	Tema             bool        `json:"tema,omitempty"`
+	Imzali           bool        `json:"imzali,omitempty"`
+	YayinciParmakIzi string      `json:"yayinciParmakIzi,omitempty"`
+	VeriBoyutu       int64       `json:"veriBoyutu,omitempty"`
+	VeriDosyaSayisi  int         `json:"veriDosyaSayisi,omitempty"`
+	Simge            string      `json:"simge,omitempty"`
+	Izinler          []izinOzeti `json:"izinler,omitempty"`
 	// Kategori, eklentinin bölümünün etkin dildeki başlığıdır (bkz.
 	// pluginapi.EklentiKategorileri); liste bölüm sırasına göre dizilir.
 	Kategori     string `json:"kategori"`
@@ -116,12 +123,25 @@ func (u *Uygulama) eklentiListesi(w http.ResponseWriter, _ *http.Request, d *cek
 	liste := make([]eklentiBilgisi, 0, len(d.eklentiler))
 	for _, p := range d.eklentiler {
 		kat, sira := kategorisi(p)
-		liste = append(liste, eklentiBilgisi{
+		bilgi := eklentiBilgisi{
 			Ad: p.Name(), Etiket: etiketi(p), Aciklama: dil.T(pluginui.Safe(p.Manifest.Description)),
 			Surum: pluginui.Safe(p.Manifest.Version), Yazar: pluginui.Safe(p.Manifest.Author),
 			Etkin: p.Enabled, Harici: p.Harici, Resmi: d.resmiMi(p), Wasm: p.WasmMi(), Tema: p.Manifest.Category == pluginapi.KategoriTema,
 			Izinler: izinOzetleri(p.Manifest.Permissions), Kategori: kat, KategoriKodu: p.Manifest.Category, sira: sira,
-		})
+		}
+		if p.Harici {
+			if kb, ok := p.KurulumBilgisi(); ok {
+				bilgi.Imzali = kb.Imzali
+				bilgi.YayinciParmakIzi = pluginmgr.AnahtarParmakIzi(kb.YayinciAnahtari)
+			}
+			bilgi.Simge = pluginmgr.SimgeDataURI(filepath.Dir(p.ExePath))
+		}
+		if p.WasmMi() {
+			vb, vs, _ := wasmeklenti.VeriBoyutu(u.dir, p.Name())
+			bilgi.VeriBoyutu = vb
+			bilgi.VeriDosyaSayisi = vs
+		}
+		liste = append(liste, bilgi)
 	}
 	d.mu.Unlock()
 	slices.SortStableFunc(liste, func(a, b eklentiBilgisi) int {
@@ -350,6 +370,66 @@ func (u *Uygulama) calisanOturum(ad string) (oturumOzeti, bool) {
 		return oturumOzeti{t.id, oturumTerminal}, true
 	}
 	return oturumOzeti{}, false
+}
+
+// eklentiDurdurBekle, ad adlı eklenti çalışıyorsa durdurur ve kapanmasını bekler.
+func (u *Uygulama) eklentiDurdurBekle(ad string) {
+	var bekle []<-chan struct{}
+	if t := u.term.calisan(ad); t != nil {
+		_ = t.p.Durdur()
+		bekle = append(bekle, t.p.Bitti())
+	}
+	if o := u.arayuz.calisan(ad); o != nil {
+		o.durdur()
+		bekle = append(bekle, o.bittiC)
+	}
+	son := time.Now().Add(kaldirmaBeklemesi)
+	for _, c := range bekle {
+		select {
+		case <-c:
+		case <-time.After(time.Until(son)):
+		}
+	}
+}
+
+func (u *Uygulama) eklentiVeriTemizle(w http.ResponseWriter, r *http.Request, d *cekirdek) {
+	var istek struct {
+		Ad string `json:"ad"`
+	}
+	if jsonOku(r, &istek) != nil || strings.TrimSpace(istek.Ad) == "" {
+		hataYaz(w, http.StatusBadRequest, "")
+		return
+	}
+	d.mu.Lock()
+	var pl *pluginmgr.Plugin
+	for i := range d.eklentiler {
+		if d.eklentiler[i].Name() == istek.Ad && d.eklentiler[i].WasmMi() {
+			p := d.eklentiler[i]
+			pl = &p
+			break
+		}
+	}
+	d.mu.Unlock()
+	if pl == nil {
+		hataYaz(w, http.StatusNotFound, "")
+		return
+	}
+	if !u.resmi.isMu.TryLock() {
+		hataYaz(w, http.StatusConflict, dil.T("Başka bir eklenti kuruluyor ya da kaldırılıyor; bitince yeniden dene."))
+		return
+	}
+	defer u.resmi.isMu.Unlock()
+
+	u.eklentiDurdurBekle(pl.Name())
+	if err := wasmeklenti.VeriTemizle(u.dir, pl.Name()); err != nil {
+		hataYaz(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	jsonYaz(w, map[string]any{
+		"tamam":      true,
+		"veriBoyutu": 0,
+		"mesaj":      dil.F("%s verileri temizlendi.", etiketi(*pl)),
+	})
 }
 
 // icerideBaslat, (izinleri onaylanmış) eklentiyi AND'ın penceresinin içinde

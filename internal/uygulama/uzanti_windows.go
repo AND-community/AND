@@ -38,7 +38,10 @@ func UzantiKaydet(andExe string) error {
 	kayitlar := []struct{ yol, ad, deger string }{
 		{uzantiRegKok, "", "AND.Eklenti"},
 		{uzantiRegKok, "Content Type", uzantiMimeTuru},
+		{uzantiRegKok, "PerceivedType", "compressed"},
+		{uzantiRegKok + `\OpenWithProgids`, "AND.Eklenti", ""},
 		{progIDRegKok, "", "AND Eklenti Paketi"},
+		{progIDRegKok, "FriendlyTypeName", "AND Eklenti Paketi"},
 		{progIDRegKok + `\DefaultIcon`, "", `"` + andExe + `",0`},
 		{progIDRegKok + `\shell\open\command`, "", `"` + andExe + `" --eklenti-ac "%1"`},
 	}
@@ -60,6 +63,7 @@ func UzantiSil() error {
 		progIDRegKok + `\shell`,
 		progIDRegKok + `\DefaultIcon`,
 		progIDRegKok,
+		uzantiRegKok + `\OpenWithProgids`,
 		uzantiRegKok,
 	}
 	for _, yol := range sil {

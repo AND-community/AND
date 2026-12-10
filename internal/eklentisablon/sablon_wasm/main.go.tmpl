@@ -48,6 +48,8 @@ func (e *eklenti) ciz(o *wasmsdk.Oturum) {
 			arayuz.Cift{Anahtar: "AND Düğümleri", Deger: fmt.Sprintf("%d", andSayisi)},
 			arayuz.Cift{Anahtar: "Sohbet İletisi", Deger: fmt.Sprintf("%d", len(sohbet))},
 			arayuz.Cift{Anahtar: "Veri Alanı", Deger: wasmsdk.DataDir(), Kod: true},
+			arayuz.Cift{Anahtar: "Varlık Alanı", Deger: wasmsdk.AssetsDir(), Kod: true},
+			arayuz.Cift{Anahtar: "Veri Kotası", Deger: fmt.Sprintf("%d MB", wasmsdk.DataQuota()/(1<<20))},
 		))
 	}
 

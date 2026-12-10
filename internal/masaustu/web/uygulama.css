@@ -2036,3 +2036,25 @@ h3.a-baslik { font-size: 14.5px; }
   background: var(--kod-zemin); border: 1px solid var(--cizgi); font-size: 11px;
 }
 .paket-parmak-izi code { font-family: var(--kod); color: var(--yazi-2); word-break: break-all; user-select: all; }
+.eklenti-paket-simge { width: 28px; height: 28px; border-radius: var(--r-k); object-fit: contain; display: block; }
+.paket-imza-kod { color: var(--iyi); user-select: all; }
+.paket-tofu-onay { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.paket-yeni-izinler {
+  margin: 10px 0; padding: 10px 12px; border-radius: var(--r);
+  background: color-mix(in oklab, var(--uyari) 8%, var(--kod-zemin));
+  border: 1px solid color-mix(in oklab, var(--uyari) 35%, transparent);
+}
+.paket-yeni-izinler h4 { margin: 0 0 8px; font-size: 12.5px; color: var(--uyari); }
+.paket-dosyalar {
+  margin-top: 10px; border-radius: var(--r);
+  border: 1px solid var(--cizgi); background: var(--kod-zemin);
+}
+.paket-dosyalar summary {
+  padding: 8px 10px; cursor: pointer; font-size: 12px; color: var(--yazi-2); user-select: none;
+}
+.paket-dosya-listesi {
+  max-height: 150px; overflow-y: auto; border-top: 1px solid var(--cizgi); padding: 6px 10px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.paket-dosya-satir { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; }
+.paket-dosya-satir code { font-family: var(--kod); color: var(--yazi); overflow-wrap: anywhere; }

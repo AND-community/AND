@@ -33,6 +33,7 @@ import (
 	"github.com/lucian95511/and/dil"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental/sysfs"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/tetratelabs/wazero/sys"
 )
@@ -49,15 +50,17 @@ const (
 
 // OturumAyar, başlatılacak WASM eklentisinin çalışma yapılandırmasıdır.
 type OturumAyar struct {
-	Ad          string
-	WasmYolu    string
-	VeriDizini  string
-	APIAdresi   string
-	APIAnahtari string
-	Dil         string
-	Girdi       io.Reader
-	Cikti       io.Writer
-	Hata        io.Writer
+	Ad           string
+	WasmYolu     string
+	VeriDizini   string
+	AssetsDizini string
+	VeriKotasi   int64
+	APIAdresi    string
+	APIAnahtari  string
+	Dil          string
+	Girdi        io.Reader
+	Cikti        io.Writer
+	Hata         io.Writer
 }
 
 type hostIstek struct {
@@ -179,18 +182,35 @@ func Calistir(ctx context.Context, a OturumAyar) error {
 		return fmt.Errorf("wasmeklenti: modül okunamadı: %w", err)
 	}
 
-	var fsCfg wazero.FSConfig
-	if strings.TrimSpace(a.VeriDizini) != "" {
-		eklentiVeri := filepath.Join(a.VeriDizini, "eklentiler-veri", a.Ad)
+	fsCfg := wazero.NewFSConfig()
+	kota := a.VeriKotasi
+	if kota == 0 {
+		kota = VeriKotasi
+	}
+	dataEnv := ""
+	if eklentiVeri := VeriDizini(a.VeriDizini, a.Ad); eklentiVeri != "" {
 		if err := os.MkdirAll(eklentiVeri, 0o700); err != nil {
 			return fmt.Errorf("wasmeklenti: veri dizini oluşturulamadı: %w", err)
 		}
-		fsCfg = wazero.NewFSConfig().WithDirMount(eklentiVeri, "/data")
-	} else {
-		fsCfg = wazero.NewFSConfig()
+		fsCfg = fsCfg.(sysfs.FSConfig).WithSysFSMount(yeniKotaFS(eklentiVeri, kota), "/data")
+		dataEnv = "/data"
+	}
+	assetsDir := strings.TrimSpace(a.AssetsDizini)
+	if assetsDir == "" {
+		aday := filepath.Dir(a.WasmYolu)
+		if st, serr := os.Stat(filepath.Join(aday, "plugin.json")); serr == nil && st.Mode().IsRegular() {
+			assetsDir = aday
+		}
+	}
+	assetsEnv := ""
+	if assetsDir != "" {
+		if st, serr := os.Stat(assetsDir); serr == nil && st.IsDir() {
+			fsCfg = fsCfg.WithReadOnlyDirMount(assetsDir, "/assets")
+			assetsEnv = "/assets"
+		}
 	}
 
-	rtCfg := yeniRuntimeConfig().
+	rtCfg := yeniRuntimeConfig(a.VeriDizini).
 		WithCloseOnContextDone(true).
 		WithMemoryLimitPages(bellekSayfaSiniri)
 	rt := wazero.NewRuntimeWithConfig(ctx, rtCfg)
@@ -242,7 +262,9 @@ func Calistir(ctx context.Context, a OturumAyar) error {
 		WithRandSource(rand.Reader).
 		WithEnv(arayuz.OrtamDegiskeni, strconv.Itoa(arayuz.Surum)).
 		WithEnv(dil.OrtamDegiskeni, dilKodu).
-		WithEnv("AND_DATA_DIR", "/data").
+		WithEnv("AND_DATA_DIR", dataEnv).
+		WithEnv("AND_ASSETS_DIR", assetsEnv).
+		WithEnv("AND_DATA_QUOTA_BYTES", strconv.FormatInt(max(kota, 0), 10)).
 		WithEnv("AND_EKLENTI_AD", a.Ad).
 		WithStartFunctions("_start")
 

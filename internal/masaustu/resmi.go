@@ -24,6 +24,7 @@ import (
 	"github.com/lucian95511/and/internal/bildirim"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/wasmeklenti"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/pluginui"
 )
@@ -307,7 +308,8 @@ func (u *Uygulama) resmiEklentiKur(w http.ResponseWriter, r *http.Request, d *ce
 
 func (u *Uygulama) resmiEklentiKaldir(w http.ResponseWriter, r *http.Request, d *cekirdek) {
 	var istek struct {
-		Ad string `json:"ad"`
+		Ad      string `json:"ad"`
+		VeriSil bool   `json:"veriSil"`
 	}
 	if jsonOku(r, &istek) != nil {
 		hataYaz(w, http.StatusBadRequest, "")
@@ -334,22 +336,8 @@ func (u *Uygulama) resmiEklentiKaldir(w http.ResponseWriter, r *http.Request, d 
 
 	// Çalışıyorsa önce durdurulur: Windows çalışan programın klasörünü
 	// taşıtmaz. Süreç kapanıp dosyaları bırakana dek birkaç kez denenir.
-	var bekle []<-chan struct{}
-	if t := u.term.calisan(pl.Name()); t != nil {
-		_ = t.p.Durdur()
-		bekle = append(bekle, t.p.Bitti())
-	}
-	if o := u.arayuz.calisan(pl.Name()); o != nil {
-		o.durdur()
-		bekle = append(bekle, o.bittiC)
-	}
+	u.eklentiDurdurBekle(pl.Name())
 	son := time.Now().Add(kaldirmaBeklemesi)
-	for _, c := range bekle {
-		select {
-		case <-c:
-		case <-time.After(time.Until(son)):
-		}
-	}
 	var err error
 	switch {
 	case pl.Harici:
@@ -362,6 +350,9 @@ func (u *Uygulama) resmiEklentiKaldir(w http.ResponseWriter, r *http.Request, d 
 		if err != nil {
 			hataYaz(w, http.StatusConflict, err.Error())
 			return
+		}
+		if istek.VeriSil {
+			_ = wasmeklenti.VeriTemizle(u.dir, pl.Name())
 		}
 	case pluginmgr.ResmiMi(*pl):
 		for {

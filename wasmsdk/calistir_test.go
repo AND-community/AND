@@ -154,3 +154,25 @@ func TestClient_YanitVeYetki(t *testing.T) {
 		t.Fatalf("404 bekleniyordu, gelen: %v", err)
 	}
 }
+
+func TestSanalYolVeKota(t *testing.T) {
+	t.Setenv("AND_DATA_DIR", "/data")
+	t.Setenv("AND_ASSETS_DIR", "/assets")
+	t.Setenv("AND_DATA_QUOTA_BYTES", "67108864")
+
+	if DataQuota() != 64<<20 {
+		t.Fatalf("DataQuota = %d", DataQuota())
+	}
+	if y, err := DataPath("alt", "kayit.json"); err != nil || y != "/data/alt/kayit.json" {
+		t.Fatalf("DataPath = %q, err=%v", y, err)
+	}
+	if y, err := AssetPath("ceviri", "tr.json"); err != nil || y != "/assets/ceviri/tr.json" {
+		t.Fatalf("AssetPath = %q, err=%v", y, err)
+	}
+	if _, err := DataPath("..", "kimlik.dat"); err == nil {
+		t.Fatal("üst klasöre kaçan yol reddedilmeli")
+	}
+	if _, err := AssetPath("/etc/passwd"); err == nil {
+		t.Fatal("mutlak yol reddedilmeli")
+	}
+}

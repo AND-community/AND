@@ -15,10 +15,15 @@ import (
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/pluginmgr"
+	"github.com/lucian95511/and/internal/wasmeklenti"
 	"github.com/lucian95511/and/pluginapi/pluginapitest"
 )
 
 func ornekAndPaketiUret(t *testing.T, ad, etiket string) (string, string) {
+	return ornekAndPaketiUretImzali(t, ad, etiket, "")
+}
+
+func ornekAndPaketiUretImzali(t *testing.T, ad, etiket, anahtarYolu string) (string, string) {
 	t.Helper()
 	goBin, err := exec.LookPath("go")
 	if err != nil {
@@ -70,7 +75,7 @@ func main() { _ = wasmsdk.Calistir(&u{c: wasmsdk.NewClient()}) }
 		t.Fatalf("wasm derlenemedi: %v\n%s", err, cikti)
 	}
 	paketYolu := filepath.Join(t.TempDir(), ad+".and")
-	sonuc, err := pluginmgr.Paketle(proje, paketYolu)
+	sonuc, err := pluginmgr.PaketleAyarli(proje, paketYolu, pluginmgr.PaketleAyar{AnahtarYolu: anahtarYolu})
 	if err != nil {
 		t.Fatalf("Paketle: %v", err)
 	}
@@ -232,5 +237,96 @@ func TestPaket_DevretVeBekleyen(t *testing.T) {
 	bw := d.al("/api/eklenti/paket/bekleyen")
 	if m := jsonCoz(t, bw); m["paket"] != nil {
 		t.Fatalf("vazgeçtikten sonra bekleyen nil olmalı: %v", m)
+	}
+}
+
+func TestPaket_ImzaTOFUveVeriTemizle(t *testing.T) {
+	onceki := dil.Etkin()
+	dil.Ayarla("tr")
+	t.Cleanup(func() { dil.Ayarla(onceki) })
+
+	anahtar1 := filepath.Join(t.TempDir(), "k1.key")
+	_, iz1, err := pluginmgr.AnahtarUret(anahtar1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anahtar2 := filepath.Join(t.TempDir(), "k2.key")
+	if _, _, err := pluginmgr.AnahtarUret(anahtar2); err != nil {
+		t.Fatal(err)
+	}
+
+	p1, _ := ornekAndPaketiUretImzali(t, "imzali_ui", "İmzalı UI", anahtar1)
+	d := yeniDeneme(t)
+	t.Cleanup(func() { d.u.arayuz.hepsiniDurdur() })
+	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{}))
+
+	yukle := func(yol string) map[string]any {
+		t.Helper()
+		var govde bytes.Buffer
+		mw := multipart.NewWriter(&govde)
+		fw, err := mw.CreateFormFile("dosya", filepath.Base(yol))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ham, _ := os.ReadFile(yol)
+		_, _ = fw.Write(ham)
+		_ = mw.Close()
+		r := httptest.NewRequest(http.MethodPost, "/api/eklenti/paket/yukle", &govde)
+		r.Host = d.u.sv.adres
+		r.AddCookie(&http.Cookie{Name: cerezAdi, Value: d.u.sv.oturum})
+		r.Header.Set(istekBasligi, "1")
+		r.Header.Set("Content-Type", mw.FormDataContentType())
+		w := httptest.NewRecorder()
+		d.u.sv.srv.Handler.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("yükle = %d %s", w.Code, w.Body.String())
+		}
+		return jsonCoz(t, w)["paket"].(map[string]any)
+	}
+
+	o1 := yukle(p1)
+	if o1["imzali"] != true || o1["yayinciParmakIzi"] != iz1 {
+		t.Fatalf("imza önizlemesi = %v", o1)
+	}
+	if w := d.gonder("/api/eklenti/paket/onayla", map[string]any{"id": o1["id"], "onay": true}); w.Code != http.StatusOK {
+		t.Fatalf("onay 1 = %d %s", w.Code, w.Body.String())
+	}
+
+	veriYol := wasmeklenti.VeriDizini(d.u.dir, "imzali_ui")
+	_ = os.MkdirAll(veriYol, 0o700)
+	_ = os.WriteFile(filepath.Join(veriYol, "not.txt"), make([]byte, 512), 0o600)
+	if k := kuruluEklentiler(t, d)["imzali_ui"]; k == nil || k["imzali"] != true || k["veriBoyutu"] != float64(512) {
+		t.Fatalf("kurulu imzalı bilgi = %v", k)
+	}
+
+	if w := d.gonder("/api/eklenti/veri/temizle", map[string]string{"ad": "imzali_ui"}); w.Code != http.StatusOK {
+		t.Fatalf("veri temizle = %d %s", w.Code, w.Body.String())
+	}
+	if k := kuruluEklentiler(t, d)["imzali_ui"]; k["veriBoyutu"] != nil && k["veriBoyutu"] != float64(0) {
+		t.Fatalf("veri temizlenmedi = %v", k["veriBoyutu"])
+	}
+
+	// Farklı anahtarla imzalanmış güncellemede TOFU uyarısı görünmeli; onaysız 409, onaylı 200.
+	p2, _ := ornekAndPaketiUretImzali(t, "imzali_ui", "İmzalı UI", anahtar2)
+	o2 := yukle(p2)
+	if u, _ := o2["tofuUyari"].(string); u == "" {
+		t.Fatalf("TOFU uyarısı bekleniyordu: %v", o2)
+	}
+	if w := d.gonder("/api/eklenti/paket/onayla", map[string]any{"id": o2["id"], "onay": true}); w.Code != http.StatusConflict {
+		t.Fatalf("onaysız anahtar değişimi 409 dönmeliydi, gelen %d", w.Code)
+	}
+	o2b := yukle(p2)
+	if w := d.gonder("/api/eklenti/paket/onayla", map[string]any{"id": o2b["id"], "onay": true, "anahtarDegisimiOnay": true}); w.Code != http.StatusOK {
+		t.Fatalf("onaylı anahtar değişimi = %d %s", w.Code, w.Body.String())
+	}
+
+	// veriSil: true ile kaldırılınca /data da silinmeli.
+	_ = os.MkdirAll(veriYol, 0o700)
+	_ = os.WriteFile(filepath.Join(veriYol, "artik.txt"), []byte("123"), 0o600)
+	if w := d.gonder("/api/eklenti/kaldir", map[string]any{"ad": "imzali_ui", "veriSil": true}); w.Code != http.StatusOK {
+		t.Fatalf("kaldır veriSil = %d %s", w.Code, w.Body.String())
+	}
+	if b, _, _ := wasmeklenti.VeriBoyutu(d.u.dir, "imzali_ui"); b != 0 {
+		t.Fatalf("veriSil sonrası boyut = %d", b)
 	}
 }

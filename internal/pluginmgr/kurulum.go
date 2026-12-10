@@ -43,14 +43,18 @@ var ErrKuruluDegil = errors.New("pluginmgr: eklenti kurulu değil")
 
 // Kurulum, dışarıdan kurulmuş bir eklentinin kaydıdır.
 type Kurulum struct {
-	Ad            string    `json:"ad"`
-	Surum         string    `json:"surum,omitempty"`
-	Program       string    `json:"program"`
-	Wasm          bool      `json:"wasm,omitempty"`
-	Ozet          string    `json:"sha256"`
-	ManifestOzeti string    `json:"manifest_sha256"`
-	Kaynak        string    `json:"kaynak,omitempty"`
-	Zaman         time.Time `json:"kuruldu"`
+	Ad              string            `json:"ad"`
+	Surum           string            `json:"surum,omitempty"`
+	Program         string            `json:"program"`
+	Wasm            bool              `json:"wasm,omitempty"`
+	Ozet            string            `json:"sha256"`
+	ManifestOzeti   string            `json:"manifest_sha256"`
+	DosyaOzetleri   map[string]string `json:"dosya_ozetleri,omitempty"`
+	ArsivOzeti      string            `json:"arsiv_sha256,omitempty"`
+	Imzali          bool              `json:"imzali,omitempty"`
+	YayinciAnahtari string            `json:"yayinci_anahtari,omitempty"`
+	Kaynak          string            `json:"kaynak,omitempty"`
+	Zaman           time.Time         `json:"kuruldu"`
 }
 
 type kurulumKaydi struct {
@@ -131,6 +135,9 @@ func Kur(dataDir string, p *Paket) (k Kurulum, guncelleme bool, err error) {
 		}
 	}
 	_, guncelleme = kayitlar[ad]
+	if tofu := TOFUHatasi(dataDir, p); tofu != "" && !p.AnahtarDegisimiIzinli {
+		return Kurulum{}, false, fmt.Errorf("%w: %s", ErrImzaAnahtariDegisti, tofu)
+	}
 
 	dizin := KullaniciDizini(dataDir)
 	if err := os.MkdirAll(dizin, 0o700); err != nil {
@@ -157,6 +164,17 @@ func Kur(dataDir string, p *Paket) (k Kurulum, guncelleme bool, err error) {
 	if oz, err := dosyaOzeti(program); err != nil || oz != p.Ozet {
 		return Kurulum{}, false, errors.New(dil.T("eklenti programı kurulurken değişti; yeniden dene"))
 	}
+	dosyaOzetleri, _, _, err := KlasorDosyaOzetleri(icerik, nil)
+	if err != nil {
+		return Kurulum{}, false, err
+	}
+	if len(p.Dosyalar) > 0 {
+		for _, pd := range p.Dosyalar {
+			if dosyaOzetleri[pd.Yol] != pd.SHA256 {
+				return Kurulum{}, false, errors.New(dil.T("eklenti programı kurulurken değişti; yeniden dene"))
+			}
+		}
+	}
 
 	hedef := filepath.Join(dizin, ad)
 	eski := ""
@@ -174,14 +192,18 @@ func Kur(dataDir string, p *Paket) (k Kurulum, guncelleme bool, err error) {
 	}
 
 	k = Kurulum{
-		Ad:            ad,
-		Surum:         p.Manifest.Version,
-		Program:       filepath.Base(p.Program),
-		Wasm:          p.Wasm,
-		Ozet:          p.Ozet,
-		ManifestOzeti: p.ManifestOzeti,
-		Kaynak:        p.Kaynak,
-		Zaman:         time.Now().UTC(),
+		Ad:              ad,
+		Surum:           p.Manifest.Version,
+		Program:         filepath.Base(p.Program),
+		Wasm:            p.Wasm,
+		Ozet:            p.Ozet,
+		ManifestOzeti:   p.ManifestOzeti,
+		DosyaOzetleri:   dosyaOzetleri,
+		ArsivOzeti:      p.ArsivOzeti,
+		Imzali:          p.Imzali,
+		YayinciAnahtari: p.YayinciAnahtari,
+		Kaynak:          p.Kaynak,
+		Zaman:           time.Now().UTC(),
 	}
 	kayitlar[ad] = k
 	if err := kurulumlariYaz(dataDir, kayitlar); err != nil {
@@ -365,9 +387,30 @@ func Dogrula(p Plugin) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", ad, err)
 	}
-	mo, err := dosyaOzeti(filepath.Join(filepath.Dir(p.ExePath), ManifestDosyasi))
+	kok := filepath.Dir(p.ExePath)
+	mo, err := dosyaOzeti(filepath.Join(kok, ManifestDosyasi))
 	if err != nil || oz != p.kurulum.Ozet || mo != p.kurulum.ManifestOzeti {
 		return degismis
+	}
+	if len(p.kurulum.DosyaOzetleri) > 0 {
+		fiili, _, _, err := KlasorDosyaOzetleri(kok, nil)
+		if err != nil {
+			return fmt.Errorf("%s: %w", ad, err)
+		}
+		if p.kurulum.Wasm && len(fiili) != len(p.kurulum.DosyaOzetleri) {
+			return degismis
+		}
+		for yol, beklenen := range p.kurulum.DosyaOzetleri {
+			if fiili[yol] != beklenen {
+				return degismis
+			}
+		}
+	}
+	if p.kurulum.Imzali {
+		imza, err := ImzaDogrula(kok)
+		if err != nil || !imza.Imzali || !strings.EqualFold(imza.AcikAnahtar, p.kurulum.YayinciAnahtari) {
+			return degismis
+		}
 	}
 	return nil
 }
@@ -384,7 +427,9 @@ func (p *Plugin) KurulumBilgisi() (Kurulum, bool) {
 // da çalışır.
 var ingilizceKomutlar = map[string]string{
 	"eklenti": "plugin", "liste": "list", "kur": "install", "kaldir": "remove",
-	"dogrula": "check", "yeni": "new", "paketle": "pack", "yardim": "help",
+	"dogrula": "check", "yeni": "new", "paketle": "pack",
+	"anahtar": "keygen", "imzala": "sign", "veri": "data", "temizle": "clear",
+	"yardim": "help",
 }
 
 // Komut, bir "and eklenti" komutunun arayüz dilindeki yazılışıdır: Türkçede

@@ -3290,17 +3290,57 @@
       gezinmeCiz();
       bildirimleriYukle();
     };
-    const kaldir = async (e, dugme) => {
-      const aciklama = e.harici
-        ? t("Eklenti bu cihazdan kaldırılır; kendi kaydettiği dosyalar kalır. İstediğin zaman .and paketini yeniden yükleyebilirsin.")
-        : t("Eklenti bu bilgisayardan silinir; kendi kaydettiği dosyalar kalır. İstediğin zaman Resmi eklentiler bölümünden yeniden kurabilirsin.");
-      const evet = await onayla(tf("%s kaldırılsın mı?", e.etiket), aciklama, tb("kaldır"), true);
+    const veriTemizle = async (e, dugme) => {
+      const evet = await onayla(
+        tf("%s verileri temizlensin mi?", e.etiket),
+        t("Eklentinin /data klasöründeki kayıtlı tüm dosyaları silinir; eklenti kurulu kalır."),
+        t("Veriyi temizle"),
+        true,
+      );
       if (!evet) return;
       dugme.disabled = true;
       try {
         await terminaliAt(e.ad);
         arayuzuAt(e.ad);
-        const s = await api("/api/eklenti/kaldir", { ad: e.ad });
+        const s = await api("/api/eklenti/veri/temizle", { ad: e.ad });
+        bildir(s.mesaj, "iyi");
+        sayfaCiz();
+      } catch (err) {
+        dugme.disabled = false;
+        bildir(err.message, "hata");
+      }
+    };
+    const kaldirSor = (e) => new Promise((coz) => {
+      if (!(e.harici && e.veriBoyutu > 0)) {
+        const aciklama = e.harici
+          ? t("Eklenti bu cihazdan kaldırılır; kendi kaydettiği dosyalar kalır. İstediğin zaman .and paketini yeniden yükleyebilirsin.")
+          : t("Eklenti bu bilgisayardan silinir; kendi kaydettiği dosyalar kalır. İstediğin zaman Resmi eklentiler bölümünden yeniden kurabilirsin.");
+        onayla(tf("%s kaldırılsın mı?", e.etiket), aciklama, tb("kaldır"), true).then((evet) => coz({ onay: evet, veriSil: false }));
+        return;
+      }
+      const kutu = el("input", { type: "checkbox" });
+      let secildi = false;
+      const vazgec = el("button", { class: "dugme", type: "button" }, tb("vazgeç"));
+      const onay = el("button", { class: "dugme tehlike", type: "button" }, tb("kaldır"));
+      const kapat = pencereAc({
+        baslik: tf("%s kaldırılsın mı?", e.etiket),
+        govde: el("div", { class: "paket-tofu-onay" },
+          el("p", { class: "paragraf soluk" }, t("Eklenti bu cihazdan kaldırılır; kendi kaydettiği dosyalar kalır. İstediğin zaman .and paketini yeniden yükleyebilirsin.")),
+          el("label", { class: "webgiris-secim" }, kutu, el("span", null, tf("Kayıtlı /data verilerini de sil (%s)", paketBoyutuYaz(e.veriBoyutu))))),
+        dugmeler: [vazgec, onay],
+        kapaninca: () => { if (!secildi) coz({ onay: false, veriSil: false }); },
+      });
+      vazgec.addEventListener("click", () => { secildi = true; kapat(); coz({ onay: false, veriSil: false }); });
+      onay.addEventListener("click", () => { secildi = true; const vs = !!kutu.checked; kapat(); coz({ onay: true, veriSil: vs }); });
+    });
+    const kaldir = async (e, dugme) => {
+      const karar = await kaldirSor(e);
+      if (!karar.onay) return;
+      dugme.disabled = true;
+      try {
+        await terminaliAt(e.ad);
+        arayuzuAt(e.ad);
+        const s = await api("/api/eklenti/kaldir", { ad: e.ad, veriSil: karar.veriSil });
         menuyuYenile(s.menu);
         bildir(s.mesaj, "iyi");
         sayfaCiz();
@@ -3329,21 +3369,29 @@
           bildir(err.message, "hata");
         }
       });
+      const veriDugmesi = (e.wasm && e.veriBoyutu > 0)
+        ? el("button", { class: "dugme kucuk", title: t("Veriyi temizle") }, t("Veriyi temizle"))
+        : null;
+      if (veriDugmesi) veriDugmesi.addEventListener("click", () => veriTemizle(e, veriDugmesi));
       const kaldirDugmesi = (e.resmi || e.harici) ? el("button", { class: "dugme kucuk tehlike", title: tb("kaldır") }, tb("kaldır")) : null;
       if (kaldirDugmesi) kaldirDugmesi.addEventListener("click", () => kaldir(e, kaldirDugmesi));
       return el("div", { class: "eklenti-karti" },
-        el("div", { class: "eklenti-simgesi" }, ikon(kategoriIkonu(e.kategoriKodu))),
+        el("div", { class: "eklenti-simgesi" },
+          e.simge ? el("img", { class: "eklenti-paket-simge", src: e.simge, alt: "" }) : ikon(kategoriIkonu(e.kategoriKodu))),
         el("div", { class: "bilgi" },
           el("div", { class: "ad" },
             e.etiket,
             e.wasm ? el("span", { class: "rozet iyi" }, ".and") : null,
-            e.harici ? el("span", { class: "rozet uyari" }, t("dışarıdan")) : null),
-          el("div", { class: "ust-bilgi" }, [e.surum && "v" + e.surum, e.yazar].filter(Boolean).join(" · ")),
+            e.imzali ? el("span", { class: "rozet iyi", title: e.yayinciParmakIzi || "" }, t("İmzalı")) : null,
+            e.harici ? el("span", { class: "rozet uyari" }, t("dışarıdan")) : null,
+            e.veriBoyutu > 0 ? el("span", { class: "rozet kategori", title: "/data" }, paketBoyutuYaz(e.veriBoyutu)) : null),
+          el("div", { class: "ust-bilgi" }, [e.surum && "v" + e.surum, e.yazar, e.yayinciParmakIzi].filter(Boolean).join(" · ")),
           e.aciklama ? el("p", { class: "aciklama" }, e.aciklama) : null,
           e.izinler && e.izinler.length ? el("div", { class: "izinler" }, e.izinler.map((iz) => el("span", { class: "rozet kategori", title: iz.aciklama }, iz.baslik))) : null),
         el("div", { class: "islemler" },
           el("label", { class: "anahtar" }, anahtar, el("span")),
           e.etkin && !e.tema ? el("button", { class: "dugme kucuk", on: { click: () => eklentiGoster(e.ad) } }, ikon(kategoriIkonu(e.kategoriKodu)), tb("aç")) : null,
+          veriDugmesi,
           kaldirDugmesi));
     };
 
@@ -3505,17 +3553,43 @@
       ? el("div", { class: "paket-guvenlik iyi" }, ikon("kalkan"),
         el("div", null,
           el("b", null, t("İzole korumalı alan (.and)")),
-          el("span", null, t("Bu eklenti sistemine, başka dosyalara ve AND dışı ağa erişemeden yalnızca kendi izole veri klasörüyle çalışır."))))
+          el("span", null, t("Bu eklenti sistemine, başka dosyalara ve AND dışı ağa erişemeden yalnızca kendi izole veri klasörüyle (64 MB sınır) ve salt-okunur /assets alanıyla çalışır."))))
       : el("div", { class: "uyari-kutusu" }, ikon("uyari"),
         el("div", null, t("Bu paket yerli çalıştırılabilir program içeriyor (.wasm değil); işletim sisteminin yetkileriyle çalışır.")));
 
+    const imzaKutusu = p.imzali
+      ? el("div", { class: "paket-guvenlik iyi" }, ikon("muhur"),
+        el("div", null,
+          el("b", null, t("Geliştirici imzası doğrulandı")),
+          el("span", null, t("Paketteki tüm dosyalar Ed25519 imzasıyla doğrulandı: "), el("code", { class: "es-aralikli paket-imza-kod" }, p.yayinciParmakIzi))))
+      : (p.wasm
+        ? el("div", { class: "uyari-kutusu" }, ikon("uyari"),
+          el("div", null, t("Bu paket geliştirici imzası taşımıyor (imzasız).")))
+        : null);
+
+    let tofuKutu = null;
+    const tofuAlani = p.tofuUyari
+      ? (() => {
+        tofuKutu = el("input", { type: "checkbox" });
+        return el("div", { class: "paket-tofu-onay" },
+          el("div", { class: "uyari-kutusu" }, ikon("uyari"), el("div", null, p.tofuUyari)),
+          el("label", { class: "webgiris-secim" }, tofuKutu, el("span", null, t("Yayıncı anahtarı değişikliğini onaylıyorum"))));
+      })()
+      : null;
+    if (tofuKutu) {
+      kurDugme.disabled = true;
+      tofuKutu.addEventListener("change", () => { kurDugme.disabled = !tofuKutu.checked; });
+    }
+
     const govde = [
       el("div", { class: "paket-ozet" },
-        el("div", { class: "eklenti-simgesi" }, ikon(kategoriIkonu(p.kategoriKodu))),
+        el("div", { class: "eklenti-simgesi" },
+          p.simge ? el("img", { class: "eklenti-paket-simge", src: p.simge, alt: "" }) : ikon(kategoriIkonu(p.kategoriKodu))),
         el("div", { class: "bilgi" },
           el("div", { class: "ad" },
             p.etiket,
-            p.wasm ? el("span", { class: "rozet iyi" }, ".and") : el("span", { class: "rozet uyari" }, p.platform)),
+            p.wasm ? el("span", { class: "rozet iyi" }, ".and") : el("span", { class: "rozet uyari" }, p.platform),
+            p.imzali ? el("span", { class: "rozet iyi" }, t("İmzalı")) : null),
           el("div", { class: "ust-bilgi" }, [
             p.surum && "v" + p.surum,
             p.yazar,
@@ -3527,13 +3601,27 @@
         ? el("div", { class: "uyari-kutusu" }, ikon("bilgi"),
           el("div", null, tf("%s zaten kurulu; bu sürümle güncellenecek.", p.etiket)))
         : null,
+      tofuAlani,
       el("div", { class: "uyari-kutusu" }, ikon("uyari"),
         el("div", null, t("Bu eklenti resmi değildir ve AND geliştiricileri tarafından incelenmedi. Yalnızca güvendiğin kaynaklardan kur."))),
       guvenlikKutusu,
+      imzaKutusu,
+      p.yeniIzinler && p.yeniIzinler.length
+        ? el("div", { class: "paket-yeni-izinler" },
+          el("h4", null, t("Yeni istenen izinler")),
+          el("div", { class: "izin-listesi" }, p.yeniIzinler.map((iz) => el("div", { class: "izin" }, ikon("uyari"), el("div", null, el("b", null, iz.baslik), el("span", null, iz.aciklama))))))
+        : null,
       p.izinler && p.izinler.length
         ? el("div", { class: "izin-listesi" }, p.izinler.map((iz) => el("div", { class: "izin" }, ikon("kalkan"), el("div", null, el("b", null, iz.baslik), el("span", null, iz.aciklama)))))
         : el("p", { class: "paragraf soluk" }, t("Özel izin istemiyor: yalnızca herkese açık içeriği okuyabilir.")),
       (p.uyarilar || []).map((u) => el("div", { class: "uyari-kutusu" }, ikon("uyari"), el("div", null, u))),
+      p.dosyalar && p.dosyalar.length
+        ? el("details", { class: "paket-dosyalar" },
+          el("summary", null, tf("Paket dosyaları (%d)", p.dosyalar.length)),
+          el("div", { class: "paket-dosya-listesi" }, p.dosyalar.map((d) => el("div", { class: "paket-dosya-satir" },
+            el("code", null, d.yol),
+            el("span", { class: "soluk" }, paketBoyutuYaz(d.boyut))))))
+        : null,
       el("div", { class: "paket-parmak-izi" },
         el("span", { class: "soluk" }, "SHA-256"),
         el("code", null, p.arsivOzeti || p.ozet)),
@@ -3546,7 +3634,11 @@
       vazgecDugme.disabled = true;
       bosalt(kurDugme, t("Kuruluyor…"));
       try {
-        const s = await api("/api/eklenti/paket/onayla", { id: p.id, onay: true });
+        const s = await api("/api/eklenti/paket/onayla", {
+          id: p.id,
+          onay: true,
+          anahtarDegisimiOnay: !!(tofuKutu && tofuKutu.checked),
+        });
         D.oturum.menu = s.menu || [];
         gezinmeCiz();
         bildirimleriYukle();

@@ -34,25 +34,31 @@ const (
 )
 
 type paketOnizleme struct {
-	ID           string      `json:"id"`
-	Ad           string      `json:"ad"`
-	Etiket       string      `json:"etiket"`
-	Aciklama     string      `json:"aciklama,omitempty"`
-	Surum        string      `json:"surum,omitempty"`
-	Yazar        string      `json:"yazar,omitempty"`
-	Kategori     string      `json:"kategori"`
-	KategoriKodu string      `json:"kategoriKodu"`
-	Wasm         bool        `json:"wasm"`
-	Platform     string      `json:"platform"`
-	Boyut        int64       `json:"boyut"`
-	DosyaSayisi  int         `json:"dosyaSayisi"`
-	Ozet         string      `json:"ozet"`
-	ArsivOzeti   string      `json:"arsivOzeti,omitempty"`
-	Izinler      []izinOzeti `json:"izinler,omitempty"`
-	Uyarilar     []string    `json:"uyarilar,omitempty"`
-	Guncelleme   bool        `json:"guncelleme,omitempty"`
-	EskiSurum    string      `json:"eskiSurum,omitempty"`
-	Kaynak       string      `json:"kaynak,omitempty"`
+	ID               string                 `json:"id"`
+	Ad               string                 `json:"ad"`
+	Etiket           string                 `json:"etiket"`
+	Aciklama         string                 `json:"aciklama,omitempty"`
+	Surum            string                 `json:"surum,omitempty"`
+	Yazar            string                 `json:"yazar,omitempty"`
+	Kategori         string                 `json:"kategori"`
+	KategoriKodu     string                 `json:"kategoriKodu"`
+	Wasm             bool                   `json:"wasm"`
+	Platform         string                 `json:"platform"`
+	Boyut            int64                  `json:"boyut"`
+	DosyaSayisi      int                    `json:"dosyaSayisi"`
+	Ozet             string                 `json:"ozet"`
+	ArsivOzeti       string                 `json:"arsivOzeti,omitempty"`
+	Imzali           bool                   `json:"imzali,omitempty"`
+	YayinciParmakIzi string                 `json:"yayinciParmakIzi,omitempty"`
+	Simge            string                 `json:"simge,omitempty"`
+	TOFUUyari        string                 `json:"tofuUyari,omitempty"`
+	Dosyalar         []pluginmgr.PaketDosya `json:"dosyalar,omitempty"`
+	Izinler          []izinOzeti            `json:"izinler,omitempty"`
+	YeniIzinler      []izinOzeti            `json:"yeniIzinler,omitempty"`
+	Uyarilar         []string               `json:"uyarilar,omitempty"`
+	Guncelleme       bool                   `json:"guncelleme,omitempty"`
+	EskiSurum        string                 `json:"eskiSurum,omitempty"`
+	Kaynak           string                 `json:"kaynak,omitempty"`
 }
 
 type paketYonetimi struct {
@@ -118,27 +124,45 @@ func (u *Uygulama) yeniAdayOlustur(p *pluginmgr.Paket) *paketAday {
 	}
 	k, _ := pluginapi.EklentiKategorisiBul(m.Category)
 	eski, guncelleme := pluginmgr.Kurulumlar(u.dir)[m.Name]
+	var yeniIzinKodlari []string
+	if guncelleme && len(m.Permissions) > 0 {
+		onayli := map[string]bool{}
+		for _, iz := range pluginmgr.OnayliIzinler(u.dir, m.Name) {
+			onayli[iz] = true
+		}
+		for _, iz := range m.Permissions {
+			if !onayli[iz] {
+				yeniIzinKodlari = append(yeniIzinKodlari, iz)
+			}
+		}
+	}
 
 	onizleme := paketOnizleme{
-		ID:           id,
-		Ad:           m.Name,
-		Etiket:       etiket,
-		Aciklama:     pluginui.Safe(m.Description),
-		Surum:        pluginui.Safe(m.Version),
-		Yazar:        pluginui.Safe(m.Author),
-		Kategori:     dil.T(k.Baslik),
-		KategoriKodu: m.Category,
-		Wasm:         p.Wasm,
-		Platform:     p.Platform,
-		Boyut:        p.Boyut,
-		DosyaSayisi:  p.DosyaSayisi,
-		Ozet:         p.Ozet,
-		ArsivOzeti:   p.ArsivOzeti,
-		Izinler:      izinOzetleri(m.Permissions),
-		Uyarilar:     append([]string(nil), p.Uyarilar...),
-		Guncelleme:   guncelleme,
-		EskiSurum:    strings.TrimPrefix(eski.Surum, "v"),
-		Kaynak:       filepath.Base(p.Kaynak),
+		ID:               id,
+		Ad:               m.Name,
+		Etiket:           etiket,
+		Aciklama:         pluginui.Safe(m.Description),
+		Surum:            pluginui.Safe(m.Version),
+		Yazar:            pluginui.Safe(m.Author),
+		Kategori:         dil.T(k.Baslik),
+		KategoriKodu:     m.Category,
+		Wasm:             p.Wasm,
+		Platform:         p.Platform,
+		Boyut:            p.Boyut,
+		DosyaSayisi:      p.DosyaSayisi,
+		Ozet:             p.Ozet,
+		ArsivOzeti:       p.ArsivOzeti,
+		Imzali:           p.Imzali,
+		YayinciParmakIzi: p.ParmakIzi,
+		Simge:            p.Simge,
+		TOFUUyari:        pluginmgr.TOFUHatasi(u.dir, p),
+		Dosyalar:         append([]pluginmgr.PaketDosya(nil), p.Dosyalar...),
+		Izinler:          izinOzetleri(m.Permissions),
+		YeniIzinler:      izinOzetleri(yeniIzinKodlari),
+		Uyarilar:         append([]string(nil), p.Uyarilar...),
+		Guncelleme:       guncelleme,
+		EskiSurum:        strings.TrimPrefix(eski.Surum, "v"),
+		Kaynak:           filepath.Base(p.Kaynak),
 	}
 	return &paketAday{id: id, paket: p, onizleme: onizleme}
 }
@@ -248,8 +272,9 @@ func (u *Uygulama) paketBekleyen(w http.ResponseWriter, _ *http.Request, _ *ceki
 
 func (u *Uygulama) paketOnayla(w http.ResponseWriter, r *http.Request, d *cekirdek) {
 	var istek struct {
-		ID   string `json:"id"`
-		Onay bool   `json:"onay"`
+		ID                  string `json:"id"`
+		Onay                bool   `json:"onay"`
+		AnahtarDegisimiOnay bool   `json:"anahtarDegisimiOnay"`
 	}
 	if jsonOku(r, &istek) != nil || strings.TrimSpace(istek.ID) == "" {
 		hataYaz(w, http.StatusBadRequest, "")
@@ -272,23 +297,9 @@ func (u *Uygulama) paketOnayla(w http.ResponseWriter, r *http.Request, d *cekird
 	defer u.resmi.isMu.Unlock()
 
 	ad := aday.paket.Manifest.Name
+	aday.paket.AnahtarDegisimiIzinli = istek.AnahtarDegisimiOnay
 	// Güncellemede eski sürüm çalışıyorsa önce durdurulur.
-	var bekle []<-chan struct{}
-	if t := u.term.calisan(ad); t != nil {
-		_ = t.p.Durdur()
-		bekle = append(bekle, t.p.Bitti())
-	}
-	if o := u.arayuz.calisan(ad); o != nil {
-		o.durdur()
-		bekle = append(bekle, o.bittiC)
-	}
-	son := time.Now().Add(kaldirmaBeklemesi)
-	for _, c := range bekle {
-		select {
-		case <-c:
-		case <-time.After(time.Until(son)):
-		}
-	}
+	u.eklentiDurdurBekle(ad)
 
 	k, guncelleme, err := pluginmgr.Kur(u.dir, aday.paket)
 	if err != nil {

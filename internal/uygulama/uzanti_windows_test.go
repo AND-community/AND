@@ -34,6 +34,15 @@ func TestUzantiKaydetVeSil(t *testing.T) {
 	if err != nil || komut != `"`+exe+`" --eklenti-ac "%1"` {
 		t.Fatalf("komut = %q, err=%v", komut, err)
 	}
+	k2, err := registry.OpenKey(registry.CURRENT_USER, uzantiRegKok+`\OpenWithProgids`, registry.QUERY_VALUE)
+	if err != nil {
+		t.Fatalf("OpenWithProgids açılamadı: %v", err)
+	}
+	_, _, verr := k2.GetStringValue("AND.Eklenti")
+	k2.Close()
+	if verr != nil {
+		t.Fatalf("OpenWithProgids AND.Eklenti eksik: %v", verr)
+	}
 
 	if err := UzantiSil(); err != nil {
 		t.Fatalf("UzantiSil: %v", err)

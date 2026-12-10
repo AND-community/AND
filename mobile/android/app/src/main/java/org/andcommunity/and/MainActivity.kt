@@ -27,6 +27,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -393,7 +394,9 @@ class MainActivity : AppCompatActivity() {
         val uri = intent.data ?: return
         val sema = uri.scheme?.lowercase()
         if (sema != "content" && sema != "file") return
-        if (!andDosyasiMi(uri)) return
+        val acikcaAnd = andDosyasiMi(uri)
+        val mime = contentResolver.getType(uri)?.lowercase().orEmpty()
+        if (!acikcaAnd && mime != "application/octet-stream" && mime != "application/zip") return
         intent.data = null
         Thread({
             try {
@@ -408,17 +411,46 @@ class MainActivity : AppCompatActivity() {
                             if (n <= 0) break
                             toplam += n
                             if (toplam > sinir) {
+                                hedef.delete()
+                                runOnUiThread { Toast.makeText(this, "Paket 32 MB sınırını aşıyor.", Toast.LENGTH_SHORT).show() }
                                 return@Thread
                             }
                             cikis.write(tampon, 0, n)
                         }
                     }
                 } ?: return@Thread
+                if (!acikcaAnd && !zipIcindeAndVarMi(hedef)) {
+                    hedef.delete()
+                    return@Thread
+                }
                 bekleyenPaketYol = hedef.absolutePath
                 runOnUiThread { bekleyenPaketiIlet() }
             } catch (_: Exception) {
+                if (acikcaAnd) {
+                    runOnUiThread { Toast.makeText(this, ".and paketi okunamadı.", Toast.LENGTH_SHORT).show() }
+                }
             }
         }, "and-paket-kopyala").start()
+    }
+
+    private fun zipIcindeAndVarMi(dosya: File): Boolean {
+        return try {
+            var manifest = false
+            var wasm = false
+            java.util.zip.ZipInputStream(dosya.inputStream().buffered()).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val ad = entry.name.lowercase()
+                    if (ad == "plugin.json" || ad.endsWith("/plugin.json")) manifest = true
+                    if (ad == "plugin.wasm" || ad.endsWith("/plugin.wasm")) wasm = true
+                    if (manifest && wasm) return true
+                    entry = zis.nextEntry
+                }
+            }
+            false
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun andDosyasiMi(uri: Uri): Boolean {

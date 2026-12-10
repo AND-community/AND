@@ -11,6 +11,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -24,8 +27,54 @@ func NewClient() *Client {
 	return &Client{cagir: cagirHost}
 }
 
-// DataDir, eklentinin izole veri klasörüdür (WASM içinde "/data").
+// DataDir, eklentinin izole okuma-yazma veri klasörüdür (WASM içinde "/data").
 func DataDir() string { return os.Getenv("AND_DATA_DIR") }
+
+// AssetsDir, paketin salt-okunur varlık klasörüdür (WASM içinde "/assets").
+func AssetsDir() string { return os.Getenv("AND_ASSETS_DIR") }
+
+// DataQuota, /data klasörü için izin verilen azami bayt kotasını döner
+// (sınırsızsa 0).
+func DataQuota() int64 {
+	n, _ := strconv.ParseInt(strings.TrimSpace(os.Getenv("AND_DATA_QUOTA_BYTES")), 10, 64)
+	if n < 0 {
+		return 0
+	}
+	return n
+}
+
+func guvenliSanalYol(kok string, parcalar ...string) (string, error) {
+	if kok == "" {
+		return "", errors.New("wasmsdk: sanal klasör tanımlı değil")
+	}
+	birlesik := path.Clean(strings.ReplaceAll(path.Join(parcalar...), "\\", "/"))
+	if birlesik == "." {
+		return kok, nil
+	}
+	if strings.HasPrefix(birlesik, "/") || birlesik == ".." || strings.HasPrefix(birlesik, "../") {
+		return "", errors.New("wasmsdk: geçersiz göreli yol")
+	}
+	return path.Join(kok, birlesik), nil
+}
+
+// DataPath, /data içindeki bir alt dosya yolunu güvenli biçimde birleştirir.
+func DataPath(parcalar ...string) (string, error) {
+	return guvenliSanalYol(DataDir(), parcalar...)
+}
+
+// AssetPath, /assets içindeki bir alt dosya yolunu güvenli biçimde birleştirir.
+func AssetPath(parcalar ...string) (string, error) {
+	return guvenliSanalYol(AssetsDir(), parcalar...)
+}
+
+// ReadAsset, .and paketinin içinde gelen salt-okunur bir dosyayı okur.
+func ReadAsset(goreli string) ([]byte, error) {
+	yol, err := AssetPath(goreli)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(yol)
+}
 
 // Lang, AND'ın etkin arayüz dil kodudur (ör. "tr", "en").
 func Lang() string { return os.Getenv("AND_DIL") }

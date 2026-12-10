@@ -13,6 +13,7 @@ import (
 	"debug/elf"
 	"debug/macho"
 	"debug/pe"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -93,6 +94,18 @@ type Paket struct {
 	// Boyut ve DosyaSayisi, kurulacak klasörün toplamıdır.
 	Boyut       int64
 	DosyaSayisi int
+	// Dosyalar, paketin içindeki dosyaların sıralı özet listesidir.
+	Dosyalar []PaketDosya
+	// Imzali, paketin geçerli bir SIGNATURE.json Ed25519 imzası taşımasıdır.
+	Imzali bool
+	// YayinciAnahtari ve ParmakIzi, imzalı paketin açık anahtarı ve kısa izidir.
+	YayinciAnahtari string
+	ParmakIzi       string
+	// Simge, pakette geçerli bir icon.png (<=64 KiB) varsa güvenli data URI'sidir.
+	Simge string
+	// AnahtarDegisimiIzinli, imzalı kurulu bir eklentinin farklı/imzasız
+	// bir paketle güncellenmesine açık onay verilmesidir (TOFU geçersiz kılma).
+	AnahtarDegisimiIzinli bool
 	// Kaynak, kullanıcının verdiği yol ya da adrestir.
 	Kaynak string
 	// Uyarilar, kurulumu engellemeyen ama kullanıcının bilmesi gerekenlerdir.
@@ -268,24 +281,45 @@ func (p *Paket) denetle(acik string) error {
 		p.Uyarilar = append(p.Uyarilar, dil.T("label boş: eklenti menüde görünmez"))
 	}
 
+	imza, err := ImzaDogrula(p.Kok)
+	if err != nil {
+		return err
+	}
+	p.Imzali = imza.Imzali
+	p.YayinciAnahtari = imza.AcikAnahtar
+	p.ParmakIzi = imza.ParmakIzi
+
 	if err := p.programSec(); err != nil {
 		return err
 	}
 
-	return filepath.WalkDir(p.Kok, func(yol string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	_, dosyalar, toplam, err := KlasorDosyaOzetleri(p.Kok, nil)
+	if err != nil {
+		return err
+	}
+	p.Dosyalar = dosyalar
+	p.Boyut = toplam
+	p.DosyaSayisi = len(dosyalar)
+	p.Simge = SimgeDataURI(p.Kok)
+	return nil
+}
+
+// SimgeDataURI, kok içindeki geçerli ve boyutu 64 KiB'yi aşmayan icon.png
+// dosyasını güvenli bir data URI'si olarak döndürür; yoksa boş döner.
+func SimgeDataURI(kok string) string {
+	for _, goreli := range []string{"icon.png", filepath.Join("assets", "icon.png")} {
+		yol := filepath.Join(kok, goreli)
+		bilgi, err := os.Stat(yol)
+		if err != nil || !bilgi.Mode().IsRegular() || bilgi.Size() == 0 || bilgi.Size() > 64<<10 {
+			continue
 		}
-		if d.Type().IsRegular() {
-			bilgi, err := d.Info()
-			if err != nil {
-				return err
-			}
-			p.Boyut += bilgi.Size()
-			p.DosyaSayisi++
+		veri, err := os.ReadFile(yol)
+		if err != nil || len(veri) < 8 || string(veri[:8]) != "\x89PNG\r\n\x1a\n" {
+			continue
 		}
-		return nil
-	})
+		return "data:image/png;base64," + base64.StdEncoding.EncodeToString(veri)
+	}
+	return ""
 }
 
 // programSec, paketteki WebAssembly modülünü (plugin.wasm) ya da bu
