@@ -45,18 +45,18 @@ final class AndKopru: NSObject, ObservableObject, MobileBildirimDinleyiciProtoco
 
     private func dugumBaslat() {
         let dir = veriDizini().path
-        do {
-            let d = try MobileBaslat(dir, self, self)
-            dugum = d
-            let adresMetni = d.acilisAdresi()
-            if let url = URL(string: adresMetni) {
-                DispatchQueue.main.async {
-                    self.acilisAdresi = url
-                }
-            }
-        } catch {
+        var hata: NSError?
+        guard let d = MobileBaslat(dir, self, self, &hata) else {
             DispatchQueue.main.async {
-                self.hataMesaji = error.localizedDescription
+                self.hataMesaji = hata?.localizedDescription ?? "AND başlatılamadı."
+            }
+            return
+        }
+        dugum = d
+        let adresMetni = d.acilisAdresi()
+        if let url = URL(string: adresMetni) {
+            DispatchQueue.main.async {
+                self.acilisAdresi = url
             }
         }
     }

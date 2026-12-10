@@ -44,7 +44,14 @@ jobs:
         run: go test -count=1 ./mobile/...
 
       - name: XcodeGen kur
-        run: brew install xcodegen
+        run: |
+          curl -sSL "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip" -o "${RUNNER_TEMP}/xcodegen.zip"
+          unzip -q "${RUNNER_TEMP}/xcodegen.zip" -d "${RUNNER_TEMP}/xcodegen-dist"
+          BIN="$(find "${RUNNER_TEMP}/xcodegen-dist" -name xcodegen -type f | head -n 1)"
+          chmod +x "${BIN}"
+          mkdir -p "${HOME}/.local/bin"
+          cp "${BIN}" "${HOME}/.local/bin/xcodegen"
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
 
       - name: gomobile ve gobind hazırla
         run: |
@@ -127,7 +134,7 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           if [ "$rc" -ne 0 ]; then
-            grep -E "error:|fatal error:|BUILD FAILED" /tmp/xcodebuild.log | tail -n 30 | while IFS= read -r line; do echo "::error::${line}"; done
+            tail -n 50 /tmp/xcodebuild.log | grep -v '^$' | tail -n 30 | while IFS= read -r line; do echo "::error::${line}"; done
             exit "$rc"
           fi
           mkdir -p "${RUNNER_TEMP}/ipa-stage/Payload" dist-ios
