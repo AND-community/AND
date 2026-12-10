@@ -9,10 +9,13 @@ targets:
     platform: iOS
     sources:
       - path: AndApp
+        excludes:
+          - Info.plist
     info:
       path: AndApp/Info.plist
     settings:
       base:
+        PRODUCT_NAME: AND
         PRODUCT_BUNDLE_IDENTIFIER: org.andcommunity.and
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
