@@ -161,9 +161,43 @@ jobs:
           fi
           umask 077
           KEY="${RUNNER_TEMP}/imza.pem"
-          trap 'rm -f "${KEY}"' EXIT
+          SIGNER="${RUNNER_TEMP}/imzala.go"
+          trap 'rm -f "${KEY}" "${SIGNER}"' EXIT
           printf '%s\n' "${UPDATE_SIGNING_KEY}" > "${KEY}"
-          openssl pkeyutl -sign -inkey "${KEY}" -rawin -in dist-ios/AND-ios-SHA256SUMS.txt -out dist-ios/AND-ios-SHA256SUMS.txt.sig
+          sed 's/^    //' > "${SIGNER}" <<'EOF'
+              package main
+
+              import (
+              	"crypto/ed25519"
+              	"crypto/x509"
+              	"encoding/pem"
+              	"os"
+              )
+
+              func main() {
+              	keyPEM, err := os.ReadFile(os.Args[1])
+              	if err != nil {
+              		panic(err)
+              	}
+              	blk, _ := pem.Decode(keyPEM)
+              	if blk == nil {
+              		panic("PEM bulunamadı")
+              	}
+              	privAny, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
+              	if err != nil {
+              		panic(err)
+              	}
+              	priv := privAny.(ed25519.PrivateKey)
+              	msg, err := os.ReadFile(os.Args[2])
+              	if err != nil {
+              		panic(err)
+              	}
+              	if err := os.WriteFile(os.Args[3], ed25519.Sign(priv, msg), 0o644); err != nil {
+              		panic(err)
+              	}
+              }
+          EOF
+          go run "${SIGNER}" "${KEY}" dist-ios/AND-ios-SHA256SUMS.txt dist-ios/AND-ios-SHA256SUMS.txt.sig
           test "$(wc -c < dist-ios/AND-ios-SHA256SUMS.txt.sig)" -eq 64
 
       - name: IPA dosyasını yükle
