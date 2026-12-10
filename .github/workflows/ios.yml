@@ -111,7 +111,9 @@ jobs:
 
       - name: İmzasız iOS IPA derle
         run: |
+          find mobile/ios/Frameworks -maxdepth 4
           IOS_BUILD="${RUNNER_TEMP}/ios-build"
+          set +e
           xcodebuild -project mobile/ios/AND.xcodeproj \
             -scheme AND \
             -configuration Release \
@@ -121,7 +123,13 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             CONFIGURATION_BUILD_DIR="${IOS_BUILD}" \
-            clean build
+            clean build 2>&1 | tee /tmp/xcodebuild.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            grep -E "error:|fatal error:|BUILD FAILED" /tmp/xcodebuild.log | tail -n 30 | while IFS= read -r line; do echo "::error::${line}"; done
+            exit "$rc"
+          fi
           mkdir -p "${RUNNER_TEMP}/ipa-stage/Payload" dist-ios
           cp -R "${IOS_BUILD}/AND.app" "${RUNNER_TEMP}/ipa-stage/Payload/AND.app"
           (cd "${RUNNER_TEMP}/ipa-stage" && zip -qry "${GITHUB_WORKSPACE}/dist-ios/AND-ios-unsigned.ipa" Payload)
