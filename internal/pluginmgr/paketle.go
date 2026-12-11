@@ -132,7 +132,7 @@ func PaketleAyarli(klasor, hedef string, ayar PaketleAyar) (PaketleSonuc, error)
 		slashAd := filepath.ToSlash(goreli)
 		if d.IsDir() {
 			ad := d.Name()
-			if strings.HasPrefix(ad, ".") || ad == "node_modules" || ad == "dist" || ad == "bin" || yoksayEslesir(slashAd, ad, true, yoksay) {
+			if strings.HasPrefix(ad, ".") || ad == "node_modules" || ad == "dist" || ad == "bin" || ad == "target" || ad == "src" || ad == "assembly" || yoksayEslesir(slashAd, ad, true, yoksay) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -151,7 +151,12 @@ func PaketleAyarli(klasor, hedef string, ayar PaketleAyar) (PaketleSonuc, error)
 			ad == ImzaDosyasi ||
 			strings.HasPrefix(ad, "and-plugin-") ||
 			strings.HasSuffix(kucuk, ".go") ||
+			strings.HasSuffix(kucuk, ".rs") ||
+			strings.HasSuffix(kucuk, ".ts") ||
+			strings.HasSuffix(kucuk, ".c") ||
+			strings.HasSuffix(kucuk, ".h") ||
 			kucuk == "go.mod" || kucuk == "go.sum" || kucuk == "go.work" || kucuk == "go.work.sum" ||
+			kucuk == "cargo.toml" || kucuk == "cargo.lock" || kucuk == "package.json" || kucuk == "package-lock.json" || kucuk == "makefile" ||
 			strings.HasSuffix(kucuk, ".key") ||
 			strings.HasSuffix(kucuk, ".wasm") ||
 			strings.HasSuffix(kucuk, PaketUzantisi) ||

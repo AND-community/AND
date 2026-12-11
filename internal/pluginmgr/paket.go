@@ -9,6 +9,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"debug/elf"
 	"debug/macho"
@@ -20,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -51,9 +53,42 @@ const (
 
 // indirmeIstemcisi, https adresinden kurulumda kullanılır; testler değiştirir.
 var indirmeIstemcisi = &http.Client{
-	Timeout: 10 * time.Minute,
+	Timeout: 5 * time.Minute,
+	Transport: &http.Transport{
+		Proxy: nil,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			ipler, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			dialer := &net.Dialer{Timeout: 15 * time.Second}
+			gecerliler := make([]net.IP, 0, len(ipler))
+			for _, ipAddr := range ipler {
+				if pluginapi.OzelIPMi(ipAddr.IP) {
+					return nil, errors.New(dil.T("özel veya yerel ağ adresinden paket indirilemez"))
+				}
+				gecerliler = append(gecerliler, ipAddr.IP)
+			}
+			if len(gecerliler) == 0 {
+				return nil, errors.New(dil.T("geçerli bir dış IP adresi bulunamadı"))
+			}
+			var sonErr error
+			for _, ip := range gecerliler {
+				conn, derr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+				if derr == nil {
+					return conn, nil
+				}
+				sonErr = derr
+			}
+			return nil, sonErr
+		},
+	},
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if req.URL.Scheme != "https" {
+		if req.URL.Scheme != "https" || req.URL.User != nil {
 			return errors.New(dil.T("yönlendirme https dışı bir adrese gidiyor"))
 		}
 		if len(via) >= 10 {
@@ -294,7 +329,7 @@ func (p *Paket) denetle(acik string) error {
 		}
 		st, serr := uiRoot.Stat(filepath.FromSlash(giris))
 		_ = uiRoot.Close()
-		if serr != nil || !st.Mode().IsRegular() {
+		if serr != nil || !st.Mode().IsRegular() || st.Size() > 16<<20 {
 			return errors.New(dil.F("plugin.json web_ui giriş dosyası bulunamadı: assets/ui/%s", giris))
 		}
 	}

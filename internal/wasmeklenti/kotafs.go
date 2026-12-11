@@ -69,7 +69,12 @@ func VeriTemizle(veriDizini, ad string) error {
 	if kok == "" {
 		return nil
 	}
-	return os.RemoveAll(kok)
+	err := os.RemoveAll(kok)
+	kvKok := filepath.Join(strings.TrimSpace(veriDizini), "eklentiler-kv", strings.TrimSpace(ad))
+	if kvErr := os.RemoveAll(kvKok); err == nil {
+		err = kvErr
+	}
+	return err
 }
 
 type kotaFS struct {

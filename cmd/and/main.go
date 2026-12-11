@@ -421,7 +421,7 @@ func run() error {
 	} else {
 		defer zamanliKapat("vitrin konusu", 500*time.Millisecond, func() error { vitrinTopic.Close(); return nil })
 	}
-	vitrinMagaza, err := vitrin.Yeni(id, vitrinTopic, node.Host, forumStore.DB())
+	vitrinMagaza, err := vitrin.Yeni(id, vitrinTopic, node.Host, forumStore.DB(), mod)
 	if err != nil {
 		return fmt.Errorf("init vitrin: %w", err)
 	}
@@ -470,6 +470,7 @@ func run() error {
 			ferr := forumStore.SyncWithPeer(ctx, node.Host, pid)
 			cerr := chatStore.SyncWithPeer(ctx, node.Host, pid)
 			serr := siteStore.SyncWithPeer(ctx, node.Host, pid)
+			_ = vitrinMagaza.EsleSenkronla(ctx, pid)
 			if ferr != nil && cerr != nil && serr != nil {
 				return errors.Join(ferr, cerr, serr)
 			}
@@ -749,7 +750,7 @@ func run() error {
 		err = masaustu.Calistir(ctx, masaustuCekirdegi{
 			Kimlik: id, Dugum: node, Forum: forumStore, Profil: profileStore, Vitrin: vitrinMagaza,
 			Bildirim:   bildirimMerkezi,
-			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari, EklentiKapsami: apiSrv.EklentiKapsamiAyarla,
+			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari, EklentiKapsami: apiSrv.EklentiKapsamiAyarla, EklentiKapsamiSil: apiSrv.EklentiKapsamiSil,
 			Senkron: senkron.Status, OkunmamisDM: dmBroker.OkunmamisSayisi,
 			Uyari: tui.BaslangicUyarisi, Kurucu: isFounder, Guncelleme: updateCh, GuncellemeDenetim: guncellemeYonetimi, Tema: themeCh,
 			Harici: tui.HariciBaglanti, WebGiris: webGiris, WebGirisSema: webGirisSema,

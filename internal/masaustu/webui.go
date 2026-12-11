@@ -17,7 +17,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"mime"
 	"net/http"
 	"os"
 	"path"
@@ -26,6 +25,7 @@ import (
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/pluginui"
 )
 
 const eklentiWebSDKJS = `(function(){
@@ -52,11 +52,11 @@ const eklentiWebSDKJS = `(function(){
 
   function encodeTextBase64(text) {
     var bytes = new TextEncoder().encode(String(text));
-    var bin = "";
-    for (var i = 0; i < bytes.length; i++) {
-      bin += String.fromCharCode(bytes[i]);
+    var parcalar = [];
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      parcalar.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)));
     }
-    return btoa(bin);
+    return btoa(parcalar.join(""));
   }
 
   window.addEventListener("message", function(ev) {
@@ -162,7 +162,6 @@ var webUIMimeTurleri = map[string]string{
 	".ico":   "image/x-icon",
 	".woff":  "font/woff",
 	".woff2": "font/woff2",
-	".wasm":  "application/wasm",
 	".txt":   "text/plain; charset=utf-8",
 }
 
@@ -170,7 +169,11 @@ func (u *Uygulama) eklentiUIHizmeti(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	yol := r.PathValue("yol")
 	o := u.arayuz.uiTokenBul(token)
-	if o == nil || o.bittiMi() || o.webUIDizin == "" {
+	uiDizin := ""
+	if o != nil {
+		uiDizin = o.webUIDizinAl()
+	}
+	if o == nil || o.bittiMi() || uiDizin == "" {
 		http.NotFound(w, r)
 		return
 	}
@@ -186,15 +189,22 @@ func (u *Uygulama) eklentiUIHizmeti(w http.ResponseWriter, r *http.Request) {
 
 	b := w.Header()
 	// İzin verilen kaynaklar yalnızca bu eklenti oturumunun token'lı yolu;
-	// ağa ve AND kök API'lerine erişim tamamen kapalıdır.
+	// HTTP CSP düzeyinde de `sandbox allow-scripts` zorlanır ki üst düzey açılışta
+	// bile aynı-köken çerezi/localStorage erişimi tamamen imkânsız kalsın.
+	ext := strings.ToLower(path.Ext(temizYol))
 	prefix := "http://" + u.sv.adres + "/eklenti-ui/" + token + "/"
-	csp := "default-src 'none'; " +
-		"script-src " + prefix + " 'unsafe-inline'; " +
-		"style-src " + prefix + " 'unsafe-inline'; " +
-		"img-src " + prefix + " data: blob:; " +
-		"font-src " + prefix + " data:; " +
-		"media-src " + prefix + " data: blob:; " +
-		"connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+	var csp string
+	if ext == ".svg" {
+		csp = "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'self'"
+	} else {
+		csp = "default-src 'none'; " +
+			"script-src " + prefix + " 'unsafe-inline'; " +
+			"style-src " + prefix + " 'unsafe-inline'; " +
+			"img-src " + prefix + " data: blob:; " +
+			"font-src " + prefix + " data:; " +
+			"media-src " + prefix + " data: blob:; " +
+			"connect-src 'none'; worker-src 'none'; child-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+	}
 	b.Set("Content-Security-Policy", csp)
 	b.Set("X-Frame-Options", "SAMEORIGIN")
 	b.Set("Cross-Origin-Resource-Policy", "cross-origin")
@@ -206,7 +216,7 @@ func (u *Uygulama) eklentiUIHizmeti(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	root, err := os.OpenRoot(o.webUIDizin)
+	root, err := os.OpenRoot(uiDizin)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -225,11 +235,9 @@ func (u *Uygulama) eklentiUIHizmeti(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	ext := strings.ToLower(path.Ext(temizYol))
+	// OS kayıt defteri / sistem MIME eşlemesine güvenmeyip yalnızca güvenli
+	// sabit web MIME listesi kullanılır; bilinmeyen türler octet-stream olur.
 	ct := webUIMimeTurleri[ext]
-	if ct == "" {
-		ct = mime.TypeByExtension(ext)
-	}
 	if ct == "" {
 		ct = "application/octet-stream"
 	}
@@ -301,13 +309,13 @@ func (u *Uygulama) arayuzDosyaSonuc(w http.ResponseWriter, r *http.Request) {
 	err := o.gonder(arayuz.AndMesaji{
 		Tur: "dosyaSecildi",
 		Dosya: &arayuz.DosyaSecildi{
-			ID:         istek.IstekID,
-			Ad:         istek.Ad,
-			TurMime:    istek.TurMime,
+			ID:         sinirliSafe(istek.IstekID, 128),
+			Ad:         sinirliSafe(istek.Ad, 128),
+			TurMime:    sinirliSafe(istek.TurMime, 96),
 			Boyut:      istek.Boyut,
 			VeriBase64: istek.VeriBase64,
 			Iptal:      istek.Iptal,
-			Hata:       istek.Hata,
+			Hata:       sinirliSafe(istek.Hata, 256),
 		},
 	})
 	switch {
@@ -319,4 +327,12 @@ func (u *Uygulama) arayuzDosyaSonuc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonYaz(w, map[string]bool{"tamam": true})
+}
+
+func sinirliSafe(s string, maxRune int) string {
+	temiz := strings.TrimSpace(pluginui.Safe(s))
+	if r := []rune(temiz); len(r) > maxRune {
+		return strings.TrimSpace(string(r[:maxRune]))
+	}
+	return temiz
 }

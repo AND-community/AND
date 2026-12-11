@@ -14,9 +14,26 @@ unsafe fn api_cagir(_req_ptr: u32, _req_len: u32) -> i32 { -1 }
 #[cfg(not(target_arch = "wasm32"))]
 unsafe fn api_oku(_buf_ptr: u32, _buf_len: u32) -> i32 { -1 }
 
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str(r#"\""#),
+            '\\' => out.push_str(r#"\\"#),
+            '\n' => out.push_str(r#"\n"#),
+            '\r' => out.push_str(r#"\r"#),
+            '\t' => out.push_str(r#"\t"#),
+            c if (c as u32) < 0x20 => out.push_str(&format!(r"\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 fn gonder(satir: &str) {
+    let clean = satir.replace(['\r', '\n'], "");
     let mut out = io::stdout().lock();
-    let _ = out.write_all(satir.as_bytes());
+    let _ = out.write_all(clean.as_bytes());
     let _ = out.write_all(b"\n");
     let _ = out.flush();
 }
@@ -29,17 +46,17 @@ fn kimlik_ozeti() -> String {
     }
     let mut buf = vec![0u8; n as usize];
     let ok = unsafe { api_oku(buf.as_mut_ptr() as u32, buf.len() as u32) };
-    if ok <= 0 {
+    if ok <= 0 || (ok as usize) > buf.len() {
         return "AND API okunamadı".to_string();
     }
     String::from_utf8_lossy(&buf[..ok as usize]).to_string()
 }
 
 fn ekrani_ciz() {
-    let bilgi = kimlik_ozeti().replace('"', "\\\"");
+    let bilgi = json_escape(&kimlik_ozeti());
     gonder(&format!(
         r#"{{"tur":"ekran","ekran":{{"baslik":{},"altBaslik":"Rust WASI .and eklentisi","araclar":[{{"tur":"dugme","id":"yenile","metin":"Yenile","varyant":"birincil"}}],"govde":{{"tur":"kart","cocuklar":[{{"tur":"metin","metin":"{}"}}]}}}}}}"#,
-        [[printf "%q" .Etiket]],
+        [[printf "%q" (jsonStr .Etiket)]],
         bilgi
     ));
 }

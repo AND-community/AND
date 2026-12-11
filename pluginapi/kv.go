@@ -2,6 +2,8 @@ package pluginapi
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -98,20 +100,31 @@ func (s *Server) kvDosyaYolu(r *http.Request) (string, bool) {
 	if ad == "" || ad != filepath.Base(ad) || strings.ContainsAny(ad, `/\:`) || strings.HasPrefix(ad, ".") {
 		return "", false
 	}
-	return filepath.Join(s.dataDir, "eklentiler-veri", ad, "kv.json"), true
+	return filepath.Join(s.dataDir, "eklentiler-kv", ad, "kv.json"), true
 }
 
 func kvOku(yol string) (kvDepo, error) {
 	depo := kvDepo{Surum: 1, Kayitlar: map[string]kvKayit{}}
-	veri, err := os.ReadFile(yol)
+	f, err := os.Open(yol)
 	if os.IsNotExist(err) {
 		return depo, nil
 	}
 	if err != nil {
 		return depo, err
 	}
+	sinir := int64(kvEnBuyukDosya + (64 << 10))
+	veri, err := io.ReadAll(io.LimitReader(f, sinir+1))
+	_ = f.Close()
+	if err != nil {
+		return depo, err
+	}
+	if int64(len(veri)) > sinir {
+		return kvDepo{Surum: 1, Kayitlar: map[string]kvKayit{}}, errors.New("KV dosyası boyut sınırını aşıyor")
+	}
 	if err := json.Unmarshal(veri, &depo); err != nil {
-		return kvDepo{Surum: 1, Kayitlar: map[string]kvKayit{}}, err
+		// Bozuk KV dosyası kenara alınır; eklenti kalıcı 500'e takılmaz.
+		_ = os.Rename(yol, yol+".bozuk")
+		return kvDepo{Surum: 1, Kayitlar: map[string]kvKayit{}}, nil
 	}
 	if depo.Kayitlar == nil {
 		depo.Kayitlar = map[string]kvKayit{}
@@ -139,11 +152,23 @@ func kvAtomikYaz(yol string, veri []byte) error {
 		_ = os.Remove(tmpYol)
 		return err
 	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpYol)
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(tmpYol)
 		return err
 	}
-	if err := os.Rename(tmpYol, yol); err != nil {
+	for deneme := 0; deneme < 6; deneme++ {
+		err = os.Rename(tmpYol, yol)
+		if err == nil || !errors.Is(err, os.ErrPermission) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if err != nil {
 		_ = os.Remove(tmpYol)
 		return err
 	}
@@ -188,7 +213,7 @@ func (s *Server) postKVSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req KVSetReq
-	if !decodeBodyN(w, r, &req, int64(kvEnBuyukDeger+4096)) {
+	if !decodeBodyN(w, r, &req, int64(kvEnBuyukDeger*2+8192)) {
 		return
 	}
 	if !gecerliKVAnahtari(req.Key) {

@@ -276,4 +276,29 @@ func TestOlustur_CokluDilVeWebUI(t *testing.T) {
 	if _, err := Olustur(filepath.Join(t.TempDir(), "bad"), Secenekler{Ad: "bad", Dil: "cobol"}); err == nil {
 		t.Fatal("bilinmeyen dil reddedilmeliydi")
 	}
+
+	// Özel HTML/JSON karakterleri şablonlarda güvenli biçimde kaçışlanmalı.
+	ozelEtiket := `Test "A" <script>alert(1)</script>`
+	for _, tc := range []struct {
+		dil   string
+		dosya string
+		aran  string
+	}{
+		{"rust", "src/main.rs", "fn json_escape("},
+		{"ts", "assembly/index.ts", "export function _start(): void"},
+		{"c", "main.c", `"\"Test \\\"A\\\" \\u003cscript\\u003ealert(1)\\u003c/script\\u003e\""`},
+	} {
+		hedef := filepath.Join(t.TempDir(), "xss_"+tc.dil)
+		if _, err := Olustur(hedef, Secenekler{Ad: "xss_" + tc.dil, Etiket: ozelEtiket, Dil: tc.dil, WebUI: true}); err != nil {
+			t.Fatalf("%s ozel Etiket = %v", tc.dil, err)
+		}
+		kaynak, _ := os.ReadFile(filepath.Join(hedef, filepath.FromSlash(tc.dosya)))
+		if !strings.Contains(string(kaynak), tc.aran) {
+			t.Errorf("%s %s içinde %q bulunamadı:\n%s", tc.dil, tc.dosya, tc.aran, string(kaynak))
+		}
+		htmlVeri, _ := os.ReadFile(filepath.Join(hedef, "assets", "ui", "index.html"))
+		if strings.Contains(string(htmlVeri), "<script>alert(1)</script>") || !strings.Contains(string(htmlVeri), "&lt;script&gt;") {
+			t.Errorf("%s index.html Etiket'i HTML-escape etmeliydi:\n%s", tc.dil, string(htmlVeri))
+		}
+	}
 }

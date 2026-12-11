@@ -13,16 +13,19 @@ import (
 func TestOzelIPMi(t *testing.T) {
 	engellenen := []string{
 		"127.0.0.1", "10.0.0.1", "172.16.5.1", "192.168.1.1",
-		"169.254.169.254", "100.64.0.1", "0.0.0.0",
-		"::1", "fc00::1", "fe80::1",
+		"169.254.169.254", "100.64.0.1", "0.0.0.0", "0.0.0.1",
+		"198.18.0.1", "240.0.0.1",
+		"::1", "fc00::1", "fe80::1", "64:ff9b::7f00:1", "2002::1",
 	}
 	for _, s := range engellenen {
-		if !ozelIPMi(net.ParseIP(s)) {
+		if !OzelIPMi(net.ParseIP(s)) {
 			t.Errorf("%s özel/yerel IP olarak engellenmeliydi", s)
 		}
 	}
-	if ozelIPMi(net.ParseIP("93.184.216.34")) {
-		t.Error("93.184.216.34 genel IP olarak kabul edilmeliydi")
+	for _, acik := range []string{"93.184.216.34", "1.1.1.1", "2606:4700:4700::1111"} {
+		if OzelIPMi(net.ParseIP(acik)) {
+			t.Errorf("%s genel IP olarak kabul edilmeliydi", acik)
+		}
 	}
 }
 
@@ -125,5 +128,43 @@ func TestNetFetch_IzinAlanAdiVeYonlendirmeKorumasi(t *testing.T) {
 	// 3) İzin dışı alan adına yönlendirme engellenmeli
 	if err := c.postJSON("/api/v1/net/fetch", NetFetchReq{URL: "https://api.example.com/yonlendir-disari"}, &out); err == nil {
 		t.Fatal("izin dışı yönlendirme reddedilmeliydi")
+	}
+
+	// 4) Farklı izinli alan adına yönlendirmede hassas başlıklar temizlenmeli
+	baslikKontrol := make(chan http.Header, 1)
+	sunucu2 := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/git":
+			http.Redirect(w, r, "https://cdn.example.com/hedef", http.StatusFound)
+		case "/hedef":
+			baslikKontrol <- r.Header.Clone()
+			_, _ = w.Write([]byte("ok"))
+		}
+	}))
+	defer sunucu2.Close()
+	u2, _ := url.Parse(sunucu2.URL)
+	cl2 := sunucu2.Client()
+	tr2 := cl2.Transport.(*http.Transport).Clone()
+	tr2.DialContext = func(dialCtx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(dialCtx, network, u2.Host)
+	}
+	cl2.Transport = tr2
+	srv.netClient = cl2
+	srv.EklentiKapsamiAyarla("hava", "yayinci1", []string{"api.example.com", "cdn.example.com"})
+	if err := c.postJSON("/api/v1/net/fetch", NetFetchReq{
+		URL:     "https://api.example.com/git",
+		Headers: map[string]string{"Authorization": "Bearer secret", "X-Api-Key": "k", "Accept": "application/json"},
+	}, &out); err != nil {
+		t.Fatalf("izinli yönlendirme başarısız: %v", err)
+	}
+	gelenBaslik := <-baslikKontrol
+	if gelenBaslik.Get("Authorization") != "" || gelenBaslik.Get("X-Api-Key") != "" {
+		t.Fatalf("cross-host yönlendirmede hassas başlıklar temizlenmeliydi: %v", gelenBaslik)
+	}
+
+	// 5) Gerçek istemcide 443 dışı port engellenmeli
+	srv.netClient = nil
+	if err := c.postJSON("/api/v1/net/fetch", NetFetchReq{URL: "https://api.example.com:8443/ok"}, &out); durumKodu(err) != http.StatusBadRequest {
+		t.Fatalf("443 dışı port 400 dönmeli, gelen: %v", err)
 	}
 }

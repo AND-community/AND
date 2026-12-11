@@ -126,6 +126,54 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { apkKurulumunuBaslat(hedef) }
             return true
         }
+
+        /** Eklentiden gelen ve kullanıcının onayladığı dosyayı SAF üzerinden kaydeder. */
+        @JavascriptInterface
+        fun dosyaKaydet(ad: String?, turMime: String?, veriBase64: String?): Boolean {
+            if (!yerelSayfa || veriBase64.isNullOrEmpty()) return false
+            val baytlar = try {
+                android.util.Base64.decode(veriBase64, android.util.Base64.DEFAULT)
+            } catch (_: Exception) {
+                return false
+            }
+            if (baytlar.size > (2 shl 20)) return false
+            val temizAd = (ad ?: "dosya.bin")
+                .replace(Regex("[\\x00-\\x1f\\x7f/\\\\:*?\"<>|]"), "_")
+                .trim()
+                .ifEmpty { "dosya.bin" }
+                .take(128)
+            val mime = turMime?.takeIf { Regex("^[\\w.+-]+/[\\w.+-]+$").matches(it) } ?: "application/octet-stream"
+            runOnUiThread {
+                bekleyenKayitBayt = baytlar
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mime
+                    putExtra(Intent.EXTRA_TITLE, temizAd)
+                }
+                try {
+                    dosyaKaydedici.launch(i)
+                } catch (_: Exception) {
+                    bekleyenKayitBayt = null
+                }
+            }
+            return true
+        }
+    }
+
+    private var bekleyenKayitBayt: ByteArray? = null
+
+    private val dosyaKaydedici = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { sonuc ->
+        val veri = bekleyenKayitBayt
+        bekleyenKayitBayt = null
+        val uri = if (sonuc.resultCode == RESULT_OK) sonuc.data?.data else null
+        if (veri != null && uri != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(veri) }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private var bekleyenApkDosyasi: File? = null
@@ -248,6 +296,13 @@ class MainActivity : AppCompatActivity() {
                     val secimIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "*/*"
+                        val tipler = fileChooserParams?.acceptTypes
+                            ?.map { it.trim() }
+                            ?.filter { it.isNotEmpty() && it.contains("/") }
+                            ?.toTypedArray()
+                        if (!tipler.isNullOrEmpty()) {
+                            putExtra(Intent.EXTRA_MIME_TYPES, tipler)
+                        }
                     }
                     return try {
                         dosyaSecici.launch(Intent.createChooser(secimIntent, getString(R.string.app_name)))

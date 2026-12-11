@@ -7880,5 +7880,103 @@
     "es": "Complementos .and comunitarios sin servidor y entre pares. Cada entrada lleva la firma Ed25519 de su editor y verificación SHA-256.",
     "fr": "Extensions .and communautaires pair-à-pair sans serveur. Chaque fiche inclut la signature Ed25519 de son éditeur et une vérification SHA-256.",
     "ru": "Бессерверные P2P-плагины .and от сообщества. Каждая запись содержит подпись Ed25519 издателя и проверку SHA-256."
+  },
+  "düzenle": {
+    "en": "edit",
+    "de": "bearbeiten",
+    "es": "editar",
+    "fr": "modifier",
+    "ru": "изменить"
+  },
+  "Yerel .and dosyasından doldur": {
+    "en": "Fill from local .and file",
+    "de": "Aus lokaler .and-Datei ausfüllen",
+    "es": "Rellenar desde archivo .and local",
+    "fr": "Remplir depuis un fichier .and local",
+    "ru": "Заполнить из локального файла .and"
+  },
+  ".and paket bilgileri forma aktarıldı.": {
+    "en": ".and package info loaded into the form.",
+    "de": "Informationen aus dem .and-Paket in das Formular übernommen.",
+    "es": "Información del paquete .and cargada en el formulario.",
+    "fr": "Informations du paquet .and importées dans le formulaire.",
+    "ru": "Данные пакета .and загружены в форму."
+  },
+  "Vitrin kaydı geçerli bir WebAssembly (.and) paketi sunmuyor.": {
+    "en": "The showcase listing does not provide a valid WebAssembly (.and) package.",
+    "de": "Der Showcase-Eintrag stellt kein gültiges WebAssembly-(.and)-Paket bereit.",
+    "es": "La entrada del escaparate no ofrece un paquete WebAssembly (.and) válido.",
+    "fr": "L'entrée de la vitrine ne fournit pas de paquet WebAssembly (.and) valide.",
+    "ru": "Запись витрины не содержит допустимого пакета WebAssembly (.and)."
+  },
+  "Bu .and paketi geliştirici Ed25519 imzası taşımıyor; yalnızca vitrin SHA-256 özeti doğrulandı.": {
+    "en": "This .and package has no developer Ed25519 signature; only the showcase SHA-256 digest was verified.",
+    "de": "Dieses .and-Paket trägt keine Entwickler-Ed25519-Signatur; nur der Showcase-SHA-256-Hash wurde geprüft.",
+    "es": "Este paquete .and no tiene firma Ed25519 del desarrollador; solo se verificó el SHA-256 del escaparate.",
+    "fr": "Ce paquet .and ne porte aucune signature Ed25519 du développeur ; seul le condensat SHA-256 de la vitrine a été vérifié.",
+    "ru": "Этот пакет .and не подписан ключом Ed25519 разработчика; проверена только контрольная сумма SHA-256 из витрины."
+  },
+  "Uyarı: Paketin içindeki Ed25519 geliştirici imzası vitrin yayıncısının kimliğiyle eşleşmiyor.": {
+    "en": "Warning: The package's embedded Ed25519 developer signature does not match the showcase publisher's identity.",
+    "de": "Warnung: Die eingebettete Ed25519-Entwicklersignatur im Paket stimmt nicht mit der Identität des Showcase-Herausgebers überein.",
+    "es": "Aviso: La firma Ed25519 del desarrollador incrustada en el paquete no coincide con la identidad del editor en el escaparate.",
+    "fr": "Avertissement : la signature Ed25519 intégrée au paquet ne correspond pas à l'identité de l'éditeur dans la vitrine.",
+    "ru": "Предупреждение: встроенная подпись Ed25519 разработчика в пакете не совпадает с личностью издателя на витрине."
+  },
+  "Paket adı vitrin kaydıyla eşleşmiyor (beklenen %s, gelen %s).": {
+    "en": "Package name does not match the showcase listing (expected %s, got %s).",
+    "de": "Paketname stimmt nicht mit dem Showcase-Eintrag überein (erwartet %s, erhalten %s).",
+    "es": "El nombre del paquete no coincide con la entrada del escaparate (esperado %s, recibido %s).",
+    "fr": "Le nom du paquet ne correspond pas à la fiche de la vitrine (attendu %s, reçu %s).",
+    "ru": "Имя пакета не совпадает с записью витрины (ожидалось %s, получено %s)."
+  },
+  "Yalnızca taşınabilir WebAssembly (.and) paketleri vitrinde yayımlanabilir.": {
+    "en": "Only portable WebAssembly (.and) packages can be published to the showcase.",
+    "de": "Nur portierbare WebAssembly-(.and)-Pakete können im Showcase veröffentlicht werden.",
+    "es": "Solo se pueden publicar paquetes WebAssembly (.and) portables en el escaparate.",
+    "fr": "Seuls les paquets WebAssembly (.and) portables peuvent être publiés dans la vitrine.",
+    "ru": "На витрине можно публиковать только переносимые пакеты WebAssembly (.and)."
+  },
+  "özel veya yerel ağ adresinden paket indirilemez": {
+    "en": "cannot download package from a private or local network address",
+    "de": "Paket kann nicht von einer privaten oder lokalen Netzwerkadresse heruntergeladen werden",
+    "es": "no se puede descargar un paquete desde una dirección de red privada o local",
+    "fr": "impossible de télécharger un paquet depuis une adresse réseau privée ou locale",
+    "ru": "нельзя скачать пакет с приватного или локального сетевого адреса"
+  },
+  "geçerli bir dış IP adresi bulunamadı": {
+    "en": "no valid external IP address found",
+    "de": "keine gültige externe IP-Adresse gefunden",
+    "es": "no se encontró ninguna dirección IP externa válida",
+    "fr": "aucune adresse IP externe valide trouvée",
+    "ru": "не найден допустимый внешний IP-адрес"
+  },
+  "Eklentinin yeni izinleri için önce yeniden onay gerekiyor.": {
+    "en": "Re-approval is required first for the plugin's new permissions.",
+    "de": "Für die neuen Berechtigungen des Plugins ist zuerst eine erneute Bestätigung erforderlich.",
+    "es": "Primero se requiere volver a aprobar los nuevos permisos del complemento.",
+    "fr": "Une nouvelle approbation est d'abord requise pour les nouvelles permissions de l'extension.",
+    "ru": "Сначала требуется повторное одобрение новых разрешений плагина."
+  },
+  "plugin.wasm bulunamadı. Önce Rust eklentisini derleyin: cargo build --target wasm32-wasip1 --release": {
+    "en": "plugin.wasm not found. Build the Rust plugin first: cargo build --target wasm32-wasip1 --release",
+    "de": "plugin.wasm nicht gefunden. Kompiliere zuerst das Rust-Plugin: cargo build --target wasm32-wasip1 --release",
+    "es": "No se encontró plugin.wasm. Compila primero el complemento Rust: cargo build --target wasm32-wasip1 --release",
+    "fr": "plugin.wasm introuvable. Compilez d'abord l'extension Rust : cargo build --target wasm32-wasip1 --release",
+    "ru": "Файл plugin.wasm не найден. Сначала соберите Rust-плагин: cargo build --target wasm32-wasip1 --release"
+  },
+  "plugin.wasm bulunamadı. Önce AssemblyScript projesini derleyin: npm install && npm run build": {
+    "en": "plugin.wasm not found. Build the AssemblyScript project first: npm install && npm run build",
+    "de": "plugin.wasm nicht gefunden. Erstelle zuerst das AssemblyScript-Projekt: npm install && npm run build",
+    "es": "No se encontró plugin.wasm. Compila primero el proyecto AssemblyScript: npm install && npm run build",
+    "fr": "plugin.wasm introuvable. Compilez d'abord le projet AssemblyScript : npm install && npm run build",
+    "ru": "Файл plugin.wasm не найден. Сначала соберите проект AssemblyScript: npm install && npm run build"
+  },
+  "plugin.wasm bulunamadı. Önce C kodunu wasi-sdk ile derleyin: $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c": {
+    "en": "plugin.wasm not found. Compile the C code with wasi-sdk first: $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c",
+    "de": "plugin.wasm nicht gefunden. Kompiliere den C-Code zuerst mit wasi-sdk: $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c",
+    "es": "No se encontró plugin.wasm. Compila primero el código C con wasi-sdk: $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c",
+    "fr": "plugin.wasm introuvable. Compilez d'abord le code C avec wasi-sdk : $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c",
+    "ru": "Файл plugin.wasm не найден. Сначала скомпилируйте код C с помощью wasi-sdk: $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c"
   }
 }

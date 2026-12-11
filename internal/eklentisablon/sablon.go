@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"go/format"
+	"html"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -241,7 +242,13 @@ func isleKlasor(kok, ad string, veri any) ([]byte, error) {
 	// olur (.gitattributes bunu önler ama ZIP indirmeleri ve eski kopyalar için
 	// güvenmeyiz). İskelet her platformda LF yazar.
 	ham = bytes.ReplaceAll(ham, []byte("\r\n"), []byte("\n"))
-	t, err := template.New(ad).Delims("[[", "]]").Option("missingkey=error").Parse(string(ham))
+	t, err := template.New(ad).Funcs(template.FuncMap{
+		"html": html.EscapeString,
+		"jsonStr": func(s string) string {
+			b, _ := json.Marshal(s)
+			return string(b)
+		},
+	}).Delims("[[", "]]").Option("missingkey=error").Parse(string(ham))
 	if err != nil {
 		return nil, err
 	}

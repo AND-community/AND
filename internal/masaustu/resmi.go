@@ -299,6 +299,9 @@ func (u *Uygulama) resmiEklentiKur(w http.ResponseWriter, r *http.Request, d *ce
 	d.eklentiler = append(d.eklentiler, *yeni)
 	_ = pluginmgr.SaveState(d.eklentiler, u.dir)
 	d.mu.Unlock()
+	if d.EklentiKapsami != nil {
+		d.EklentiKapsami(yeni.Name(), "resmi", yeni.Manifest.Domains)
+	}
 	menu := d.menuEklentileri()
 	u.yayin.gonder("menu", menu)
 	jsonYaz(w, map[string]any{"menu": menu, "mesaj": dil.F("%s kuruldu.", etiketi(*yeni)),
@@ -378,6 +381,9 @@ func (u *Uygulama) resmiEklentiKaldir(w http.ResponseWriter, r *http.Request, d 
 		}
 	}
 	d.mu.Unlock()
+	if d.EklentiKapsamiSil != nil {
+		d.EklentiKapsamiSil(pl.Name())
+	}
 	menu := d.menuEklentileri()
 	u.yayin.gonder("menu", menu)
 	if d.Bildirim != nil {
@@ -417,6 +423,9 @@ func (u *Uygulama) resmiGomuluKur(w http.ResponseWriter, d *cekirdek, ad string)
 	if err != nil {
 		hataYaz(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if d.EklentiKapsami != nil {
+		d.EklentiKapsami(g.Name(), "resmi", g.Manifest.Domains)
 	}
 	menu := d.menuEklentileri()
 	u.yayin.gonder("menu", menu)

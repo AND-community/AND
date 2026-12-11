@@ -3,6 +3,8 @@ package masaustu
 import (
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -19,6 +21,11 @@ func TestZamanlayiciAdim_ArkaPlanIzniniVeAraligiUygular(t *testing.T) {
 	defer u.sv.kapat()
 	defer u.arayuz.hepsiniDurdur()
 
+	wasmIzinli := filepath.Join(t.TempDir(), "ozetci.wasm")
+	_ = os.WriteFile(wasmIzinli, []byte("\x00asm\x01\x00\x00\x00"), 0o600)
+	wasmIzinsiz := filepath.Join(t.TempDir(), "izinsiz.wasm")
+	_ = os.WriteFile(wasmIzinsiz, []byte("\x00asm\x01\x00\x00\x00"), 0o600)
+
 	plIzinli := pluginmgr.Plugin{
 		Manifest: pluginapi.Manifest{
 			Name:            "ozetci",
@@ -26,6 +33,7 @@ func TestZamanlayiciAdim_ArkaPlanIzniniVeAraligiUygular(t *testing.T) {
 			ScheduleSeconds: 60,
 			Permissions:     []string{pluginapi.IzinArkaPlan},
 		},
+		ExePath: wasmIzinli,
 		Enabled: true,
 	}
 	plIzinsiz := pluginmgr.Plugin{
@@ -35,6 +43,7 @@ func TestZamanlayiciAdim_ArkaPlanIzniniVeAraligiUygular(t *testing.T) {
 			ScheduleSeconds: 60,
 			Permissions:     []string{pluginapi.IzinArkaPlan},
 		},
+		ExePath: wasmIzinsiz,
 		Enabled: true,
 	}
 	if err := pluginmgr.IzinOnayla(u.dir, "ozetci", []string{pluginapi.IzinArkaPlan}); err != nil {
@@ -71,6 +80,7 @@ func TestZamanlayiciAdim_ArkaPlanIzniniVeAraligiUygular(t *testing.T) {
 	})
 
 	d := yeniCekirdek(u.dir, Cekirdek{
+		APIAdresi:  "http://127.0.0.1:0",
 		Eklentiler: []pluginmgr.Plugin{plIzinli, plIzinsiz},
 	})
 	sonCalisma := map[string]time.Time{}
@@ -104,5 +114,16 @@ func TestZamanlayiciAdim_ArkaPlanIzniniVeAraligiUygular(t *testing.T) {
 	u.zamanlayiciAdim(d, t0.Add(30*time.Second), sonCalisma)
 	if len(oIzinli.kuyruk) != 0 {
 		t.Fatalf("aralık dolmadan ikinci olay gönderilmemeliydi")
+	}
+
+	// Güncelleme sonrası onaylanmamış yeni izin eklenen eklenti çalıştırılmamalı.
+	plYeniIzinli := plIzinli
+	plYeniIzinli.Manifest.Permissions = []string{pluginapi.IzinArkaPlan, pluginapi.IzinAg}
+	d.mu.Lock()
+	d.eklentiler = []pluginmgr.Plugin{plYeniIzinli}
+	d.mu.Unlock()
+	u.zamanlayiciAdim(d, t0.Add(2*time.Minute), map[string]time.Time{})
+	if len(oIzinli.kuyruk) != 0 {
+		t.Fatalf("yeni onaylanmamış izin eklenen eklentiye zamanlayıcı olayı gönderilmemeliydi")
 	}
 }

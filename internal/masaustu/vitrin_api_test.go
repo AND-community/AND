@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -55,7 +56,7 @@ func TestVitrinAPI_YayinlaInceleVeKaldir(t *testing.T) {
 		t.Fatal(err)
 	}
 	id.SetName("gelistirici")
-	magaza, err := pkgvitrin.Yeni(id, nil, nil, db)
+	magaza, err := pkgvitrin.Yeni(id, nil, nil, db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +73,7 @@ func TestVitrinAPI_YayinlaInceleVeKaldir(t *testing.T) {
 	}))
 	defer srv.Close()
 	defer pluginmgr.DenemeIndirmeIstemcisi(srv.Client())()
+	defer pkgvitrin.DenemeYerelURLIzinli()()
 
 	// 1. Vitrinde yayınla
 	w := d.gonder("/api/vitrin/yayinla", map[string]any{
@@ -140,6 +142,79 @@ func TestVitrinAPI_YayinlaInceleVeKaldir(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &listeResp)
 	if len(listeResp.Kayitlar) != 0 {
 		t.Fatalf("kaldir sonrası kayıtlar = %+v", listeResp.Kayitlar)
+	}
+
+	// 6. Yerel .and paketinden üstveri çıkarma (/api/vitrin/paketten-oku)
+	var mpBuf bytes.Buffer
+	mw := multipart.NewWriter(&mpBuf)
+	fw, err := mw.CreateFormFile("dosya", "vitrindemo.and")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = fw.Write(arsiv)
+	_ = mw.Close()
+	mpReq := httptest.NewRequest(http.MethodPost, "/api/vitrin/paketten-oku", &mpBuf)
+	mpReq.AddCookie(d.cerez)
+	mpReq.Header.Set(istekBasligi, "1")
+	mpReq.Header.Set("Content-Type", mw.FormDataContentType())
+	w = d.istek(mpReq)
+	if w.Code != http.StatusOK {
+		t.Fatalf("paketten-oku = %d: %s", w.Code, w.Body.String())
+	}
+	if m := jsonCoz(t, w); m["ad"] != "vitrindemo" || m["sha256"] != dogruSHA || m["webUI"] != true {
+		t.Fatalf("paketten-oku eksik üstveri: %v", m)
+	}
+
+	// 7. Paket adı eşleşmeyen arşivi /api/vitrin/incele reddetmeli.
+	farkliArsiv, farkliSHA := ornekAndArsivi(t, "baska_ad")
+	srvFarkli := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		_, _ = rw.Write(farkliArsiv)
+	}))
+	defer srvFarkli.Close()
+	defer pluginmgr.DenemeIndirmeIstemcisi(srvFarkli.Client())()
+	_ = d.gonder("/api/vitrin/yayinla", map[string]any{
+		"ad":         "beklenen_ad",
+		"etiket":     "Beklenen",
+		"surum":      "1.0.0",
+		"indirmeURL": srvFarkli.URL + "/baska.and",
+		"sha256":     farkliSHA,
+	})
+	w = d.gonder("/api/vitrin/incele", map[string]any{
+		"yayinci": hex.EncodeToString(id.PublicKey()),
+		"ad":      "beklenen_ad",
+	})
+	if w.Code == http.StatusOK {
+		t.Fatal("paket adı vitrin adıyla eşleşmeyen arşiv incelemede reddedilmeliydi")
+	}
+
+	// 8. WASM olmayan (yerel ikili) paketi /api/vitrin/incele reddetmeli.
+	var nativeBuf bytes.Buffer
+	zw := zip.NewWriter(&nativeBuf)
+	f1, _ := zw.Create("plugin.json")
+	_, _ = f1.Write([]byte(`{"name":"native_app","label":"Native","version":"1.0.0","ui":3}`))
+	f2, _ := zw.Create("and-plugin-native_app")
+	_, _ = f2.Write([]byte("ELF-binary"))
+	_ = zw.Close()
+	nativeBytes := nativeBuf.Bytes()
+	nSum := sha256.Sum256(nativeBytes)
+	srvNative := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		_, _ = rw.Write(nativeBytes)
+	}))
+	defer srvNative.Close()
+	defer pluginmgr.DenemeIndirmeIstemcisi(srvNative.Client())()
+	_ = d.gonder("/api/vitrin/yayinla", map[string]any{
+		"ad":         "native_app",
+		"etiket":     "Native",
+		"surum":      "1.0.0",
+		"indirmeURL": srvNative.URL + "/native.zip",
+		"sha256":     hex.EncodeToString(nSum[:]),
+	})
+	w = d.gonder("/api/vitrin/incele", map[string]any{
+		"yayinci": hex.EncodeToString(id.PublicKey()),
+		"ad":      "native_app",
+	})
+	if w.Code == http.StatusOK {
+		t.Fatal("WASM olmayan yerel paket incelemede reddedilmeliydi")
 	}
 }
 

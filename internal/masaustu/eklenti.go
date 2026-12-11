@@ -487,9 +487,17 @@ func (u *Uygulama) eklentiYenidenBaslat(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	gomulu := d.GomuluEklentiler != nil && d.GomuluEklentiler[pl.Name()] != nil
+	if err := pluginmgr.Uyumlu(*pl); err != nil {
+		hataYaz(w, http.StatusConflict, err.Error())
+		return
+	}
 	if !gomulu {
 		if err := pluginmgr.Dogrula(*pl); err != nil {
 			hataYaz(w, http.StatusConflict, err.Error())
+			return
+		}
+		if !pluginmgr.IzinOnayli(u.dir, pl.Name(), pl.Manifest.Permissions) {
+			hataYaz(w, http.StatusForbidden, dil.T("Eklentinin yeni izinleri için önce yeniden onay gerekiyor."))
 			return
 		}
 	}
@@ -499,12 +507,20 @@ func (u *Uygulama) eklentiYenidenBaslat(w http.ResponseWriter, r *http.Request, 
 		hataYaz(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	jsonYaz(w, map[string]any{
+	cevap := map[string]any{
 		"acildi": true,
 		"oturum": oz.ID,
 		"tur":    oz.Tur,
 		"mesaj":  dil.F("%s yeniden başlatıldı.", etiketi(*pl)),
-	})
+	}
+	if oz.Tur == oturumArayuz {
+		if ao := u.arayuz.bul(oz.ID); ao != nil {
+			if ui := ao.webUIAdresi(); ui != "" {
+				cevap["webUI"] = ui
+			}
+		}
+	}
+	jsonYaz(w, cevap)
 }
 
 // icerideBaslat, (izinleri onaylanmış) eklentiyi AND'ın penceresinin içinde

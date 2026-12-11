@@ -16,14 +16,15 @@ var p2pKanalDeseni = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 // AppP2PMessage, uygulama özel P2P kanalından gelen tek bir imzalı iletidir.
 type AppP2PMessage struct {
-	Seq      uint64    `json:"seq"`
-	ID       string    `json:"id"`
-	Channel  string    `json:"channel"`
-	Direct   bool      `json:"direct,omitempty"`
-	FromKey  string    `json:"from_key"`
-	FromName string    `json:"from_name,omitempty"`
-	Payload  string    `json:"payload"` // base64 ya da düz UTF-8/JSON (host base64-çözmez, payload_b64 alanıyla taşınır)
-	SentAt   time.Time `json:"sent_at"`
+	Seq        uint64    `json:"seq"`
+	ID         string    `json:"id"`
+	Channel    string    `json:"channel"`
+	Direct     bool      `json:"direct,omitempty"`
+	FromKey    string    `json:"from_key"`
+	FromName   string    `json:"from_name,omitempty"`
+	Payload    string    `json:"payload"` // düz UTF-8/JSON (ikili veride Unicode yerine PayloadB64 kullanın)
+	PayloadB64 string    `json:"payload_b64,omitempty"`
+	SentAt     time.Time `json:"sent_at"`
 }
 
 // AppP2PBackend, uygulama özel yalıtılmış P2P kanalı arka ucudur.

@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +29,7 @@ import (
 
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/pluginapi"
+	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/protokol"
 )
 
@@ -34,7 +37,8 @@ const (
 	imzaAyirici          = "and-app-p2p-v1\x00"
 	alanBasiEnFazlaKanal = 8
 	alanBasiTampon       = 500
-	enBuyukZarfBayt      = 64 * 1024
+	alanBasiGorulenSinir = 4096
+	enBuyukZarfBayt      = 72 * 1024
 	enBuyukYukBayt       = 48 * 1024
 	saatSapmasi          = 5 * time.Minute
 )
@@ -59,7 +63,7 @@ type abonelik struct {
 type alanKutusu struct {
 	kanallar map[string]*abonelik
 	mesajlar []pluginapi.AppP2PMessage
-	gorulen  map[string]struct{}
+	gorulen  map[string]time.Time
 	sonSeq   uint64
 }
 
@@ -189,16 +193,37 @@ func (k *Kopru) kutuAlLocked(namespace string) *alanKutusu {
 	if kutu == nil {
 		kutu = &alanKutusu{
 			kanallar: map[string]*abonelik{},
-			gorulen:  map[string]struct{}{},
+			gorulen:  map[string]time.Time{},
 		}
 		k.alanlar[namespace] = kutu
 	}
 	return kutu
 }
 
+// AlanKapat, verilen uygulama ad alanının tüm P2P kanal aboneliklerini ve
+// bellek tamponunu kapatır.
+func (k *Kopru) AlanKapat(namespace string) {
+	if k == nil || strings.TrimSpace(namespace) == "" {
+		return
+	}
+	k.mu.Lock()
+	kutu := k.alanlar[namespace]
+	var kapanacak []*abonelik
+	if kutu != nil {
+		for _, ab := range kutu.kanallar {
+			kapanacak = append(kapanacak, ab)
+		}
+		delete(k.alanlar, namespace)
+	}
+	k.mu.Unlock()
+	for _, ab := range kapanacak {
+		ab.kapat()
+	}
+}
+
 func (k *Kopru) JoinAppChannel(namespace, channel string) error {
-	if namespace == "" || channel == "" {
-		return errors.New("eklentip2p: ad alanı ve kanal boş olamaz")
+	if namespace == "" || len(namespace) > 128 || channel == "" || len(channel) > 64 {
+		return errors.New("eklentip2p: geçersiz ad alanı veya kanal")
 	}
 	if k.ps == nil || k.h == nil {
 		return errors.New("eklentip2p: pubsub hazır değil")
@@ -237,6 +262,11 @@ func (k *Kopru) JoinAppChannel(namespace, channel string) error {
 		ab.kapat()
 		return nil
 	}
+	if len(kutu.kanallar) >= alanBasiEnFazlaKanal {
+		k.mu.Unlock()
+		ab.kapat()
+		return fmt.Errorf("eklentip2p: uygulama en fazla %d kanala abone olabilir", alanBasiEnFazlaKanal)
+	}
 	kutu.kanallar[channel] = ab
 	k.mu.Unlock()
 
@@ -251,6 +281,9 @@ func (k *Kopru) LeaveAppChannel(namespace, channel string) error {
 	if kutu != nil {
 		ab = kutu.kanallar[channel]
 		delete(kutu.kanallar, channel)
+		if len(kutu.kanallar) == 0 && len(kutu.mesajlar) == 0 {
+			delete(k.alanlar, namespace)
+		}
 	}
 	k.mu.Unlock()
 	if ab != nil {
@@ -351,7 +384,7 @@ func (k *Kopru) iletiIsle(raw []byte, expectedNS, expectedCh string, dogrudan bo
 	if err := json.Unmarshal(raw, &z); err != nil {
 		return
 	}
-	if z.Namespace == "" || z.Channel == "" || z.Direct != dogrudan {
+	if z.Namespace == "" || len(z.Namespace) > 128 || z.Channel == "" || len(z.Channel) > 64 || z.Direct != dogrudan {
 		return
 	}
 	if expectedNS != "" && z.Namespace != expectedNS {
@@ -381,34 +414,59 @@ func (k *Kopru) iletiIsle(raw []byte, expectedNS, expectedCh string, dogrudan bo
 			return
 		}
 	}
-	if !ed25519.Verify(ed25519.PublicKey(pubBayt), imzaMesaji(z), z.Sig) {
+	kanonik := imzaMesaji(z)
+	if !ed25519.Verify(ed25519.PublicKey(pubBayt), kanonik, z.Sig) {
 		return
 	}
 
-	idSum := sha256.Sum256(raw)
+	// Kimlik doğrulamasından sonra gönderen adını kontrol karakterlerinden arındır.
+	gonderenAd := strings.TrimSpace(pluginui.Safe(z.FromName))
+	if r := []rune(gonderenAd); len(r) > 64 {
+		gonderenAd = string(r[:64])
+	}
+
+	idSum := sha256.Sum256(kanonik)
 	msgID := hex.EncodeToString(idSum[:16])
+	simdi := time.Now()
 
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	kutu := k.kutuAlLocked(z.Namespace)
+	// Doğrudan akışta yalnızca yerel olarak etkin/bilinen ad alanları kabul edilir
+	// (kimliksiz bellek tüketimi DoS koruması).
+	var kutu *alanKutusu
+	if expectedNS == "" {
+		kutu = k.alanlar[z.Namespace]
+		if kutu == nil {
+			return
+		}
+	} else {
+		kutu = k.kutuAlLocked(z.Namespace)
+	}
+	if len(kutu.gorulen) >= alanBasiGorulenSinir {
+		sinirZaman := simdi.Add(-2 * saatSapmasi)
+		for id, ts := range kutu.gorulen {
+			if ts.Before(sinirZaman) {
+				delete(kutu.gorulen, id)
+			}
+		}
+	}
 	if _, varMi := kutu.gorulen[msgID]; varMi {
 		return
 	}
-	kutu.gorulen[msgID] = struct{}{}
+	kutu.gorulen[msgID] = simdi
 	kutu.sonSeq++
 	kutu.mesajlar = append(kutu.mesajlar, pluginapi.AppP2PMessage{
-		Seq:      kutu.sonSeq,
-		ID:       msgID,
-		Channel:  z.Channel,
-		Direct:   z.Direct,
-		FromKey:  z.FromKey,
-		FromName: z.FromName,
-		Payload:  string(z.Payload),
-		SentAt:   time.Unix(z.SentAtUnix, 0).UTC(),
+		Seq:        kutu.sonSeq,
+		ID:         msgID,
+		Channel:    z.Channel,
+		Direct:     z.Direct,
+		FromKey:    z.FromKey,
+		FromName:   gonderenAd,
+		Payload:    string(z.Payload),
+		PayloadB64: base64.StdEncoding.EncodeToString(z.Payload),
+		SentAt:     time.Unix(z.SentAtUnix, 0).UTC(),
 	})
 	if len(kutu.mesajlar) > alanBasiTampon {
-		dusen := kutu.mesajlar[0]
-		delete(kutu.gorulen, dusen.ID)
 		copy(kutu.mesajlar, kutu.mesajlar[1:])
 		kutu.mesajlar = kutu.mesajlar[:alanBasiTampon]
 	}

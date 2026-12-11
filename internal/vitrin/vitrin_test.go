@@ -2,16 +2,22 @@ package vitrin
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	libp2p "github.com/libp2p/go-libp2p"
+	lp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/storage"
 )
 
@@ -33,7 +39,7 @@ func TestVitrinYayinlaDogrulaVeKalicilik(t *testing.T) {
 		t.Fatal(err)
 	}
 	id.SetName("yayinci")
-	m, err := Yeni(id, nil, nil, db)
+	m, err := Yeni(id, nil, nil, db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +76,7 @@ func TestVitrinYayinlaDogrulaVeKalicilik(t *testing.T) {
 	}
 
 	// Yeniden yüklenen DB aynı kaydı geri getirmeli.
-	m2, err := Yeni(id, nil, nil, db)
+	m2, err := Yeni(id, nil, nil, db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,11 +121,11 @@ func TestVitrinEsSenkron(t *testing.T) {
 	}
 	id2.SetName("ikinci")
 
-	m1, err := Yeni(id1, nil, h1, nil)
+	m1, err := Yeni(id1, nil, h1, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m2, err := Yeni(id2, nil, h2, nil)
+	m2, err := Yeni(id2, nil, h2, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,5 +149,112 @@ func TestVitrinEsSenkron(t *testing.T) {
 	got := m2.Listele("")
 	if len(got) != 1 || got[0].Ad != "hava_durumu" {
 		t.Fatalf("m2 senkron sonrası liste = %+v", got)
+	}
+}
+
+func TestVitrin_GuvenlikModerasyonKotaVeIleriUyum(t *testing.T) {
+	ctx := context.Background()
+
+	idYasakli, err := stdcrypto.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lpPub, err := lp2pcrypto.UnmarshalEd25519PublicKey(idYasakli.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pidYasakli, err := peer.IDFromPublicKey(lpPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idTemiz, err := stdcrypto.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Banlı yayıncı Moderator üzerinden hem kabulEt'te hem Listele'de elenmeli.
+	modDir := t.TempDir()
+	yasakVeri, _ := json.Marshal([]moderation.PersistedBan{{
+		PeerID:    pidYasakli.String(),
+		Permanent: true,
+		Reason:    "spam",
+	}})
+	if err := os.WriteFile(filepath.Join(modDir, "active_bans.json"), yasakVeri, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mod, err := moderation.New(modDir, peer.ID(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mYasakli, _ := Yeni(idYasakli, nil, nil, nil, nil)
+	kYasakli, err := mYasakli.Yayinla(ctx, Girdi{
+		Ad:         "kotu_app",
+		Etiket:     "Kötü App",
+		Surum:      "1.0.0",
+		IndirmeURL: "https://example.com/kotu.and",
+		SHA256:     testHash("kotu"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mAlici, _ := Yeni(idTemiz, nil, nil, nil, mod)
+	if mAlici.kabulEt(&kYasakli, true) {
+		t.Fatal("yasaklı yayıncının kaydı kabulEt'ten geçmemeliydi")
+	}
+	mAlici.kayitlar[kYasakli.Anahtar()] = &kYasakli
+	if liste := mAlici.Listele(""); len(liste) != 0 {
+		t.Fatalf("yasaklı yayıncı Listele'de görünmemeliydi: %+v", liste)
+	}
+
+	// İleri uyumluluk: bilinmeyen gelecek izni taşıyan geçerli imzalı kayıt Dogrula'dan geçebilmeli.
+	kIleri := kYasakli
+	kIleri.Izinler = []string{"future_perm"}
+	kIleri.Imza = hex.EncodeToString(ed25519.Sign(idYasakli.PrivateKey(), vitrinImzaVerisi(kIleri)))
+	if err := Dogrula(&kIleri, time.Now()); err != nil {
+		t.Fatalf("bilinmeyen izinli geçerli imza forward-compatible kabul edilmeliydi: %v", err)
+	}
+
+	// Özel/yerel IP ve userinfo URL'leri reddedilmeli.
+	for _, kotuURL := range []string{
+		"https://127.0.0.1/a.and",
+		"https://192.168.1.5/a.and",
+		"https://user:pass@example.com/a.and",
+	} {
+		if _, err := mAlici.Yayinla(ctx, Girdi{
+			Ad: "bad_url", Etiket: "Bad", Surum: "1.0.0", IndirmeURL: kotuURL, SHA256: testHash("u"),
+		}); err == nil {
+			t.Errorf("%q vitrin URL'i reddedilmeliydi", kotuURL)
+		}
+	}
+
+	// Yayıncı kotası (maxYayinciKayit = 30) aşımını ağdan gelen kayıtlar için ve hızlı yayınla->kaldır->yayınla monotonikliğini doğrula.
+	for i := 0; i < maxYayinciKayit; i++ {
+		if _, err := mAlici.Yayinla(ctx, Girdi{
+			Ad:         fmt.Sprintf("app_%02d", i),
+			Etiket:     fmt.Sprintf("App %02d", i),
+			Surum:      "1.0.0",
+			IndirmeURL: fmt.Sprintf("https://example.com/app_%02d.and", i),
+			SHA256:     testHash(fmt.Sprintf("app_%02d", i)),
+		}); err != nil {
+			t.Fatalf("%d. uygulama yayınlanamadı: %v", i, err)
+		}
+	}
+	kTasan := kYasakli
+	kTasan.Yayinci = hex.EncodeToString(idTemiz.PublicKey())
+	kTasan.Ad = "app_tasan"
+	kTasan.Guncellendi = time.Now().UTC()
+	kTasan.Imza = hex.EncodeToString(ed25519.Sign(idTemiz.PrivateKey(), vitrinImzaVerisi(kTasan)))
+	if mAlici.kabulEt(&kTasan, true) {
+		t.Fatal("ağdan gelen maxYayinciKayit aşımı reddedilmeliydi")
+	}
+	if _, err := mAlici.Kaldir(ctx, "app_00"); err != nil {
+		t.Fatalf("Kaldir: %v", err)
+	}
+	if _, err := mAlici.Yayinla(ctx, Girdi{
+		Ad: "app_00", Etiket: "App 00 Yeniden", Surum: "1.0.1", IndirmeURL: "https://example.com/app_00.and", SHA256: testHash("yeniden"),
+	}); err != nil {
+		t.Fatalf("hızlı yayınla->kaldır->yayınla monotonik zaman damgasıyla çalışmalıydı: %v", err)
 	}
 }

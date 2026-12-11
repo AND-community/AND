@@ -15,10 +15,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
+	"net"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/host"
@@ -29,6 +32,7 @@ import (
 	"github.com/lucian95511/and/dil"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/guvenli"
+	"github.com/lucian95511/and/internal/moderation"
 	inetwork "github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/storage"
@@ -40,6 +44,8 @@ import (
 const (
 	imzaAyirici      = "and-vitrin-v1\x00"
 	maxKayit         = 2000
+	maxYayinciKayit  = 30
+	maxYeniSaat      = 100
 	minYayinAraligi  = 5 * time.Second
 	saatSapmasi      = 2 * time.Minute
 	senkronSinir     = 500
@@ -49,7 +55,9 @@ const (
 	enFazlaAciklama  = 400
 	enFazlaSurum     = 32
 	enFazlaYazar     = 64
+	enFazlaIzinSayi  = 24
 	senkronZamanAsim = 10 * time.Second
+	sonGormeTutma    = time.Hour
 )
 
 // Kayit, vitrinde yayımlanan tek bir .and uygulamasının imzalı üstverisidir.
@@ -111,6 +119,40 @@ func gecerliSHA256(s string) (string, bool) {
 	return s, true
 }
 
+var denemeYerelURLIzinli atomic.Bool
+
+// DenemeYerelURLIzinli, yalnızca birim testlerinde 127.0.0.1/özel portlu HTTPS
+// vitrin test sunucularına geçici izin vermek için kullanılır.
+func DenemeYerelURLIzinli() func() {
+	onceki := denemeYerelURLIzinli.Swap(true)
+	return func() { denemeYerelURLIzinli.Store(onceki) }
+}
+
+func vitrinURLGecerli(ham string) (string, error) {
+	ham = strings.TrimSpace(ham)
+	if len(ham) > enFazlaURLBayt {
+		return "", errors.New(dil.T("indirme adresi çok uzun"))
+	}
+	u, err := url.Parse(ham)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Host == "" || u.User != nil {
+		return "", errors.New(dil.T("vitrin paketi için geçerli bir https:// adresi gerekir"))
+	}
+	if denemeYerelURLIzinli.Load() {
+		return u.String(), nil
+	}
+	h := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if h == "" || h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".internal") {
+		return "", errors.New(dil.T("vitrin paketi için geçerli bir https:// adresi gerekir"))
+	}
+	if ip := net.ParseIP(h); ip != nil && pluginapi.OzelIPMi(ip) {
+		return "", errors.New(dil.T("vitrin paketi için geçerli bir https:// adresi gerekir"))
+	}
+	if p := u.Port(); p != "" && p != "443" {
+		return "", errors.New(dil.T("vitrin paketi için geçerli bir https:// adresi gerekir"))
+	}
+	return u.String(), nil
+}
+
 func alaniYaz(buf *[]byte, s string) {
 	var lenBuf [4]byte
 	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(s)))
@@ -147,7 +189,59 @@ func vitrinImzaVerisi(k Kayit) []byte {
 	return b
 }
 
+func (k *Kayit) temelHazirla(filtrele bool) error {
+	k.Ad = strings.TrimSpace(pluginui.Safe(k.Ad))
+	if !pluginmgr.GecerliAd(k.Ad) {
+		return errors.New(dil.T("geçersiz eklenti adı"))
+	}
+	k.Yayinci = strings.ToLower(strings.TrimSpace(k.Yayinci))
+	k.Etiket = metinKes(k.Etiket, enFazlaEtiket)
+	k.Aciklama = metinKes(k.Aciklama, enFazlaAciklama)
+	k.Surum = metinKes(k.Surum, enFazlaSurum)
+	k.Yazar = metinKes(k.Yazar, enFazlaYazar)
+	k.Kategori = strings.TrimSpace(pluginui.Safe(k.Kategori))
+	if len(k.Izinler) > enFazlaIzinSayi {
+		k.Izinler = k.Izinler[:enFazlaIzinSayi]
+	}
+	if filtrele {
+		if k.Kategori != "" {
+			kat, _ := pluginapi.EklentiKategorisiBul(k.Kategori)
+			k.Kategori = kat.Ad
+		}
+		k.Izinler = pluginapi.BilinenIzinler(k.Izinler)
+	} else {
+		temizIzin := make([]string, 0, len(k.Izinler))
+		for _, iz := range k.Izinler {
+			if s := metinKes(iz, 32); s != "" {
+				temizIzin = append(temizIzin, s)
+			}
+		}
+		k.Izinler = temizIzin
+	}
+	k.IndirmeURL = strings.TrimSpace(k.IndirmeURL)
+	k.SHA256 = strings.ToLower(strings.TrimSpace(k.SHA256))
+	if k.Kaldirildi {
+		return nil
+	}
+	if k.Etiket == "" || k.Surum == "" {
+		return errors.New(dil.T("eklenti etiketi ve sürümü zorunludur"))
+	}
+	temizURL, err := vitrinURLGecerli(k.IndirmeURL)
+	if err != nil {
+		return err
+	}
+	k.IndirmeURL = temizURL
+	ozet, ok := gecerliSHA256(k.SHA256)
+	if !ok {
+		return errors.New(dil.T("SHA-256 özeti 64 onaltılık karakter olmalı"))
+	}
+	k.SHA256 = ozet
+	return nil
+}
+
 // Dogrula, k kaydının alanlarını temizler ve Ed25519 imzasını doğrular.
+// İleriye dönük uyumluluk için imza doğrulaması bilinmeyen izin/kategoriler
+// ayıklanmadan önce ham imzalı değerler üzerinde çalıştırılır.
 func Dogrula(k *Kayit, simdi time.Time) error {
 	if k == nil {
 		return errors.New("vitrin: boş kayıt")
@@ -160,7 +254,7 @@ func Dogrula(k *Kayit, simdi time.Time) error {
 		return errors.New("vitrin: geçersiz zaman damgası")
 	}
 	k.Guncellendi = k.Guncellendi.UTC()
-	if err := k.alanlariHazirla(); err != nil {
+	if err := k.temelHazirla(false); err != nil {
 		return err
 	}
 
@@ -171,32 +265,44 @@ func Dogrula(k *Kayit, simdi time.Time) error {
 	if !ed25519.Verify(pub, vitrinImzaVerisi(*k), sig) {
 		return errors.New("vitrin: imza doğrulanamadı")
 	}
+	if k.Kategori != "" {
+		kat, _ := pluginapi.EklentiKategorisiBul(k.Kategori)
+		k.Kategori = kat.Ad
+	}
+	k.Izinler = pluginapi.BilinenIzinler(k.Izinler)
 	return nil
 }
 
 // Magaza, merkeziyetsiz uygulama vitrini kayıtlarını tutar, yayınlar ve eşitler.
 type Magaza struct {
-	mu       sync.RWMutex
-	kayitlar map[string]*Kayit
-	sonGorme map[string]time.Time
-	id       *stdcrypto.Identity
-	topic    *inetwork.Topic
-	host     host.Host
-	db       *storage.DB
-	degisti  chan struct{}
+	mu           sync.RWMutex
+	kayitlar     map[string]*Kayit
+	sonGorme     map[string]time.Time
+	yayinciSon   map[string]time.Time
+	yeniSaatleri []time.Time
+	id           *stdcrypto.Identity
+	topic        *inetwork.Topic
+	host         host.Host
+	db           *storage.DB
+	mod          *moderation.Moderator
+	degisti      chan struct{}
+	senkronSem   chan struct{}
 }
 
 // Yeni, db içindeki kayıtları yükleyerek bir Vitrin mağazası oluşturur ve
 // varsa libp2p host üzerine eşitleme işleyicisini kaydeder.
-func Yeni(id *stdcrypto.Identity, topic *inetwork.Topic, h host.Host, db *storage.DB) (*Magaza, error) {
+func Yeni(id *stdcrypto.Identity, topic *inetwork.Topic, h host.Host, db *storage.DB, mod *moderation.Moderator) (*Magaza, error) {
 	m := &Magaza{
-		kayitlar: map[string]*Kayit{},
-		sonGorme: map[string]time.Time{},
-		id:       id,
-		topic:    topic,
-		host:     h,
-		db:       db,
-		degisti:  make(chan struct{}, 1),
+		kayitlar:   map[string]*Kayit{},
+		sonGorme:   map[string]time.Time{},
+		yayinciSon: map[string]time.Time{},
+		id:         id,
+		topic:      topic,
+		host:       h,
+		db:         db,
+		mod:        mod,
+		degisti:    make(chan struct{}, 1),
+		senkronSem: make(chan struct{}, 4),
 	}
 	if db != nil {
 		raws, err := db.AllVitrin()
@@ -205,13 +311,20 @@ func Yeni(id *stdcrypto.Identity, topic *inetwork.Topic, h host.Host, db *storag
 		}
 		simdi := time.Now()
 		for _, js := range raws {
+			if len(m.kayitlar) >= maxKayit {
+				break
+			}
 			var k Kayit
 			if json.Unmarshal([]byte(js), &k) != nil {
 				continue
 			}
-			if Dogrula(&k, simdi) == nil {
-				m.yerlestirBellek(&k)
+			if Dogrula(&k, simdi) != nil {
+				continue
 			}
+			if m.mod != nil && m.mod.IsAuthorBanned(k.Yayinci) {
+				continue
+			}
+			m.yerlestirBellek(&k)
 		}
 	}
 	if h != nil {
@@ -246,11 +359,57 @@ func (m *Magaza) yerlestirBellek(k *Kayit) bool {
 	return true
 }
 
+func (m *Magaza) yayinciSayisiLocked(yayinci string) (aktif, toplam int) {
+	for _, k := range m.kayitlar {
+		if k.Yayinci == yayinci {
+			toplam++
+			if !k.Kaldirildi {
+				aktif++
+			}
+		}
+	}
+	return aktif, toplam
+}
+
+func (m *Magaza) saatTemizleLocked(simdi time.Time) {
+	sinir := simdi.Add(-time.Hour)
+	temiz := m.yeniSaatleri[:0]
+	for _, ts := range m.yeniSaatleri {
+		if ts.After(sinir) {
+			temiz = append(temiz, ts)
+		}
+	}
+	m.yeniSaatleri = temiz
+	if len(m.sonGorme) > maxKayit {
+		sil := simdi.Add(-sonGormeTutma)
+		for key, ts := range m.sonGorme {
+			if ts.Before(sil) {
+				delete(m.sonGorme, key)
+			}
+		}
+	}
+	if len(m.yayinciSon) > maxKayit {
+		sil := simdi.Add(-sonGormeTutma)
+		for key, ts := range m.yayinciSon {
+			if ts.Before(sil) {
+				delete(m.yayinciSon, key)
+			}
+		}
+	}
+}
+
 func (m *Magaza) kabulEt(k *Kayit, agdan bool) bool {
+	if m.mod != nil && m.mod.IsAuthorBanned(k.Yayinci) {
+		return false
+	}
 	if err := Dogrula(k, time.Now()); err != nil {
 		return false
 	}
+	if m.mod != nil && m.mod.IsAuthorBanned(k.Yayinci) {
+		return false
+	}
 	anahtar := k.Anahtar()
+	simdi := time.Now()
 	m.mu.Lock()
 	eski, biliniyor := m.kayitlar[anahtar]
 	if biliniyor && !k.Guncellendi.After(eski.Guncellendi) {
@@ -258,15 +417,35 @@ func (m *Magaza) kabulEt(k *Kayit, agdan bool) bool {
 		return false
 	}
 	if agdan {
-		if son, ok := m.sonGorme[anahtar]; ok && time.Since(son) < minYayinAraligi {
+		m.saatTemizleLocked(simdi)
+		if son, ok := m.sonGorme[anahtar]; ok && simdi.Sub(son) < minYayinAraligi {
 			m.mu.Unlock()
 			return false
 		}
-		if !biliniyor && len(m.kayitlar) >= maxKayit {
+		if sonY, ok := m.yayinciSon[k.Yayinci]; ok && simdi.Sub(sonY) < time.Second {
 			m.mu.Unlock()
 			return false
 		}
-		m.sonGorme[anahtar] = time.Now()
+		if !biliniyor {
+			_, yayToplam := m.yayinciSayisiLocked(k.Yayinci)
+			if yayToplam >= maxYayinciKayit {
+				m.mu.Unlock()
+				return false
+			}
+			if yayToplam == 0 && len(m.yeniSaatleri) >= maxYeniSaat {
+				m.mu.Unlock()
+				return false
+			}
+			if len(m.kayitlar) >= maxKayit {
+				m.mu.Unlock()
+				return false
+			}
+			if yayToplam == 0 {
+				m.yeniSaatleri = append(m.yeniSaatleri, simdi)
+			}
+		}
+		m.sonGorme[anahtar] = simdi
+		m.yayinciSon[k.Yayinci] = simdi
 	}
 	m.yerlestirBellek(k)
 	m.mu.Unlock()
@@ -278,6 +457,26 @@ func (m *Magaza) kabulEt(k *Kayit, agdan bool) bool {
 	}
 	m.uyar()
 	return true
+}
+
+// KendiKayitlariniYayinla, yerel kullanıcının vitrin kayıtlarını ağa
+// yeniden duyurur (çevrimdışıyken yayımlanmış kayıtların eşlere ulaşması için).
+func (m *Magaza) KendiKayitlariniYayinla(ctx context.Context) {
+	if m == nil || m.id == nil || m.topic == nil {
+		return
+	}
+	ben := strings.ToLower(hex.EncodeToString(m.id.PublicKey()))
+	for _, k := range m.tumKayitlar() {
+		if ctx.Err() != nil {
+			return
+		}
+		if k.Yayinci != ben {
+			continue
+		}
+		if raw, err := json.Marshal(k); err == nil {
+			_ = m.topic.Publish(ctx, raw)
+		}
+	}
 }
 
 // Calistir, GossipSub topic mesajlarını dinler ve bağlı eşlerle periyodik
@@ -311,26 +510,40 @@ func (m *Magaza) Calistir(ctx context.Context) {
 				}
 			})
 		case <-ilk.C:
-			m.eslerleSenkronla(ctx)
+			go m.KendiKayitlariniYayinla(ctx)
+			go m.eslerleSenkronla(ctx)
 		case <-tik.C:
-			m.eslerleSenkronla(ctx)
+			go m.eslerleSenkronla(ctx)
 		}
 	}
 }
 
 func (m *Magaza) eslerleSenkronla(ctx context.Context) {
-	if m.host == nil {
+	if m.host == nil || ctx.Err() != nil {
 		return
 	}
+	hedefProto := protocol.ID(protokol.VitrinSenkronProtokolu)
 	esler := m.host.Network().Peers()
-	enCok := min(len(esler), 3)
-	for i := 0; i < enCok; i++ {
-		p := esler[i]
+	uygunlar := make([]peer.ID, 0, len(esler))
+	for _, p := range esler {
 		if p == m.host.ID() {
 			continue
 		}
+		protolar, err := m.host.Peerstore().GetProtocols(p)
+		if err == nil && len(protolar) > 0 && !slices.Contains(protolar, hedefProto) {
+			continue
+		}
+		uygunlar = append(uygunlar, p)
+	}
+	if len(uygunlar) > 1 {
+		rand.Shuffle(len(uygunlar), func(i, j int) {
+			uygunlar[i], uygunlar[j] = uygunlar[j], uygunlar[i]
+		})
+	}
+	enCok := min(len(uygunlar), 3)
+	for i := 0; i < enCok; i++ {
 		sctx, iptal := context.WithTimeout(ctx, senkronZamanAsim)
-		_ = m.EsleSenkronla(sctx, p)
+		_ = m.EsleSenkronla(sctx, uygunlar[i])
 		iptal()
 	}
 }
@@ -338,6 +551,12 @@ func (m *Magaza) eslerleSenkronla(ctx context.Context) {
 // senkronIsle, gelen eşitleme isteğine en yeni kayıtların listesini yazar.
 func (m *Magaza) senkronIsle(s lpnetwork.Stream) {
 	defer s.Close()
+	select {
+	case m.senkronSem <- struct{}{}:
+		defer func() { <-m.senkronSem }()
+	default:
+		return
+	}
 	_ = s.SetWriteDeadline(time.Now().Add(senkronZamanAsim))
 	liste := m.tumKayitlar()
 	if len(liste) > senkronSinir {
@@ -369,11 +588,25 @@ func (m *Magaza) EsleSenkronla(ctx context.Context, p peer.ID) error {
 	if err := json.Unmarshal(raw, &gelen); err != nil {
 		return err
 	}
+	if len(gelen) > senkronSinir {
+		gelen = gelen[:senkronSinir]
+	}
 	for i := range gelen {
 		k := gelen[i]
 		m.kabulEt(&k, true)
 	}
 	return nil
+}
+
+func (m *Magaza) sonrakiZaman(anahtar string) time.Time {
+	simdi := time.Now().UTC()
+	m.mu.RLock()
+	eski := m.kayitlar[anahtar]
+	m.mu.RUnlock()
+	if eski != nil && !simdi.After(eski.Guncellendi) {
+		return eski.Guncellendi.Add(time.Nanosecond)
+	}
+	return simdi
 }
 
 // Yayinla, verilen uygulama bilgisini yerel kimlikle imzalar, veritabanına
@@ -382,23 +615,24 @@ func (m *Magaza) Yayinla(ctx context.Context, g Girdi) (Kayit, error) {
 	if m == nil || m.id == nil {
 		return Kayit{}, errors.New("vitrin: kimlik hazır değil")
 	}
+	yayinci := strings.ToLower(hex.EncodeToString(m.id.PublicKey()))
 	k := Kayit{
-		Ad:          g.Ad,
-		Etiket:      g.Etiket,
-		Aciklama:    g.Aciklama,
-		Surum:       g.Surum,
-		Yazar:       g.Yazar,
-		Kategori:    g.Kategori,
-		Izinler:     slices.Clone(g.Izinler),
-		WebUI:       g.WebUI,
-		IndirmeURL:  g.IndirmeURL,
-		SHA256:      g.SHA256,
-		Yayinci:     hex.EncodeToString(m.id.PublicKey()),
-		Guncellendi: time.Now().UTC(),
+		Ad:         g.Ad,
+		Etiket:     g.Etiket,
+		Aciklama:   g.Aciklama,
+		Surum:      g.Surum,
+		Yazar:      g.Yazar,
+		Kategori:   g.Kategori,
+		Izinler:    slices.Clone(g.Izinler),
+		WebUI:      g.WebUI,
+		IndirmeURL: g.IndirmeURL,
+		SHA256:     g.SHA256,
+		Yayinci:    yayinci,
 	}
-	if err := k.alanlariHazirla(); err != nil {
+	if err := k.temelHazirla(true); err != nil {
 		return Kayit{}, err
 	}
+	k.Guncellendi = m.sonrakiZaman(k.Anahtar())
 	k.Imza = hex.EncodeToString(ed25519.Sign(m.id.PrivateKey(), vitrinImzaVerisi(k)))
 	if err := Dogrula(&k, time.Now()); err != nil {
 		return Kayit{}, err
@@ -418,61 +652,21 @@ func (m *Magaza) Yayinla(ctx context.Context, g Girdi) (Kayit, error) {
 	return k, nil
 }
 
-func (k *Kayit) alanlariHazirla() error {
-	k.Ad = strings.TrimSpace(pluginui.Safe(k.Ad))
-	if !pluginmgr.GecerliAd(k.Ad) {
-		return errors.New(dil.T("geçersiz eklenti adı"))
-	}
-	k.Yayinci = strings.ToLower(strings.TrimSpace(k.Yayinci))
-	k.Etiket = metinKes(k.Etiket, enFazlaEtiket)
-	k.Aciklama = metinKes(k.Aciklama, enFazlaAciklama)
-	k.Surum = metinKes(k.Surum, enFazlaSurum)
-	k.Yazar = metinKes(k.Yazar, enFazlaYazar)
-	k.Kategori = strings.TrimSpace(pluginui.Safe(k.Kategori))
-	if k.Kategori != "" {
-		kat, _ := pluginapi.EklentiKategorisiBul(k.Kategori)
-		k.Kategori = kat.Ad
-	}
-	k.Izinler = pluginapi.BilinenIzinler(k.Izinler)
-	k.IndirmeURL = strings.TrimSpace(k.IndirmeURL)
-	k.SHA256 = strings.ToLower(strings.TrimSpace(k.SHA256))
-	if k.Kaldirildi {
-		return nil
-	}
-	if k.Etiket == "" || k.Surum == "" {
-		return errors.New(dil.T("eklenti etiketi ve sürümü zorunludur"))
-	}
-	if len(k.IndirmeURL) > enFazlaURLBayt {
-		return errors.New(dil.T("indirme adresi çok uzun"))
-	}
-	u, err := url.Parse(k.IndirmeURL)
-	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return errors.New(dil.T("vitrin paketi için geçerli bir https:// adresi gerekir"))
-	}
-	k.IndirmeURL = u.String()
-	ozet, ok := gecerliSHA256(k.SHA256)
-	if !ok {
-		return errors.New(dil.T("SHA-256 özeti 64 onaltılık karakter olmalı"))
-	}
-	k.SHA256 = ozet
-	return nil
-}
-
 // Kaldir, yerel kimliğin yayımladığı bir uygulamayı imzalı tombstone ile vitrinden kaldırır.
 func (m *Magaza) Kaldir(ctx context.Context, ad string) (Kayit, error) {
 	if m == nil || m.id == nil {
 		return Kayit{}, errors.New("vitrin: kimlik hazır değil")
 	}
-	yayinci := hex.EncodeToString(m.id.PublicKey())
+	yayinci := strings.ToLower(hex.EncodeToString(m.id.PublicKey()))
 	k := Kayit{
-		Ad:          ad,
-		Yayinci:     yayinci,
-		Guncellendi: time.Now().UTC(),
-		Kaldirildi:  true,
+		Ad:         ad,
+		Yayinci:    yayinci,
+		Kaldirildi: true,
 	}
-	if err := k.alanlariHazirla(); err != nil {
+	if err := k.temelHazirla(true); err != nil {
 		return Kayit{}, err
 	}
+	k.Guncellendi = m.sonrakiZaman(k.Anahtar())
 	k.Imza = hex.EncodeToString(ed25519.Sign(m.id.PrivateKey(), vitrinImzaVerisi(k)))
 	if err := Dogrula(&k, time.Now()); err != nil {
 		return Kayit{}, err
@@ -496,6 +690,9 @@ func (m *Magaza) tumKayitlar() []Kayit {
 	m.mu.RLock()
 	out := make([]Kayit, 0, len(m.kayitlar))
 	for _, k := range m.kayitlar {
+		if m.mod != nil && m.mod.IsAuthorBanned(k.Yayinci) {
+			continue
+		}
 		cp := *k
 		cp.Izinler = slices.Clone(k.Izinler)
 		out = append(out, cp)
@@ -540,7 +737,11 @@ func (m *Magaza) Bul(yayinci, ad string) (Kayit, bool) {
 	if m == nil {
 		return Kayit{}, false
 	}
-	anahtar := strings.ToLower(strings.TrimSpace(yayinci)) + "/" + strings.TrimSpace(ad)
+	yay := strings.ToLower(strings.TrimSpace(yayinci))
+	if m.mod != nil && m.mod.IsAuthorBanned(yay) {
+		return Kayit{}, false
+	}
+	anahtar := yay + "/" + strings.TrimSpace(ad)
 	m.mu.RLock()
 	k, ok := m.kayitlar[anahtar]
 	if !ok || k.Kaldirildi {

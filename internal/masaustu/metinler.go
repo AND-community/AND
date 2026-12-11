@@ -11,6 +11,7 @@ import "github.com/lucian95511/and/dil"
 // tanıtır: her birinin beş dilde çevirisi olmalıdır.
 var arayuzKaynaklari = []string{
 	dil.K(".and eklenti paketi yükle"),
+	dil.K(".and paket bilgileri forma aktarıldı."),
 	dil.K("(adsız)"),
 	dil.K("(henüz bilinmiyor)"),
 	dil.K("%s artık moderatör değil."),
@@ -153,6 +154,7 @@ var arayuzKaynaklari = []string{
 	dil.K("Dil"),
 	dil.K("doğrula ve bitir"),
 	dil.K("Doğrulama"),
+	dil.K("düzenle"),
 	dil.K("Dosya boyutu sınırı aşıyor."),
 	dil.K("Dosya kaydedilemedi."),
 	dil.K("Dosya okunamadı."),
@@ -458,6 +460,7 @@ var arayuzKaynaklari = []string{
 	dil.K("Yeniden ara"),
 	dil.K("Yeniden başlat"),
 	dil.K("Yeniden dene"),
+	dil.K("Yerel .and dosyasından doldur"),
 	dil.K("Yerel geliştirme derlemesi: otomatik güncelleme yalnızca resmi sürümlerde çalışır."),
 	dil.K("Yüklenemedi."),
 	dil.K("Zengin Web UI içerir (assets/ui)"),

@@ -39,7 +39,7 @@ pub fn api_call_raw(method: &str, path: &str, body_json: &str) -> Result<String,
     }
     let mut buf = vec![0u8; len as usize];
     let read = unsafe { api_oku(buf.as_mut_ptr() as u32, buf.len() as u32) };
-    if read < 0 {
+    if read < 0 || (read as usize) > buf.len() {
         return Err(format!("and.api_oku failed with code {read}"));
     }
     String::from_utf8(buf[..read as usize].to_vec()).map_err(|e| e.to_string())
@@ -65,7 +65,7 @@ pub fn p2p_join(channel: &str) -> Result<String, String> {
 
 pub fn p2p_publish(channel: &str, data_b64: &str) -> Result<String, String> {
     let body = format!(
-        r#"{{"channel":"{}","data":"{}"}}"#,
+        r#"{{"channel":"{}","payload_b64":"{}"}}"#,
         json_escape(channel),
         json_escape(data_b64)
     );
@@ -80,27 +80,29 @@ pub fn p2p_poll(since_seq: u64, limit: u32) -> Result<String, String> {
     )
 }
 
-pub fn net_fetch(method: &str, url: &str, body_b64: &str) -> Result<String, String> {
+pub fn net_fetch(method: &str, url: &str, body_str: &str) -> Result<String, String> {
     let body = format!(
-        r#"{{"method":"{}","url":"{}","body_b64":"{}"}}"#,
+        r#"{{"method":"{}","url":"{}","body":"{}"}}"#,
         json_escape(method),
         json_escape(url),
-        json_escape(body_b64)
+        json_escape(body_str)
     );
     api_call_raw("POST", "/api/v1/net/fetch", &body)
 }
 
 /// Writes a single newline-delimited protocol JSON line to AND stdout and flushes.
 pub fn send_line(json_line: &str) {
+    let clean = json_line.replace(['\r', '\n'], "");
     let mut out = io::stdout().lock();
-    let _ = out.write_all(json_line.as_bytes());
+    let _ = out.write_all(clean.as_bytes());
     let _ = out.write_all(b"\n");
     let _ = out.flush();
 }
 
 /// Sends a JSON payload to the sandboxed `assets/ui` Web UI iframe (`webMesaj`).
 pub fn send_web_message(raw_json: &str) {
-    send_line(&format!(r#"{{"tur":"webMesaj","veri":{raw_json}}}"#));
+    let clean = raw_json.replace(['\r', '\n'], " ");
+    send_line(&format!(r#"{{"tur":"webMesaj","veri":{clean}}}"#));
 }
 
 /// Shows an AND toast notification (`durum`: `"bilgi"`, `"iyi"`, `"uyari"`, `"hata"`).

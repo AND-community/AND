@@ -140,6 +140,28 @@ func (s *Server) eklentiKapsami(eklenti string) eklentiKapsam {
 	return s.kapsamlar[eklenti]
 }
 
+// EklentiKapsamiSil, kaldırılan bir eklentinin kapsam kaydını ve varsa
+// açık uygulama P2P kanal aboneliklerini temizler.
+func (s *Server) EklentiKapsamiSil(eklenti string) {
+	ad := strings.TrimSpace(eklenti)
+	if s == nil || ad == "" {
+		return
+	}
+	s.kapsamMu.Lock()
+	eski, varMi := s.kapsamlar[ad]
+	if varMi {
+		delete(s.kapsamlar, ad)
+	}
+	s.kapsamMu.Unlock()
+
+	if kapatabilen, ok := s.p2p.(interface{ AlanKapat(string) }); ok {
+		if varMi && eski.yayinci != "" {
+			kapatabilen.AlanKapat(eski.yayinci + "/" + ad)
+		}
+		kapatabilen.AlanKapat("yerel/" + ad)
+	}
+}
+
 // BilinenIzinler, istenen'deki tanınan izinleri tekrarsız ve IzinBilgileri
 // sırasıyla döndürür. Tanınmayan adlar (yazım hatası ya da daha yeni bir
 // AND'ın izni) atılır: hiçbir şeye yetki vermezler.

@@ -22,14 +22,14 @@ static void ekrani_ciz(void) {
         char *buf = (char *)malloc((size_t)n + 1);
         if (buf) {
             int32_t ok = and_api_oku((uint32_t)(uintptr_t)buf, (uint32_t)n);
-            if (ok > 0) {
+            if (ok > 0 && ok <= n) {
                 buf[ok] = '\0';
             }
             free(buf);
         }
     }
     printf("{\"tur\":\"ekran\",\"ekran\":{\"baslik\":%s,\"altBaslik\":\"C WASI .and\",\"araclar\":[{\"tur\":\"dugme\",\"id\":\"yenile\",\"metin\":\"Yenile\",\"varyant\":\"birincil\"}],\"govde\":{\"tur\":\"metin\",\"metin\":\"C WebAssembly eklentisi calisiyor.\"}}}\n",
-           [[printf "%q" .Etiket]]);
+           [[printf "%q" (jsonStr .Etiket)]]);
     fflush(stdout);
 }
 

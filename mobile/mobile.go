@@ -471,7 +471,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	} else {
 		defer vitrinTopic.Close()
 	}
-	vitrinMagaza, err := vitrin.Yeni(id, vitrinTopic, node.Host, forumStore.DB())
+	vitrinMagaza, err := vitrin.Yeni(id, vitrinTopic, node.Host, forumStore.DB(), mod)
 	if err != nil {
 		return err
 	}
@@ -507,6 +507,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		Sync: func(ctx context.Context, pid peer.ID) error {
 			ferr := forumStore.SyncWithPeer(ctx, node.Host, pid)
 			serr := siteStore.SyncWithPeer(ctx, node.Host, pid)
+			_ = vitrinMagaza.EsleSenkronla(ctx, pid)
 			if ferr != nil && serr != nil {
 				return errors.Join(ferr, serr)
 			}
@@ -643,6 +644,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		APIAdresi:         apiAddr,
 		EklentiAnahtari:   apiSrv.EklentiAnahtari,
 		EklentiKapsami:    apiSrv.EklentiKapsamiAyarla,
+		EklentiKapsamiSil: apiSrv.EklentiKapsamiSil,
 		Senkron:           senkron.Status,
 		OkunmamisDM:       dmBroker.OkunmamisSayisi,
 		Kurucu:            isFounder,

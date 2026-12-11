@@ -1,9 +1,9 @@
 # [[.Etiket]] (C .and Eklentisi)
 
-## Derleme ve Paketleme
+## Derleme ve Paketleme (`wasi-sdk` gereklidir)
 
 ```sh
-clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c
+$WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c
 and eklenti paketle .
 and eklenti kur [[.Ad]].and
 ```

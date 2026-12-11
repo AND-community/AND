@@ -273,6 +273,9 @@
           bosalt(inceleDugmesi, ikon("indir"), t("İncele ve kur"));
         }
       });
+      const duzenleDugmesi = k.kendi
+        ? el("button", { class: "dugme kucuk", type: "button", on: { click: () => vitrinYayinlaAc(k) } }, tb("düzenle"))
+        : null;
       const kaldirDugmesi = k.kendi
         ? el("button", { class: "dugme kucuk tehlike", type: "button" }, t("Vitrinden kaldır"))
         : null;
@@ -307,7 +310,7 @@
           el("div", { class: "ust-bilgi" }, [k.surum && "v" + k.surum, k.yazar, k.parmakIzi, k.sha256 ? "sha256:" + k.sha256.slice(0, 12) + "…" : ""].filter(Boolean).join(" · ")),
           k.aciklama ? el("p", { class: "aciklama" }, k.aciklama) : null,
           k.izinler && k.izinler.length ? el("div", { class: "izinler" }, k.izinler.map((iz) => el("span", { class: "rozet kategori", title: iz.aciklama }, iz.baslik))) : null),
-        el("div", { class: "islemler" }, inceleDugmesi, kaldirDugmesi));
+        el("div", { class: "islemler" }, inceleDugmesi, duzenleDugmesi, kaldirDugmesi));
     };
     const vitriniCiz = () => {
       if (!vitrinListesi.isConnected) return;
@@ -330,56 +333,118 @@
         bosalt(vitrinListesi, el("div", { class: "kutu-ic soluk" }, err.message));
       }
     };
-    vitrinYenileIslev = vitriniYukle;
+    let vitrinYenileZaman = null;
+    vitrinYenileIslev = () => {
+      clearTimeout(vitrinYenileZaman);
+      vitrinYenileZaman = setTimeout(() => vitriniYukle(), 1000);
+    };
 
-    const vitrinYayinlaAc = () => {
-      const adG = el("input", { class: "girdi", placeholder: "ornek_eklenti", required: true });
-      const etiketG = el("input", { class: "girdi", placeholder: "Örnek Eklenti", required: true });
-      const surumG = el("input", { class: "girdi", value: "1.0.0", required: true });
-      const aciklamaG = el("input", { class: "girdi", placeholder: t("Kısa açıklama") });
-      const adresG = el("input", { class: "girdi", type: "url", placeholder: "https://.../eklenti.and", required: true });
-      const shaG = el("input", { class: "girdi es-aralikli", placeholder: t("64 karakter SHA-256 özeti"), required: true });
-      const webUIG = el("input", { type: "checkbox" });
+    const vitrinYayinlaAc = (mevcut) => {
+      const m = mevcut && typeof mevcut === "object" && "ad" in mevcut ? mevcut : null;
+      const adG = el("input", { class: "girdi", placeholder: "ornek_eklenti", value: m ? m.ad : "", required: true });
+      const etiketG = el("input", { class: "girdi", placeholder: "Örnek Eklenti", value: m ? m.etiket : "", required: true });
+      const surumG = el("input", { class: "girdi", value: m ? m.surum : "1.0.0", required: true });
+      const aciklamaG = el("input", { class: "girdi", value: m ? (m.aciklama || "") : "", placeholder: t("Kısa açıklama") });
+      const kategoriG = el("select", { class: "secim" },
+        ["iletisim", "icerik", "yonetim", "gelistirme", "arac", "oyun", "tema"].map((kod) => el("option", { value: kod }, kod)));
+      kategoriG.value = (m && m.kategoriKodu) || "arac";
+      const izinSecenekleri = ["p2p", "network", "background", "notify", "forum", "site", "chat", "dm", "file", "sign", "theme"];
+      const seciliIzin = new Set((m && m.izinKodlari) || []);
+      const izinKutulari = izinSecenekleri.map((kod) => {
+        const cb = el("input", { type: "checkbox", checked: seciliIzin.has(kod) });
+        return { kod, cb, node: el("label", { class: "webgiris-secim" }, cb, el("span", null, kod)) };
+      });
+      const adresG = el("input", { class: "girdi", type: "url", value: m ? (m.indirmeURL || "") : "", placeholder: "https://.../eklenti.and", required: true });
+      const shaG = el("input", { class: "girdi es-aralikli", value: m ? (m.sha256 || "") : "", placeholder: t("64 karakter SHA-256 özeti"), required: true });
+      const webUIG = el("input", { type: "checkbox", checked: !!(m && m.webUI) });
+      const paketGirdisi = el("input", { type: "file", accept: ".and,.zip", class: "gizli" });
+      const paketOkuDugme = el("button", { type: "button", class: "dugme kucuk" }, ikon("indir"), t("Yerel .and dosyasından doldur"));
+      paketOkuDugme.addEventListener("click", () => paketGirdisi.click());
+      paketGirdisi.addEventListener("change", async () => {
+        const dosya = paketGirdisi.files && paketGirdisi.files[0];
+        if (!dosya) return;
+        paketOkuDugme.disabled = true;
+        try {
+          const fd = new FormData();
+          fd.append("dosya", dosya);
+          const res = await fetch("/api/vitrin/paketten-oku", {
+            method: "POST",
+            headers: { "X-AND": "1" },
+            body: fd,
+          });
+          const j = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(j.hata || t("Paket okunamadı."));
+          adG.value = j.ad || adG.value;
+          etiketG.value = j.etiket || etiketG.value;
+          surumG.value = j.surum || surumG.value;
+          aciklamaG.value = j.aciklama || "";
+          if (j.kategori) kategoriG.value = j.kategori;
+          shaG.value = j.sha256 || "";
+          webUIG.checked = !!j.webUI;
+          const yeniSet = new Set(j.izinler || []);
+          for (const ik of izinKutulari) ik.cb.checked = yeniSet.has(ik.kod);
+          bildir(t(".and paket bilgileri forma aktarıldı."), "iyi");
+        } catch (err) {
+          bildir(err.message, "hata");
+        } finally {
+          paketOkuDugme.disabled = false;
+          paketGirdisi.value = "";
+        }
+      });
       const vazgec = el("button", { type: "button", class: "dugme" }, tb("vazgeç"));
-      const gonder = el("button", { type: "button", class: "dugme birincil" }, t("Vitrinde yayınla"));
-      const kapat = pencereAc({
+      const formId = "vitrin-yayinla-form";
+      const gonder = el("button", { type: "submit", form: formId, class: "dugme birincil" }, m ? tb("kaydet") : t("Vitrinde yayınla"));
+      let kapat = () => {};
+      const form = el("form", {
+        id: formId,
+        class: "a-yigin a-aralik-kucuk",
+        on: {
+          submit: async (ev) => {
+            ev.preventDefault();
+            gonder.disabled = true;
+            try {
+              const s = await api("/api/vitrin/yayinla", {
+                ad: adG.value.trim(),
+                etiket: etiketG.value.trim(),
+                surum: surumG.value.trim(),
+                aciklama: aciklamaG.value.trim(),
+                kategori: kategoriG.value,
+                izinler: izinKutulari.filter((x) => x.cb.checked).map((x) => x.kod),
+                indirmeURL: adresG.value.trim(),
+                sha256: shaG.value.trim(),
+                webUI: !!webUIG.checked,
+              });
+              kapat();
+              if (s && s.mesaj) bildir(s.mesaj, "iyi");
+              await vitriniYukle();
+            } catch (err) {
+              gonder.disabled = false;
+              bildir(err.message, "hata");
+            }
+          },
+        },
+      },
+      el("p", { class: "paragraf soluk" }, t("Uygulaman AND kimliğinle imzalanır, bağlı eşlere dağıtılır ve indirenlerin cihazında SHA-256 ile doğrulanır.")),
+      el("div", null, paketGirdisi, paketOkuDugme),
+      el("label", { class: "alan-etiket" }, t("Eklenti adı"), adG),
+      el("label", { class: "alan-etiket" }, t("Görünen başlık"), etiketG),
+      el("label", { class: "alan-etiket" }, t("Sürüm"), surumG),
+      el("label", { class: "alan-etiket" }, t("Kategori"), kategoriG),
+      el("label", { class: "alan-etiket" }, t("Açıklama"), aciklamaG),
+      el("label", { class: "alan-etiket" }, t("HTTPS indirme adresi (.and)"), adresG),
+      el("label", { class: "alan-etiket" }, "SHA-256", shaG),
+      el("div", { class: "a-satir sarmal" }, izinKutulari.map((x) => x.node)),
+      el("label", { class: "webgiris-secim" }, webUIG, el("span", null, t("Zengin Web UI içerir (assets/ui)"))));
+      kapat = pencereAc({
         baslik: t("Uygulamayı P2P vitrinde yayınla"),
         genis: true,
-        govde: el("div", { class: "a-yigin a-aralik-kucuk" },
-          el("p", { class: "paragraf soluk" }, t("Uygulaman AND kimliğinle imzalanır, bağlı eşlere dağıtılır ve indirenlerin cihazında SHA-256 ile doğrulanır.")),
-          el("label", { class: "alan-etiket" }, t("Eklenti adı"), adG),
-          el("label", { class: "alan-etiket" }, t("Görünen başlık"), etiketG),
-          el("label", { class: "alan-etiket" }, t("Sürüm"), surumG),
-          el("label", { class: "alan-etiket" }, t("Açıklama"), aciklamaG),
-          el("label", { class: "alan-etiket" }, t("HTTPS indirme adresi (.and)"), adresG),
-          el("label", { class: "alan-etiket" }, "SHA-256", shaG),
-          el("label", { class: "webgiris-secim" }, webUIG, el("span", null, t("Zengin Web UI içerir (assets/ui)")))),
+        govde: form,
         dugmeler: [vazgec, gonder],
       });
       vazgec.addEventListener("click", kapat);
-      gonder.addEventListener("click", async () => {
-        gonder.disabled = true;
-        try {
-          const s = await api("/api/vitrin/yayinla", {
-            ad: adG.value.trim(),
-            etiket: etiketG.value.trim(),
-            surum: surumG.value.trim(),
-            aciklama: aciklamaG.value.trim(),
-            indirmeURL: adresG.value.trim(),
-            sha256: shaG.value.trim(),
-            webUI: !!webUIG.checked,
-          });
-          kapat();
-          if (s && s.mesaj) bildir(s.mesaj, "iyi");
-          await vitriniYukle();
-        } catch (err) {
-          gonder.disabled = false;
-          bildir(err.message, "hata");
-        }
-      });
     };
 
-    const yayinlaDugmesi = el("button", { type: "button", class: "dugme kucuk birincil", on: { click: vitrinYayinlaAc } }, ikon("ekle"), t("Vitrinde yayınla"));
+    const yayinlaDugmesi = el("button", { type: "button", class: "dugme kucuk birincil", on: { click: () => vitrinYayinlaAc(null) } }, ikon("ekle"), t("Vitrinde yayınla"));
     const vitrinBolumu = el("div", { class: "bolum" },
       el("div", { class: "a-bolum-ust" },
         el("div", null,
@@ -1023,6 +1088,11 @@
     if (!s) return;
     canliZamanlariTemizle(s);
     diyalogKapat(s);
+    if (s.dosyaDiyalogKapat) {
+      const k = s.dosyaDiyalogKapat;
+      s.dosyaDiyalogKapat = null;
+      k();
+    }
     s.webUI = "";
     s.webCerceve = null;
     s.webHazir = false;
@@ -1084,12 +1154,22 @@
   }
 
   function guvenliDosyaAdi(ad) {
-    const temiz = String(ad || "dosya.bin").replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").trim();
-    return temiz && temiz !== "." && temiz !== ".." ? temiz.slice(0, 128) : "dosya.bin";
+    // Kontrol karakterleri, Bidi yön değiştirme (RTLO sahteciliği) ve yol ayırıcıları temizle.
+    let temiz = String(ad || "dosya.bin")
+      .replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\\/:*?"<>|]/g, "_")
+      .trim()
+      .replace(/[. ]+$/, "");
+    if (!temiz || temiz === "." || temiz === "..") return "dosya.bin";
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(temiz)) temiz = "_" + temiz;
+    return temiz.slice(0, 128);
   }
 
   function dosyaAcIstegiGoster(s, istek, webCb) {
     if (!s || s.bitti) return;
+    if (s.dosyaDiyalogKapat) {
+      if (webCb) webCb({ istekId: (istek && istek.istekId) || "", iptal: true });
+      return;
+    }
     const azami = 2 << 20;
     const enBuyuk = istek && istek.enBuyuk > 0 && istek.enBuyuk <= azami ? istek.enBuyuk : azami;
     const istekId = (istek && (istek.id || istek.istekId)) || "";
@@ -1115,8 +1195,12 @@
         el("div", { class: "ust-bilgi" }, tf("En büyük boyut: %s", paketBoyutuYaz(enBuyuk))),
         girdi),
       dugmeler: [vazgecDugme, secDugme],
-      kapaninca: () => { if (!tamamlandi) gonder({ istekId, iptal: true }); },
+      kapaninca: () => {
+        if (s.dosyaDiyalogKapat === kapat) s.dosyaDiyalogKapat = null;
+        if (!tamamlandi) gonder({ istekId, iptal: true });
+      },
     });
+    s.dosyaDiyalogKapat = kapat;
     vazgecDugme.addEventListener("click", () => kapat());
     secDugme.addEventListener("click", () => girdi.click());
     girdi.addEventListener("change", () => {
@@ -1125,8 +1209,8 @@
       if (dosya.size > enBuyuk) {
         const mesaj = tf("Seçilen dosya çok büyük (en fazla %s).", paketBoyutuYaz(enBuyuk));
         bildir(mesaj, "hata");
-        kapat();
         gonder({ istekId, iptal: true, hata: mesaj });
+        kapat();
         return;
       }
       secDugme.disabled = true;
@@ -1153,34 +1237,47 @@
   }
 
   async function dosyaKaydetIstegiGoster(s, istek) {
-    if (!s || !istek || !istek.veriBase64) return;
-    const ad = guvenliDosyaAdi(istek.ad);
-    const boyut = base64BaytSayisi(istek.veriBase64);
-    if (boyut > (2 << 20)) {
-      bildir(t("Dosya boyutu sınırı aşıyor."), "hata");
-      return;
-    }
-    const bilgi = eklentiBilgisi(s.ad) || { etiket: s.ad };
-    const onay = await onayla(
-      t("Dosyayı kaydet"),
-      tf("%s eklentisi cihazına bir dosya kaydetmek istiyor: %s (%s)", bilgi.etiket, ad, paketBoyutuYaz(boyut)),
-      tb("kaydet"),
-    );
-    if (!onay) return;
+    if (!s || s.bitti || !istek || typeof istek.veriBase64 !== "string" || !istek.veriBase64) return;
+    if (s.dosyaKaydetBekliyor) return;
+    s.dosyaKaydetBekliyor = true;
     try {
+      const ad = guvenliDosyaAdi(istek.ad);
+      const boyut = base64BaytSayisi(istek.veriBase64);
+      if (boyut > (2 << 20)) {
+        bildir(t("Dosya boyutu sınırı aşıyor."), "hata");
+        return;
+      }
+      const bilgi = eklentiBilgisi(s.ad) || { etiket: s.ad };
+      const onay = await onayla(
+        t("Dosyayı kaydet"),
+        tf("%s eklentisi cihazına bir dosya kaydetmek istiyor: %s (%s)", bilgi.etiket, ad, paketBoyutuYaz(boyut)),
+        tb("kaydet"),
+      );
+      if (!onay) return;
+      const turMime = typeof istek.turMime === "string" && /^[\w.+-]+\/[\w.+-]+$/.test(istek.turMime)
+        ? istek.turMime
+        : "application/octet-stream";
+      if (window.AndKopru && typeof window.AndKopru.dosyaKaydet === "function") {
+        if (!window.AndKopru.dosyaKaydet(ad, turMime, istek.veriBase64)) {
+          bildir(t("Dosya kaydedilemedi."), "hata");
+        }
+        return;
+      }
       const bin = atob(istek.veriBase64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const blob = new Blob([bytes], { type: istek.turMime || "application/octet-stream" });
+      const blob = new Blob([bytes], { type: turMime });
       const url = URL.createObjectURL(blob);
       const a = el("a", { href: url, download: ad, class: "gizli" });
       document.body.append(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
       bildir(tf("%s kaydedildi.", ad), "iyi");
     } catch {
       bildir(t("Dosya kaydedilemedi."), "hata");
+    } finally {
+      s.dosyaKaydetBekliyor = false;
     }
   }
 
@@ -1272,6 +1369,11 @@
       const o = oku(e);
       const s = bul(o.id);
       if (!s) return;
+      if (s.dosyaDiyalogKapat) {
+        const k = s.dosyaDiyalogKapat;
+        s.dosyaDiyalogKapat = null;
+        k();
+      }
       Object.assign(s, { bitti: true, kod: o.kod });
       gezinmeCiz();
       if (arayuzGosteriliyor(s)) arayuzCiz(s);
@@ -1338,7 +1440,16 @@
   // arayuzGorunumDegisti, ekran değişirken çağrılır: gizlenen eklentilerin
   // diyalogları kapanır, eklentilere görünürlükleri bildirilir.
   function arayuzGorunumDegisti() {
-    for (const s of Object.values(A)) if (!arayuzGosteriliyor(s)) diyalogKapat(s);
+    for (const s of Object.values(A)) {
+      if (!arayuzGosteriliyor(s)) {
+        diyalogKapat(s);
+        if (s.dosyaDiyalogKapat) {
+          const k = s.dosyaDiyalogKapat;
+          s.dosyaDiyalogKapat = null;
+          k();
+        }
+      }
+    }
     gorunurlukGuncelle();
   }
 
@@ -1417,9 +1528,12 @@
       : ustCubuk(e.ikon || kategoriIkonu(bilgi.kategoriKodu), baslik, e.altBaslik || bilgi.kategori, araclarKap, kapatDugmesi);
 
     if (!s.bitti && !s.vazgecildi && s.webUI) {
-      if (s.webCerceve && s.webCerceve.parentNode === alan) return;
+      if (s.webCerceve && s.webCerceve.parentNode === alan) {
+        if (alan.firstChild) alan.replaceChild(ust, alan.firstChild);
+        return;
+      }
+      s.webHazir = false;
       if (!s.webCerceve) {
-        s.webHazir = false;
         s.webCerceve = el("iframe", {
           class: "a-web-cerceve",
           sandbox: "allow-scripts",
@@ -1934,8 +2048,8 @@
       arayuzOlayi(s, "diyalogKapat", "", "", form ? formDegerleri(s, form, false) : undefined);
       return true;
     }
-    const yaziyor = ev.target && ev.target.matches && ev.target.matches("input, textarea, select");
-    if (!kendiDiyalogu && (ad === "escape" || ad === "alt+left") && !(yaziyor && ad === "escape")) {
+    const yaziyor = ev.target && ((ev.target.matches && ev.target.matches("input, textarea, select")) || ev.target.isContentEditable);
+    if (!kendiDiyalogu && !s.webUI && (ad === "escape" || ad === "alt+left") && !yaziyor) {
       ev.preventDefault();
       // Geri, ekrandaki formun o anki değerlerini taşır: eklenti
       // kaydedilmemiş bir değişiklik varsa çıkmadan önce sorabilir.

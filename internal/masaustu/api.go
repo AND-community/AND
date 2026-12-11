@@ -84,6 +84,7 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("GET /api/eklentiler/resmi", u.cekirdekle(u.resmiEklentiListesi))
 	m.HandleFunc("GET /api/vitrin", u.cekirdekle(u.vitrinListesi))
 	m.HandleFunc("POST /api/vitrin/yayinla", u.cekirdekle(u.vitrinYayinla))
+	m.HandleFunc("POST /api/vitrin/paketten-oku", u.cekirdekle(u.vitrinPakettenOku))
 	m.HandleFunc("POST /api/vitrin/kaldir", u.cekirdekle(u.vitrinKaldir))
 	m.HandleFunc("POST /api/vitrin/incele", u.cekirdekle(u.vitrinIncele))
 	m.HandleFunc("POST /api/eklenti/kur", u.cekirdekle(u.resmiEklentiKur))

@@ -8,6 +8,47 @@ declare function apiCagir(reqPtr: u32, reqLen: u32): i32;
 @external("and", "api_oku")
 declare function apiOku(bufPtr: u32, bufLen: u32): i32;
 
+// @ts-ignore AssemblyScript WASI preview1
+@external("wasi_snapshot_preview1", "fd_write")
+declare function wasiFdWrite(fd: i32, iovsPtr: i32, iovsLen: i32, nwrittenPtr: i32): i32;
+
+// @ts-ignore AssemblyScript WASI preview1
+@external("wasi_snapshot_preview1", "fd_read")
+declare function wasiFdRead(fd: i32, iovsPtr: i32, iovsLen: i32, nreadPtr: i32): i32;
+
+function yazStdout(satir: string): void {
+  const bytes = String.UTF8.encode(satir + "\n");
+  const iov = new ArrayBuffer(12);
+  store<u32>(changetype<usize>(iov), changetype<u32>(bytes));
+  store<u32>(changetype<usize>(iov) + 4, <u32>bytes.byteLength);
+  wasiFdWrite(1, changetype<i32>(iov), 1, changetype<i32>(iov) + 8);
+}
+
+function okuSatir(): string | null {
+  let acc: Array<u8> = [];
+  const ch = new ArrayBuffer(1);
+  const iov = new ArrayBuffer(12);
+  store<u32>(changetype<usize>(iov), changetype<u32>(ch));
+  store<u32>(changetype<usize>(iov) + 4, 1);
+  while (true) {
+    store<u32>(changetype<usize>(iov) + 8, 0);
+    const err = wasiFdRead(0, changetype<i32>(iov), 1, changetype<i32>(iov) + 8);
+    const nread = load<u32>(changetype<usize>(iov) + 8);
+    if (err !== 0 || nread === 0) {
+      if (acc.length === 0) return null;
+      break;
+    }
+    const b = load<u8>(changetype<usize>(ch));
+    if (b === 10) break;
+    if (b !== 13) acc.push(b);
+  }
+  const out = new ArrayBuffer(acc.length);
+  for (let i = 0; i < acc.length; i++) {
+    store<u8>(changetype<usize>(out) + i, acc[i]);
+  }
+  return String.UTF8.decode(out);
+}
+
 function cagirAPI(method: string, path: string): string {
   const req = '{"method":"' + method + '","path":"' + path + '","body":""}';
   const buf = String.UTF8.encode(req);
@@ -15,16 +56,28 @@ function cagirAPI(method: string, path: string): string {
   if (n <= 0) return "";
   const out = new ArrayBuffer(n);
   const ok = apiOku(changetype<u32>(out), <u32>n);
-  if (ok < 0) return "";
+  if (ok < 0 || ok > n) return "";
   return String.UTF8.decode(out.slice(0, ok));
 }
 
-export function main(): void {
+function ekraniCiz(): void {
   const kimlik = cagirAPI("GET", "/api/v1/identity");
-  process.stdout.write(
-    '{"tur":"ekran","ekran":{"baslik":' + [[printf "%q" .Etiket]] + ',"altBaslik":"TypeScript WASI .and","govde":{"tur":"metin","metin":"Merhaba AND!"}}}\n'
+  yazStdout(
+    '{"tur":"ekran","ekran":{"baslik":' + [[printf "%q" (jsonStr .Etiket)]] + ',"altBaslik":"TypeScript WASI .and","araclar":[{"tur":"dugme","id":"yenile","metin":"Yenile","varyant":"birincil"}],"govde":{"tur":"metin","metin":"Merhaba AND!"}}}',
   );
   if (kimlik.length > 0) {
-    process.stdout.write('{"tur":"webMesaj","veri":{"hazir":true}}\n');
+    yazStdout('{"tur":"webMesaj","veri":{"hazir":true}}');
+  }
+}
+
+export function _start(): void {
+  while (true) {
+    const satir = okuSatir();
+    if (satir === null) break;
+    if (satir.includes('"merhaba"') || satir.includes('"yenile"')) {
+      ekraniCiz();
+    } else if (satir.includes('"webMesaj"')) {
+      yazStdout('{"tur":"webMesaj","veri":{"durum":"ok","kaynak":"ts"}}');
+    }
   }
 }

@@ -77,6 +77,9 @@ func WebUIYoluTemizle(ham string) (string, bool) {
 		if r < 0x20 || r == 0x7f || r == '\\' || r == 0 {
 			return "", false
 		}
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-' || r == '/') {
+			return "", false
+		}
 	}
 	if strings.HasPrefix(y, "/") || strings.Contains(y, "..") {
 		return "", false

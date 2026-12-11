@@ -248,7 +248,7 @@ func temiz(s string) string { return strings.TrimSpace(s) }
 // büyüyebilir; geri kalan her istek enBuyukGovde'yle sınırlıdır.
 func govdeSiniri(yol string) int64 {
 	switch yol {
-	case "/api/eklenti/paket/yukle":
+	case "/api/eklenti/paket/yukle", "/api/vitrin/paketten-oku":
 		return 32 << 20
 	case "/api/arayuz/web-mesaj":
 		return 2 << 20

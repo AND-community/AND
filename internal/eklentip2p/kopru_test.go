@@ -1,7 +1,9 @@
 package eklentip2p
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"slices"
 	"testing"
@@ -137,5 +139,52 @@ func TestKopru_SahteImzaReddedilir(t *testing.T) {
 	k.iletiIsle(bozuk, "yayinci/app", "genel", false, "")
 	if msgs, _ := k.PollAppMessages("yayinci/app", 0); len(msgs) != 0 {
 		t.Fatalf("imzası bozuk ileti kabul edilmemeliydi: %+v", msgs)
+	}
+}
+
+func TestKopru_KanonsalTekillestirmeBilinmeyenStreamVeBinaryPayloadB64(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	k, _ := yeniTestKopru(t, ctx)
+	if err := k.JoinAppChannel("yayinci/app", "oda"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1) Katılınmamış ad alanına gelen doğrudan ileti haritada boş kutu ayırmadan reddedilmeli.
+	rawBilinmeyen, err := k.imzaliZarf("yayinci/bilinmeyen", "ozel", true, []byte("merhaba"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.iletiIsle(rawBilinmeyen, "", "ozel", true, "")
+	k.mu.Lock()
+	_, varMi := k.alanlar["yayinci/bilinmeyen"]
+	k.mu.Unlock()
+	if varMi {
+		t.Fatal("bilinmeyen ad alanı için bellekte alan kutusu oluşturulmamalıydı")
+	}
+
+	// 2) Farklı JSON biçimlendirmesiyle gelse bile aynı imzalı zarf kanonsal ID ile tekilleştirilmeli.
+	hamBinary := []byte{0xff, 0x00, 0xfe, 0x01, 'A', 'B'}
+	raw, err := k.imzaliZarf("yayinci/app", "oda", false, hamBinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var z1 zarf
+	_ = json.Unmarshal(raw, &z1)
+	b1 := raw
+	b2, _ := json.MarshalIndent(&z1, "", "  ")
+
+	k.iletiIsle(b1, "yayinci/app", "oda", false, "")
+	k.iletiIsle(b2, "yayinci/app", "oda", false, "")
+
+	msgs, _ := k.PollAppMessages("yayinci/app", 0)
+	if len(msgs) != 1 {
+		t.Fatalf("kanonsal tekilleştirme 1 ileti bırakmalıydı, gelen: %d", len(msgs))
+	}
+	// 3) Binary payload PayloadB64 içinde kayıpsız gelmeli.
+	cozulen, err := base64.StdEncoding.DecodeString(msgs[0].PayloadB64)
+	if err != nil || !bytes.Equal(cozulen, hamBinary) {
+		t.Fatalf("PayloadB64 ham baytları korumalıydı: got=%v err=%v", cozulen, err)
 	}
 }

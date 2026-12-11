@@ -3,6 +3,8 @@ package pluginapi
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -86,5 +88,65 @@ func TestKV_DepolamaVeEklentiYalitimi(t *testing.T) {
 	}
 	if err := cA.postJSON("/api/v1/kv/set", KVSetReq{Key: "k", Value: strings.Repeat("a", kvEnBuyukDeger+1)}, &setResp); durumKodu(err) != http.StatusBadRequest {
 		t.Fatalf("aşırı büyük değer 400 dönmeli, gelen: %v", err)
+	}
+}
+
+func TestKV_IzolasyonYoluVeBozukDosyaKurtarma(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	veriKok := t.TempDir()
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, veriKok, nil)
+	addr, _, err := srv.Start(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, geri, err := srv.EklentiAnahtari("izole", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer geri()
+	c := NewClient(addr, tok)
+
+	var setResp KVSetResp
+	if err := c.postJSON("/api/v1/kv/set", KVSetReq{Key: "k1", Value: "v1"}, &setResp); err != nil {
+		t.Fatalf("kv/set: %v", err)
+	}
+
+	// KV dosyası eklentiler-kv/<ad>/kv.json altında tutulmalı, eklentiler-veri altında değil.
+	kvYol := filepath.Join(veriKok, "eklentiler-kv", "izole", "kv.json")
+	if _, err := os.Stat(kvYol); err != nil {
+		t.Fatalf("kv.json beklenen yolda yok (%s): %v", kvYol, err)
+	}
+	wasmAltYol := filepath.Join(veriKok, "eklentiler-veri", "izole", "kv.json")
+	if _, err := os.Stat(wasmAltYol); !os.IsNotExist(err) {
+		t.Fatalf("kv.json eklenti /data dizinine sızmamalı (%s)", wasmAltYol)
+	}
+
+	// Bozuk JSON dosyası .bozuk olarak karantinaya alınıp temiz kurtarılmalı.
+	if err := os.WriteFile(kvYol, []byte("{bozuk-json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got KVGetResp
+	if err := c.get("/api/v1/kv/get?key=k1", &got); err != nil {
+		t.Fatalf("bozuk kv.json sonrası get hata vermemeliydi: %v", err)
+	}
+	if got.Found {
+		t.Fatalf("karantina sonrası eski değer dönmemeliydi: %+v", got)
+	}
+	if _, err := os.Stat(kvYol + ".bozuk"); err != nil {
+		t.Fatalf("bozuk kv dosyası .bozuk yedeğine alınmalıydı: %v", err)
+	}
+
+	// Boyut sınırı aşan kv.json okunmamalı.
+	asiri := make([]byte, kvEnBuyukDosya+(64<<10)+16)
+	for i := range asiri {
+		asiri[i] = ' '
+	}
+	if err := os.WriteFile(kvYol, asiri, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.get("/api/v1/kv/get?key=k1", &got); err == nil {
+		t.Fatal("aşırı büyük kv.json reddedilmeliydi")
 	}
 }

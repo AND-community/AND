@@ -461,6 +461,15 @@ func (o *arayuzOturumu) webUIAdresi() string {
 	return "/eklenti-ui/" + o.webUIToken + "/" + o.webUIGiris
 }
 
+func (o *arayuzOturumu) webUIDizinAl() string {
+	if o == nil {
+		return ""
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.webUIDizin
+}
+
 func (y *arayuzler) webUIBagla(o *arayuzOturumu, dizin, giris string) {
 	if o == nil || dizin == "" || giris == "" {
 		return
@@ -469,6 +478,10 @@ func (y *arayuzler) webUIBagla(o *arayuzOturumu, dizin, giris string) {
 	_, _ = rand.Read(b[:])
 	tok := hex.EncodeToString(b[:])
 	o.mu.Lock()
+	if o.bitti {
+		o.mu.Unlock()
+		return
+	}
 	eski := o.webUIToken
 	o.webUIDizin = dizin
 	o.webUIGiris = giris

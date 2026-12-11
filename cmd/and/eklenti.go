@@ -149,7 +149,7 @@ func eklentiKomutu(args []string, in io.Reader, out io.Writer) error {
 		return eklentiDogrula(b.konum[0], b.sha256, out)
 	case "yeni", "new":
 		if len(b.konum) < 1 || len(b.konum) > 2 {
-			return kullanim("yeni", yer(dil.T("ad")), "["+dil.T("klasör")+"]", "[--wasm]", "[--modul "+yer(dil.T("yol"))+"]", "[--and "+yer(dil.T("klasör"))+"]")
+			return kullanim("yeni", yer(dil.T("ad")), "["+dil.T("klasör")+"]", "[--wasm]", "[--dil go|rust|ts|c]", "[--webui]", "[--modul "+yer(dil.T("yol"))+"]", "[--and "+yer(dil.T("klasör"))+"]")
 		}
 		return eklentiYeni(b, out)
 	case "paketle", "pack":
@@ -532,7 +532,7 @@ func eklentiYeni(b eklentiBayraklari, out io.Writer) error {
 	case "c":
 		for _, s := range []string{
 			"cd " + hedef,
-			"clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c",
+			"$WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c",
 			pluginmgr.Komut("paketle", ".") + "        # " + ad + pluginmgr.PaketUzantisi + " " + dil.T("üretir"),
 			pluginmgr.Komut("kur", ad+pluginmgr.PaketUzantisi) + "   # " + dil.T("AND'a kur"),
 		} {
@@ -586,6 +586,16 @@ func eklentiPaketle(b eklentiBayraklari, out io.Writer) error {
 			cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm")
 			if cikti, buildErr := cmd.CombinedOutput(); buildErr != nil {
 				return fmt.Errorf("%s: %w\n%s", dil.T("WebAssembly derlemesi başarısız"), buildErr, string(cikti))
+			}
+		} else if _, wasmErr := os.Stat(wasmYolu); wasmErr != nil {
+			varErr := func(ad string) bool { _, err := os.Stat(filepath.Join(klasor, ad)); return err == nil }
+			switch {
+			case varErr("Cargo.toml"):
+				return errors.New(dil.T("plugin.wasm bulunamadı. Önce Rust eklentisini derleyin: cargo build --target wasm32-wasip1 --release"))
+			case varErr("package.json"):
+				return errors.New(dil.T("plugin.wasm bulunamadı. Önce AssemblyScript projesini derleyin: npm install && npm run build"))
+			case varErr("main.c"):
+				return errors.New(dil.T("plugin.wasm bulunamadı. Önce C kodunu wasi-sdk ile derleyin: $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c"))
 			}
 		}
 	}

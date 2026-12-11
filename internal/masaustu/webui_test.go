@@ -18,6 +18,7 @@ func TestWebUISunucuGuvenlikVeKopru(t *testing.T) {
 	uiDir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(uiDir, "index.html"), []byte(`<!doctype html><script src="_and/sdk.js"></script>`), 0o600)
 	_ = os.WriteFile(filepath.Join(uiDir, "stil.css"), []byte(`body{color:red}`), 0o600)
+	_ = os.WriteFile(filepath.Join(uiDir, "simge.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), 0o600)
 
 	eklentiOkur, andYazar := io.Pipe()
 	t.Cleanup(func() {
@@ -52,13 +53,32 @@ func TestWebUISunucuGuvenlikVeKopru(t *testing.T) {
 		t.Fatalf("index.html = %d (%s)", w.Code, w.Body.String())
 	}
 	csp := w.Header().Get("Content-Security-Policy")
-	for _, aranan := range []string{"default-src 'none'", "connect-src 'none'", "frame-ancestors 'self'"} {
+	for _, aranan := range []string{
+		"default-src 'none'",
+		"connect-src 'none'",
+		"worker-src 'none'",
+		"child-src 'none'",
+		"frame-src 'none'",
+		"frame-ancestors 'self'",
+		"sandbox allow-scripts",
+	} {
 		if !strings.Contains(csp, aranan) {
 			t.Errorf("Web UI CSP'de %q yok: %q", aranan, csp)
 		}
 	}
 	if w.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
 		t.Errorf("X-Frame-Options = %q", w.Header().Get("X-Frame-Options"))
+	}
+
+	// SVG dosyaları betik çalıştıramayan sıkı CSP almalı (allow-scripts yok).
+	svgYol := strings.TrimSuffix(yol, "index.html") + "simge.svg"
+	if wSVG := d.istek(httptest.NewRequest("GET", svgYol, nil)); wSVG.Code != http.StatusOK {
+		t.Fatalf("simge.svg = %d", wSVG.Code)
+	} else {
+		svgCSP := wSVG.Header().Get("Content-Security-Policy")
+		if !strings.Contains(svgCSP, "default-src 'none'") || !strings.Contains(svgCSP, "sandbox;") || strings.Contains(svgCSP, "allow-scripts") {
+			t.Errorf("SVG CSP betik çalıştırmaya izin vermemeliydi: %q", svgCSP)
+		}
 	}
 
 	// _and/sdk.js sanal yolu eklentiye sunulur.
