@@ -155,3 +155,43 @@ func TestManifestCoz(t *testing.T) {
 		t.Fatal("adsız manifest reddedilmeli")
 	}
 }
+
+func TestResmiDizin_SaltOkunurKurulumdaKullaniciDizinineGecer(t *testing.T) {
+	sistemDir := andDizininiKur(t)
+	kullaniciKok := filepath.Join(t.TempDir(), "kullanici-and")
+	kullaniciEklentiDir := filepath.Join(kullaniciKok, "Eklentiler")
+
+	eskiYaz := dizinYazilabilirMi
+	eskiKullanici := kullaniciResmiDizinFn
+	dizinYazilabilirMi = func(dizin string) bool {
+		return filepath.Clean(dizin) != filepath.Clean(sistemDir) &&
+			filepath.Clean(dizin) != filepath.Clean(filepath.Join(sistemDir, "Eklentiler"))
+	}
+	kullaniciResmiDizinFn = func() (string, error) { return kullaniciEklentiDir, nil }
+	t.Cleanup(func() {
+		dizinYazilabilirMi = eskiYaz
+		kullaniciResmiDizinFn = eskiKullanici
+	})
+
+	dizin, err := ResmiDizin()
+	if err != nil {
+		t.Fatalf("ResmiDizin: %v", err)
+	}
+	if filepath.Clean(dizin) != filepath.Clean(kullaniciEklentiDir) {
+		t.Fatalf("ResmiDizin() = %q; %q beklenirdi", dizin, kullaniciEklentiDir)
+	}
+
+	resmiKur(t, kullaniciKok, "ozel_chat")
+	p := bul(t, "ozel_chat")
+	if !ResmiMi(p) {
+		t.Fatal("kullanıcı dizinindeki resmi eklenti ResmiMi == true olmalıydı")
+	}
+	if err := ResmiKaldir(t.TempDir(), p); err != nil {
+		t.Fatalf("ResmiKaldir: %v", err)
+	}
+	for _, q := range Discover() {
+		if q.Name() == "ozel_chat" {
+			t.Fatal("kaldırılan eklenti Discover çıktısında kalmamalı")
+		}
+	}
+}

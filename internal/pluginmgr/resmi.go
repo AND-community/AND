@@ -14,6 +14,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/lucian95511/and/dil"
@@ -55,14 +56,62 @@ func AndDiziniAyarla(dir string) (geriAl func()) {
 	return func() { andDizini = eski }
 }
 
+var (
+	dizinYazilabilirMi    = gercekDizinYazilabilirMi
+	kullaniciResmiDizinFn = gercekKullaniciResmiDizin
+)
+
+func gercekDizinYazilabilirMi(dizin string) bool {
+	f, err := os.CreateTemp(dizin, ".and-yaz-*")
+	if err != nil {
+		return false
+	}
+	ad := f.Name()
+	_ = f.Close()
+	_ = os.Remove(ad)
+	return true
+}
+
+func hedefYazilabilirMi(andDir, eklentilerDir string) bool {
+	if fi, err := os.Stat(eklentilerDir); err == nil && fi.IsDir() {
+		return dizinYazilabilirMi(eklentilerDir)
+	}
+	return dizinYazilabilirMi(andDir)
+}
+
+func gercekKullaniciResmiDizin() (string, error) {
+	if runtime.GOOS == "linux" {
+		if veri := os.Getenv("XDG_DATA_HOME"); veri != "" {
+			return filepath.Join(veri, "and", "Eklentiler"), nil
+		}
+		ev, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(ev, ".local", "share", "and", "Eklentiler"), nil
+	}
+	cfg, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cfg, "and", "Eklentiler"), nil
+}
+
 // ResmiDizin, resmi eklentilerin kurulduğu klasördür: AND programının
-// yanındaki Eklentiler/.
+// yanındaki Eklentiler/, veya sistem kurulumu salt-okunursa kullanıcı veri dizini.
 func ResmiDizin() (string, error) {
 	d, err := andDizini()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(d, "Eklentiler"), nil
+	yerel := filepath.Join(d, "Eklentiler")
+	if hedefYazilabilirMi(d, yerel) {
+		return yerel, nil
+	}
+	if kullanici, kerr := kullaniciResmiDizinFn(); kerr == nil && kullanici != "" {
+		return kullanici, nil
+	}
+	return yerel, nil
 }
 
 // ManifestCoz, bir plugin.json içeriğini çözer ve ekranda gösterilecek

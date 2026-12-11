@@ -73,23 +73,31 @@ func Discover() []Plugin {
 		return nil
 	}
 
-	// Önce Eklentiler/ alt dizinlerini tara (her eklenti kendi klasöründe)
-	eklentilerDir := filepath.Join(andDir, "Eklentiler")
-	plugins := discoverEklentiler(eklentilerDir)
-
-	// Geriye dönük uyumluluk: AND dizininde de ara; zaten bulunanları atla
-	for _, p := range discoverAndDir(andDir) {
-		found := false
-		for _, existing := range plugins {
-			if existing.Name() == p.Name() {
-				found = true
-				break
+	var plugins []Plugin
+	gorulen := map[string]bool{}
+	ekle := func(liste []Plugin) {
+		for _, p := range liste {
+			ad := p.Name()
+			if !gorulen[ad] {
+				gorulen[ad] = true
+				plugins = append(plugins, p)
 			}
 		}
-		if !found {
-			plugins = append(plugins, p)
-		}
 	}
+
+	resmiDir, rerr := ResmiDizin()
+	if rerr == nil && resmiDir != "" {
+		ekle(discoverEklentiler(resmiDir))
+	}
+
+	// Önce Eklentiler/ alt dizinlerini tara (her eklenti kendi klasöründe)
+	eklentilerDir := filepath.Join(andDir, "Eklentiler")
+	if resmiDir == "" || filepath.Clean(eklentilerDir) != filepath.Clean(resmiDir) {
+		ekle(discoverEklentiler(eklentilerDir))
+	}
+
+	// Geriye dönük uyumluluk: AND dizininde de ara; zaten bulunanları atla
+	ekle(discoverAndDir(andDir))
 
 	return plugins
 }
