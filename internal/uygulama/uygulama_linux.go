@@ -157,6 +157,7 @@ func desktopDosyasiMetni(exe, arg string) string {
 		"Terminal=false",
 		"Categories=Network;Chat;",
 		"StartupNotify=true",
+		"StartupWMClass=AND",
 	}
 	if arg == "" {
 		satirlar = append(satirlar, "MimeType=application/vnd.and.plugin;x-scheme-handler/and;")

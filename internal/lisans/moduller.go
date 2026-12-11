@@ -27,6 +27,7 @@ var moduller = []Modul{
 	{Yol: "github.com/decred/dcrd/dcrec/secp256k1/v4", Surum: "v4.4.1", Lisans: "ISC"},
 	{Yol: "github.com/dunglas/httpsfv", Surum: "v1.1.0", Lisans: "BSD-3-Clause"},
 	{Yol: "github.com/dustin/go-humanize", Surum: "v1.0.1", Lisans: "MIT"},
+	{Yol: "github.com/ebitengine/purego", Surum: "v0.11.3", Lisans: "Apache-2.0"},
 	{Yol: "github.com/erikgeiser/coninput", Surum: "v0.0.0-20211004153227-1c3628e74d0f", Lisans: "MIT"},
 	{Yol: "github.com/filecoin-project/go-clock", Surum: "v0.1.0", Lisans: "MIT"},
 	{Yol: "github.com/flynn/noise", Surum: "v1.1.0", Lisans: "BSD-3-Clause"},

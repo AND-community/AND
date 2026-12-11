@@ -237,6 +237,7 @@ jobs:
               Icon=and
               Terminal=false
               Categories=Network;Chat;
+              StartupWMClass=AND
               MimeType=application/vnd.and.plugin;x-scheme-handler/and;
           EOF
               sed 's/^    //' > "${DEB_DIR}/usr/share/mime/packages/and-eklenti.xml" <<'EOF'
@@ -255,6 +256,7 @@ jobs:
               Section: net
               Priority: optional
               Architecture: ${DEB_ARCH}
+              Recommends: libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37, libgtk-3-0t64 | libgtk-3-0
               Maintainer: AND Community <https://github.com/AND-community/AND>
               Description: Peer-to-peer network without a central server
                Portable P2P forum, sites, direct messages, and sandboxed .and plugins.

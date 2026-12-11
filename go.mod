@@ -30,7 +30,10 @@ require (
 	modernc.org/sqlite v1.52.0
 )
 
-require github.com/tetratelabs/wazero v1.12.0
+require (
+	github.com/ebitengine/purego v0.11.3
+	github.com/tetratelabs/wazero v1.12.0
+)
 
 require github.com/pion/transport/v5 v5.0.0 // indirect
 

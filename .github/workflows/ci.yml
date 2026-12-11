@@ -39,6 +39,13 @@ jobs:
       - name: Statik analiz
         run: go vet ./...
 
+      - name: Linux yerel WebKitGTK pencere testi
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-0 xvfb
+          CGO_ENABLED=0 AND_TEST_LINUX_WINDOW=1 xvfb-run -a go test -v -count=1 ./internal/masaustu -run TestLinuxWebKitPencereAcKapat
+
       # Biçim ve açık denetimleri işletim sisteminden bağımsız; bir kez yeter.
       - name: Biçim denetimi
         if: runner.os == 'Linux'
