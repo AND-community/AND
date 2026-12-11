@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/ebitengine/purego"
 )
@@ -93,6 +94,7 @@ type webkitPencere struct {
 	b         *webkitBaglama
 	kapandiCh chan struct{}
 	kapandiO  sync.Once
+	kapatOnce sync.Once
 	kapali    atomic.Bool
 }
 
@@ -329,7 +331,13 @@ func (p *webkitPencere) kapat() {
 	if p.kapali.Load() || p.b == nil {
 		return
 	}
-	p.b.gIdleAdd(wkIdleDestroyCB, p.id)
+	p.kapatOnce.Do(func() {
+		p.b.gIdleAdd(wkIdleDestroyCB, p.id)
+	})
+	select {
+	case <-p.kapandiCh:
+	case <-time.After(1 * time.Second):
+	}
 }
 
 func (p *webkitPencere) oneGetir() {

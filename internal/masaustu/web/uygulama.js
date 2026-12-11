@@ -931,7 +931,10 @@
       window.AndKopru.kapat();
       return;
     }
-    bosalt(kok(), el("div", { class: "baslatiliyor" }, el("div", null, el("img", { class: "acilis-logo", src: "logo.png", alt: "" }), el("p", null, t("AND kapanıyor…")))));
+    const yazi = el("p", null, t("AND kapanıyor…"));
+    bosalt(kok(), el("div", { class: "baslatiliyor" }, el("div", null, el("img", { class: "acilis-logo", src: "logo.png", alt: "" }), yazi)));
+    try { window.close(); } catch {}
+    setTimeout(() => { yazi.textContent = t("AND kapatıldı. Bu pencereyi kapatabilirsin."); }, 1500);
   }
 
   // ── Kurallar ──────────────────────────────────────────────────────────

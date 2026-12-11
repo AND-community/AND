@@ -225,6 +225,7 @@ type winPencere struct {
 	simge      windows.Handle
 	c          chan struct{}
 	once       sync.Once
+	kapatOnce  sync.Once
 }
 
 var (
@@ -273,7 +274,9 @@ func (p *winPencere) oneGetir() {
 func (p *winPencere) kapat() {
 	p.zorlaKapat.Store(true)
 	if h := p.hwnd.Load(); h != 0 {
-		pPostMessageW.Call(h, wmClose, 0, 0)
+		p.kapatOnce.Do(func() {
+			pPostMessageW.Call(h, wmClose, 0, 0)
+		})
 		// Mesaj döngüsünün WM_CLOSE işleyip sistem tepsisi simgesini temizlemesini
 		// bekle; aksi halde çıkışta tepside hayalet simge kalabilir.
 		select {

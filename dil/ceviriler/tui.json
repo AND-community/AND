@@ -7516,5 +7516,12 @@
     "es": "comprueba si hay una nueva versión oficial de AND y la instala automáticamente",
     "fr": "vérifie s'il existe une nouvelle version officielle d'AND et l'installe automatiquement",
     "ru": "проверяет наличие новой официальной версии AND и автоматически устанавливает её"
+  },
+  "AND kapatıldı. Bu pencereyi kapatabilirsin.": {
+    "en": "AND has been closed. You can close this window.",
+    "de": "AND wurde geschlossen. Du kannst dieses Fenster schließen.",
+    "es": "AND se ha cerrado. Puedes cerrar esta ventana.",
+    "fr": "AND a été fermé. Vous pouvez fermer cette fenêtre.",
+    "ru": "AND закрыт. Вы можете закрыть это окно."
   }
 }

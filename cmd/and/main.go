@@ -310,7 +310,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("start network node: %w", err)
 	}
-	defer node.Close()
+	defer zamanliKapat("ağ düğümü", 2*time.Second, node.Close)
 
 	extraBootstrap := loadExtraBootstrap(dir)
 
@@ -318,7 +318,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("start discovery: %w", err)
 	}
-	defer discovery.Close()
+	defer zamanliKapat("keşif", 1500*time.Millisecond, discovery.Close)
 
 	ps, err := network.NewPubSub(ctx, node.Host)
 	if err != nil {
@@ -329,20 +329,20 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("join forum topic: %w", err)
 	}
-	defer forumTopic.Close()
+	defer zamanliKapat("forum konusu", 500*time.Millisecond, func() error { forumTopic.Close(); return nil })
 
 	chatTopic, err := network.JoinTopic(ps, node.Host, network.ChatTopic)
 	if err != nil {
 		return fmt.Errorf("join chat topic: %w", err)
 	}
-	defer chatTopic.Close()
+	defer zamanliKapat("sohbet konusu", 500*time.Millisecond, func() error { chatTopic.Close(); return nil })
 
 	modTopic, err := network.JoinTopic(ps, node.Host, moderation.ModerationTopic)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "moderation topic:", err)
 	} else {
 		mod.Start(ctx, modTopic)
-		defer modTopic.Close()
+		defer zamanliKapat("moderasyon konusu", 500*time.Millisecond, func() error { modTopic.Close(); return nil })
 		arka.Git("kayıtlı banlar", func() {
 			select {
 			case <-ctx.Done():
@@ -403,7 +403,7 @@ func run() error {
 		fmt.Fprintln(os.Stderr, "profile topic:", err)
 		profileTopic = nil
 	} else {
-		defer profileTopic.Close()
+		defer zamanliKapat("profil konusu", 500*time.Millisecond, func() error { profileTopic.Close(); return nil })
 	}
 	profileStore, err := profile.New(id, profileTopic, forumStore.DB(), mod)
 	if err != nil {
@@ -435,7 +435,7 @@ func run() error {
 		fmt.Fprintln(os.Stderr, "site topic:", err)
 		siteTopic = nil
 	} else {
-		defer siteTopic.Close()
+		defer zamanliKapat("site konusu", 500*time.Millisecond, func() error { siteTopic.Close(); return nil })
 	}
 	siteStore, err := site.New(id, siteTopic, forumStore.DB())
 	if err != nil {
@@ -510,7 +510,7 @@ func run() error {
 		fmt.Fprintln(os.Stderr, "plugin chat topic:", err)
 		pluginChatTopic = nil
 	} else {
-		defer pluginChatTopic.Close()
+		defer zamanliKapat("eklenti sohbet konusu", 500*time.Millisecond, func() error { pluginChatTopic.Close(); return nil })
 	}
 
 	idBackend := &identityAdapter{
@@ -698,7 +698,7 @@ func run() error {
 			// Yeni sürüm veri dizinini devralmadan önce ağ kapanır ve kilit
 			// bırakılır: eski sürecin geç gelen bir DM'yi diske yazması yeni
 			// sürecin kayıtlarını ezebilirdi.
-			_ = node.Close()
+			zamanliKapat("ağ düğümü", 2*time.Second, node.Close)
 			webGirisIptal() // köprü portları yeni sürüme kalsın
 			_ = kilit.Birak()
 			fmt.Fprintln(os.Stderr, dil.T("Yeni sürüm yeniden başlatılıyor..."))
@@ -725,6 +725,7 @@ func run() error {
 			Harici: tui.HariciBaglanti, WebGiris: webGiris, WebGirisSema: webGirisSema,
 			Moderasyon: masaustuModerasyonu(dir, mod, modTopic, id, isFounder, forumStore),
 		})
+		masaustu.PencereyiKapat()
 	} else {
 		// Kurtarma koduyla adsız geri yüklenen kimliğin adı, forum eşlendikçe
 		// kendi konu ve yanıtlarından öğrenilir (masaüstünde de böyle; bkz.
@@ -762,6 +763,22 @@ func run() error {
 	default:
 	}
 	return nil
+}
+
+func zamanliKapat(ad string, sure time.Duration, fn func() error) {
+	if fn == nil {
+		return
+	}
+	sonuc := make(chan error, 1)
+	go func() { sonuc <- fn() }()
+	select {
+	case err := <-sonuc:
+		if err != nil {
+			log.Printf("kapanış: %s: %v", ad, err)
+		}
+	case <-time.After(sure):
+		log.Printf("kapanış: %s %v içinde durmadı", ad, sure)
+	}
 }
 
 var errMevcutPencereAcildi = errors.New("mevcut masaüstü penceresi öne çıkarıldı")

@@ -191,7 +191,16 @@ func (u *Uygulama) dilSec(w http.ResponseWriter, r *http.Request) {
 
 func (u *Uygulama) kapatIstegi(w http.ResponseWriter, _ *http.Request) {
 	jsonYaz(w, map[string]bool{"tamam": true})
-	go u.bitir()
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	go func() {
+		time.Sleep(30 * time.Millisecond)
+		if u.pen != nil {
+			go u.pen.kapat()
+		}
+		u.bitir()
+	}()
 }
 
 // disariAc, içerikteki bir web bağlantısını (kullanıcı onayladıktan sonra)

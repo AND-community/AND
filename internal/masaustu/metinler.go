@@ -57,6 +57,7 @@ var arayuzKaynaklari = []string{
 	dil.K("AND ile Giriş bu AND'da yok"),
 	dil.K("AND ile giriş yaptığın siteler. Bu kayıt yalnızca bu cihazdadır."),
 	dil.K("AND kapanıyor…"),
+	dil.K("AND kapatıldı. Bu pencereyi kapatabilirsin."),
 	dil.K("AND kimliği"),
 	dil.K("AND kimliğin"),
 	dil.K("AND kuruldu ve yeniden başlatılıyor…"),

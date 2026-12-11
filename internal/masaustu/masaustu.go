@@ -58,6 +58,7 @@ type Uygulama struct {
 
 	bitti     chan struct{} // pencere kapandı ya da kullanıcı çıkış istedi
 	bittiOnce sync.Once
+	kapatOnce sync.Once
 
 	giris *giris
 	cek   atomic.Pointer[cekirdek]
@@ -254,22 +255,30 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 // 127.0.0.1'de ve keşifsiz açması içindir.
 var kimlikYanitAyarla = func(*esle.KimlikAyar) {}
 
+func (u *Uygulama) PencereyiKapat() {
+	if u != nil && u.pen != nil {
+		u.pen.kapat()
+	}
+}
+
 // Kapat, pencereyi ve sunucuyu kapatır; AND'ın içinde çalışan eklentiler de
 // kapanır (ekranları bu pencereydi). Ayrı pencerede açılanlar sürer.
 func (u *Uygulama) Kapat() {
-	u.bitir()
-	u.eklentiDevirKapat()
-	u.paketler.kapat()
-	u.esleKapat()
-	u.yayin.kapat()
-	u.term.yayin.kapat()
-	u.arayuz.yayin.kapat()
-	u.term.hepsiniDurdur()
-	u.arayuz.hepsiniDurdur()
-	if u.pen != nil {
-		u.pen.kapat()
-	}
-	u.sv.kapat()
+	u.kapatOnce.Do(func() {
+		u.bitir()
+		if u.pen != nil {
+			u.pen.kapat()
+		}
+		u.eklentiDevirKapat()
+		u.paketler.kapat()
+		u.esleKapat()
+		u.yayin.kapat()
+		u.term.yayin.kapat()
+		u.arayuz.yayin.kapat()
+		u.term.hepsiniDurdur()
+		u.arayuz.hepsiniDurdur()
+		u.sv.kapat()
+	})
 }
 
 // tarayiciIzle, tarayıcıda açılan arayüzün sekmesi kapatılınca (canlı olay

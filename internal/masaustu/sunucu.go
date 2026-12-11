@@ -131,7 +131,9 @@ func (s *sunucu) baslat() {
 func (s *sunucu) kapat() {
 	ctx, iptal := context.WithTimeout(context.Background(), 2*time.Second)
 	defer iptal()
-	_ = s.srv.Shutdown(ctx)
+	if err := s.srv.Shutdown(ctx); err != nil {
+		_ = s.srv.Close()
+	}
 }
 
 func esit(a, b string) bool {

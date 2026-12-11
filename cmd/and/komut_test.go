@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lucian95511/and/internal/lisans"
 	"github.com/lucian95511/and/internal/updater"
@@ -121,5 +122,19 @@ func TestKomutSatiriBilinmeyenArgumandaArayuzAcilir(t *testing.T) {
 		if bitti || cikti != "" {
 			t.Errorf("komutSatiri(%q) = %v, %q; arayüz açılmalıydı", args, bitti, cikti)
 		}
+	}
+}
+
+func TestZamanliKapat_SuresiDoluncaDoner(t *testing.T) {
+	engel := make(chan struct{})
+	defer close(engel)
+
+	bas := time.Now()
+	zamanliKapat("takilan-kaynak", 60*time.Millisecond, func() error {
+		<-engel
+		return nil
+	})
+	if gecen := time.Since(bas); gecen > time.Second {
+		t.Fatalf("zamanliKapat %v sürdü; süre sınırında dönmeliydi", gecen)
 	}
 }
