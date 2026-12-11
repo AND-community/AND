@@ -702,3 +702,129 @@ func TestProfilKurtarmaKodu(t *testing.T) {
 		t.Fatalf("kod = %q, beklenen %q", got, id.RecoveryCode())
 	}
 }
+
+// TestArayuzModulleriBaglanti: modüllere ayrılan web/*.js dosyalarının AND.fn,
+// AND.ui ve window._AND dışa aktarımlarıyla bire bir eşleştiğini doğrular.
+func TestArayuzModulleriBaglanti(t *testing.T) {
+	dosyalar, err := fs.Glob(webDosyalari, "web/*.js")
+	if err != nil || len(dosyalar) == 0 {
+		t.Fatalf("web/*.js bulunamadı: %v", err)
+	}
+	regFn := map[string]bool{}
+	regUi := map[string]bool{}
+	usedFn := map[string]bool{}
+	usedUi := map[string]bool{}
+
+	regFnRe := regexp.MustCompile(`Object\.assign\(AND\.fn,\s*\{([\s\S]*?)\}\)`)
+	regUiRe := regexp.MustCompile(`Object\.assign\(AND\.ui,\s*\{([\s\S]*?)\}\)`)
+	useFnRe := regexp.MustCompile(`AND\.fn\.([A-Za-z0-9_]+)`)
+	useUiRe := regexp.MustCompile(`AND\.ui\.([A-Za-z0-9_]+)`)
+
+	coreBytes, err := webDosyalari.ReadFile("web/uygulama.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	coreStr := string(coreBytes)
+	exportRe := regexp.MustCompile(`window\._AND\s*=\s*\{([\s\S]*?)\}\);`)
+	em := exportRe.FindStringSubmatch(coreStr)
+	if em == nil {
+		t.Fatal("web/uygulama.js içinde window._AND dışa aktarımı bulunamadı")
+	}
+	exported := map[string]bool{}
+	getterRe := regexp.MustCompile(`^\s*get\s+([A-Za-z0-9_]+)\s*\(`)
+	propRe := regexp.MustCompile(`^\s*([A-Za-z0-9_]+)\s*:`)
+	for _, line := range strings.Split(em[1], "\n") {
+		if m := getterRe.FindStringSubmatch(line); m != nil {
+			exported[m[1]] = true
+			continue
+		}
+		if m := propRe.FindStringSubmatch(line); m != nil {
+			exported[m[1]] = true
+			continue
+		}
+		for _, tok := range strings.FieldsFunc(line, func(r rune) bool {
+			return r == ',' || r == ' ' || r == '\t' || r == '\r'
+		}) {
+			if tok != "" {
+				exported[tok] = true
+			}
+		}
+	}
+
+	destRe := regexp.MustCompile(`const\s*\{([\s\S]*?)\}\s*=\s*AND;`)
+	bareDilRe := regexp.MustCompile(`(^|[^.\w$])DIL([^.\w$]|$)`)
+	bareSvgRe := regexp.MustCompile(`(^|[^.\w$])svgEl\(`)
+	strRe := regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+
+	for _, ad := range dosyalar {
+		b, err := webDosyalari.ReadFile(ad)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		for _, m := range regFnRe.FindAllStringSubmatch(s, -1) {
+			for _, part := range strings.Split(m[1], ",") {
+				k := strings.TrimSpace(strings.Split(part, ":")[0])
+				if k != "" {
+					regFn[k] = true
+				}
+			}
+		}
+		for _, m := range regUiRe.FindAllStringSubmatch(s, -1) {
+			for _, part := range strings.Split(m[1], ",") {
+				k := strings.TrimSpace(strings.Split(part, ":")[0])
+				if k != "" {
+					regUi[k] = true
+				}
+			}
+		}
+		for _, m := range useFnRe.FindAllStringSubmatch(s, -1) {
+			usedFn[m[1]] = true
+		}
+		for _, m := range useUiRe.FindAllStringSubmatch(s, -1) {
+			usedUi[m[1]] = true
+		}
+
+		if ad == "web/uygulama.js" {
+			continue
+		}
+		dm := destRe.FindStringSubmatch(s)
+		if dm == nil {
+			t.Fatalf("%s içinde 'const { ... } = AND;' bulunamadı", ad)
+		}
+		destSet := map[string]bool{}
+		for _, tok := range strings.FieldsFunc(dm[1], func(r rune) bool {
+			return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+		}) {
+			if tok != "" {
+				destSet[tok] = true
+				if !exported[tok] {
+					t.Errorf("%s içindeki %q sembolü window._AND içinde yok", ad, tok)
+				}
+			}
+		}
+		for i, line := range strings.Split(s, "\n") {
+			if idx := strings.Index(line, "//"); idx >= 0 {
+				line = line[:idx]
+			}
+			line = strRe.ReplaceAllString(line, `""`)
+			if bareDilRe.MatchString(line) && !destSet["DIL"] {
+				t.Errorf("%s:%d çıplak DIL kullanıyor (AND.DIL olmalı)", ad, i+1)
+			}
+			if bareSvgRe.MatchString(line) && !destSet["svgEl"] {
+				t.Errorf("%s:%d içe aktarılmamış svgEl() kullanıyor", ad, i+1)
+			}
+		}
+	}
+
+	for k := range usedFn {
+		if !regFn[k] {
+			t.Errorf("AND.fn.%s kullanılmış ama kayıtlı değil", k)
+		}
+	}
+	for k := range usedUi {
+		if !regUi[k] {
+			t.Errorf("AND.ui.%s kullanılmış ama kayıtlı değil", k)
+		}
+	}
+}

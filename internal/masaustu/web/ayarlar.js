@@ -4,7 +4,7 @@
   const AND = window._AND;
   const {
     t, tb, K, tf, el, ekle, bosalt,
-    ikon, api, bildir,
+    svgEl, ikon, api, bildir,
     bildirimAvatari, bildirimGoster, pencereAc, onayla, kopyala,
     neZaman, saat, zamanEtiketi,
     avatar, metinDugumleri, disariAc, govdeCiz, yazarSatiri,

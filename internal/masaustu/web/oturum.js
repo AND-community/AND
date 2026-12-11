@@ -20,8 +20,8 @@
 
   function dilSecici() {
     const s = el("select", { class: "secim", "aria-label": t("Dil"), on: { change: () => diliDegistir(s.value) } },
-      D.diller.map((d) => el("option", { value: d.kod, selected: d.kod === DIL }, d.ad)));
-    s.value = DIL;
+      D.diller.map((d) => el("option", { value: d.kod, selected: d.kod === AND.DIL }, d.ad)));
+    s.value = AND.DIL;
     return el("label", { class: "dil-secici" }, ikon("dil"), s);
   }
 
