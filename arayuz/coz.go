@@ -1,11 +1,14 @@
 package arayuz
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
+	"path"
 	"slices"
+	"strings"
 
 	"github.com/lucian95511/and/pluginui"
 )
@@ -14,7 +17,12 @@ import (
 // satır reddedilir.
 const (
 	// SatirSiniri, eklentinin yazdığı bir satırın en büyük boyutudur.
-	SatirSiniri    = 4 << 20
+	SatirSiniri = 4 << 20
+	// WebMesajSiniri, eklenti <-> Web UI JSON mesajının azami boyutudur.
+	WebMesajSiniri = 1 << 20
+	// DosyaSecSiniri, eklentiye gönderilen veya eklentinin kaydetmek istediği
+	// tek dosyanın ham bayt sınırıdır (base64 sonrası SatirSiniri içine sığar).
+	DosyaSecSiniri = 2 << 20
 	derinlikSiniri = 24
 	ogeSiniri      = 5000
 	listeSiniri    = 2000
@@ -48,14 +56,17 @@ type Bildirim struct {
 	Durum string `json:"durum,omitempty"`
 }
 
-// EklentiMesaji, eklentinin yazdığı bir satırdır: ya bir ekran ya da bir
-// bildirim.
+// EklentiMesaji, eklentinin yazdığı bir satırdır: ekran, bildirim, menü,
+// webMesaj, dosyaAc ya da dosyaKaydet.
 type EklentiMesaji struct {
 	Tur      string
 	Ekran    *Ekran
 	Bildirim *Bildirim
 	// Menu, Tur TurMenu iken eklentinin menüsüdür (boşsa menü kalkar).
-	Menu []MenuOgesi
+	Menu        []MenuOgesi
+	WebVeri     json.RawMessage
+	DosyaAc     *DosyaAcIstegi
+	DosyaKaydet *DosyaKaydetIstegi
 }
 
 // Bileşenlerin tanınan türleri ve anlamsal değerleri. Bunların dışındaki
@@ -94,11 +105,19 @@ func Coz(satir []byte) (EklentiMesaji, error) {
 		return EklentiMesaji{}, fmt.Errorf("%w: satır %d bayt", ErrSinir, len(satir))
 	}
 	var ham struct {
-		Tur    string      `json:"tur"`
-		Ekran  *Ekran      `json:"ekran"`
-		Metin  string      `json:"metin"`
-		Durum  string      `json:"durum"`
-		Ogeler []MenuOgesi `json:"ogeler"`
+		Tur        string          `json:"tur"`
+		Ekran      *Ekran          `json:"ekran"`
+		Metin      string          `json:"metin"`
+		Durum      string          `json:"durum"`
+		Ogeler     []MenuOgesi     `json:"ogeler"`
+		Veri       json.RawMessage `json:"veri"`
+		ID         string          `json:"id"`
+		Baslik     string          `json:"baslik"`
+		Kabul      string          `json:"kabul"`
+		EnBuyuk    int64           `json:"enBuyuk"`
+		Ad         string          `json:"ad"`
+		TurMime    string          `json:"turMime"`
+		VeriBase64 string          `json:"veriBase64"`
 	}
 	if err := json.Unmarshal(satir, &ham); err != nil {
 		return EklentiMesaji{}, fmt.Errorf("%w: %v", ErrBicim, err)
@@ -125,8 +144,119 @@ func Coz(satir []byte) (EklentiMesaji, error) {
 		return EklentiMesaji{Tur: turBildirim, Bildirim: b}, nil
 	case TurMenu:
 		return EklentiMesaji{Tur: TurMenu, Menu: menuTemizle(ham.Ogeler)}, nil
+	case TurWebMesaj:
+		if len(ham.Veri) == 0 || !json.Valid(ham.Veri) {
+			return EklentiMesaji{}, fmt.Errorf("%w: webMesaj veri eksik", ErrBicim)
+		}
+		if len(ham.Veri) > WebMesajSiniri {
+			return EklentiMesaji{}, fmt.Errorf("%w: webMesaj boyutu", ErrSinir)
+		}
+		return EklentiMesaji{Tur: TurWebMesaj, WebVeri: ham.Veri}, nil
+	case TurDosyaAc:
+		id := pluginui.Safe(ham.ID)
+		if len(id) > kimlikSiniri {
+			id = id[:kimlikSiniri]
+		}
+		baslik := pluginui.Safe(ham.Baslik)
+		if len(baslik) > metinSiniri {
+			return EklentiMesaji{}, fmt.Errorf("%w: dosyaAc başlık", ErrSinir)
+		}
+		enBuyuk := ham.EnBuyuk
+		if enBuyuk <= 0 || enBuyuk > DosyaSecSiniri {
+			enBuyuk = DosyaSecSiniri
+		}
+		return EklentiMesaji{
+			Tur: TurDosyaAc,
+			DosyaAc: &DosyaAcIstegi{
+				ID:      id,
+				Baslik:  baslik,
+				Kabul:   dosyaKabulTemizle(ham.Kabul),
+				EnBuyuk: enBuyuk,
+			},
+		}, nil
+	case TurDosyaKaydet:
+		id := pluginui.Safe(ham.ID)
+		if len(id) > kimlikSiniri {
+			id = id[:kimlikSiniri]
+		}
+		if ham.VeriBase64 == "" {
+			return EklentiMesaji{}, fmt.Errorf("%w: dosyaKaydet veriBase64 boş", ErrBicim)
+		}
+		hamBayt, err := base64.StdEncoding.DecodeString(ham.VeriBase64)
+		if err != nil {
+			return EklentiMesaji{}, fmt.Errorf("%w: geçersiz base64", ErrBicim)
+		}
+		if len(hamBayt) > DosyaSecSiniri {
+			return EklentiMesaji{}, fmt.Errorf("%w: dosyaKaydet boyutu", ErrSinir)
+		}
+		return EklentiMesaji{
+			Tur: TurDosyaKaydet,
+			DosyaKaydet: &DosyaKaydetIstegi{
+				ID:         id,
+				Ad:         dosyaAdiTemizle(ham.Ad),
+				TurMime:    mimeTuruTemizle(ham.TurMime),
+				VeriBase64: ham.VeriBase64,
+			},
+		}, nil
 	}
 	return EklentiMesaji{}, fmt.Errorf("%w %q", ErrBilinmeyenTur, ham.Tur)
+}
+
+func dosyaKabulTemizle(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') ||
+			strings.ContainsRune(".,/*_+- ", r) {
+			b.WriteRune(r)
+			if b.Len() >= 128 {
+				break
+			}
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func dosyaAdiTemizle(ad string) string {
+	ad = pluginui.Safe(ad)
+	ad = strings.ReplaceAll(ad, "\\", "/")
+	ad = path.Base(ad)
+	ad = strings.TrimSpace(strings.Trim(ad, "."))
+	if ad == "" || ad == "." || ad == ".." || ad == "/" {
+		return "dosya.bin"
+	}
+	var b strings.Builder
+	for _, r := range ad {
+		if r < 0x20 || strings.ContainsRune(`<>:"/\|?*`, r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	out := strings.TrimSpace(b.String())
+	if r := []rune(out); len(r) > 128 {
+		out = string(r[:128])
+	}
+	if out == "" {
+		return "dosya.bin"
+	}
+	return out
+}
+
+func mimeTuruTemizle(m string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(m) {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') ||
+			strings.ContainsRune(".+-/", r) {
+			b.WriteRune(r)
+			if b.Len() >= 96 {
+				break
+			}
+		}
+	}
+	out := b.String()
+	if !strings.Contains(out, "/") {
+		return "application/octet-stream"
+	}
+	return out
 }
 
 // menuTemizle, menü öğelerini sınırlar ve temizler: en çok menuSiniri öğe,

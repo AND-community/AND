@@ -73,16 +73,23 @@ type arayuzOturumu struct {
 	menu []arayuz.MenuOgesi
 	// bilinmeyenGunlendi: tanınmayan mesaj türü bu oturumda bir kez günlüklendi.
 	bilinmeyenGunlendi bool
+
+	webUIDizin, webUIGiris, webUIToken string
 }
 
 type arayuzler struct {
-	mu    sync.Mutex
-	liste map[string]*arayuzOturumu
-	yayin *yayin
+	mu         sync.Mutex
+	liste      map[string]*arayuzOturumu
+	uiTokenlar map[string]*arayuzOturumu
+	yayin      *yayin
 }
 
 func yeniArayuzler() *arayuzler {
-	return &arayuzler{liste: map[string]*arayuzOturumu{}, yayin: yeniYayin()}
+	return &arayuzler{
+		liste:      map[string]*arayuzOturumu{},
+		uiTokenlar: map[string]*arayuzOturumu{},
+		yayin:      yeniYayin(),
+	}
 }
 
 // baslat, cmd'yi arayüz kipinde başlatır ve ilk satır olarak merhaba yazar.
@@ -204,6 +211,7 @@ func (y *arayuzler) okuBoru(o *arayuzOturumu, cikis io.ReadCloser, errC <-chan e
 	o.mu.Lock()
 	o.bitti, o.kod = true, kod
 	o.mu.Unlock()
+	y.uiTokenSil(o)
 	close(o.bittiC)
 	if o.geriAl != nil {
 		o.geriAl()
@@ -235,6 +243,7 @@ func (y *arayuzler) oku(o *arayuzOturumu, cikis io.Reader) {
 	o.mu.Lock()
 	o.bitti, o.kod = true, kod
 	o.mu.Unlock()
+	y.uiTokenSil(o)
 	close(o.bittiC)
 	if o.geriAl != nil {
 		o.geriAl()
@@ -297,6 +306,12 @@ func (y *arayuzler) isle(o *arayuzOturumu, satir []byte) {
 		o.menu = m.Menu
 		o.mu.Unlock()
 		y.yayin.gonder("menu", map[string]any{"id": o.id, "ad": o.ad, "ogeler": m.Menu})
+	case m.Tur == arayuz.TurWebMesaj:
+		y.yayin.gonder("webMesaj", map[string]any{"id": o.id, "veri": m.WebVeri})
+	case m.Tur == arayuz.TurDosyaAc && m.DosyaAc != nil:
+		y.yayin.gonder("dosyaAc", map[string]any{"id": o.id, "istek": m.DosyaAc})
+	case m.Tur == arayuz.TurDosyaKaydet && m.DosyaKaydet != nil:
+		y.yayin.gonder("dosyaKaydet", map[string]any{"id": o.id, "istek": m.DosyaKaydet})
 	}
 }
 
@@ -434,6 +449,64 @@ func (y *arayuzler) bul(id string) *arayuzOturumu {
 	return y.liste[id]
 }
 
+func (o *arayuzOturumu) webUIAdresi() string {
+	if o == nil {
+		return ""
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.webUIToken == "" || o.webUIGiris == "" {
+		return ""
+	}
+	return "/eklenti-ui/" + o.webUIToken + "/" + o.webUIGiris
+}
+
+func (y *arayuzler) webUIBagla(o *arayuzOturumu, dizin, giris string) {
+	if o == nil || dizin == "" || giris == "" {
+		return
+	}
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	tok := hex.EncodeToString(b[:])
+	o.mu.Lock()
+	eski := o.webUIToken
+	o.webUIDizin = dizin
+	o.webUIGiris = giris
+	o.webUIToken = tok
+	o.mu.Unlock()
+	y.mu.Lock()
+	if eski != "" {
+		delete(y.uiTokenlar, eski)
+	}
+	y.uiTokenlar[tok] = o
+	y.mu.Unlock()
+}
+
+func (y *arayuzler) uiTokenBul(tok string) *arayuzOturumu {
+	if tok == "" {
+		return nil
+	}
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	return y.uiTokenlar[tok]
+}
+
+func (y *arayuzler) uiTokenSil(o *arayuzOturumu) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	tok := o.webUIToken
+	o.webUIToken = ""
+	o.mu.Unlock()
+	if tok == "" {
+		return
+	}
+	y.mu.Lock()
+	delete(y.uiTokenlar, tok)
+	y.mu.Unlock()
+}
+
 // hepsiniDurdur, AND kapanırken arayüz kipindeki eklentileri kapatır ve
 // bitmelerini bekler: standart girdisi kapanınca durdurmaSuresi içinde
 // çıkmayan eklenti öldürülür. Beklemeden dönseydi AND önce çıkar, girdisini
@@ -525,6 +598,9 @@ func (u *Uygulama) arayuzEkrani(w http.ResponseWriter, r *http.Request) {
 	}
 	o.mu.Lock()
 	cevap := map[string]any{"surum": o.surum, "ekran": o.ekran, "bitti": o.bitti, "kod": o.kod, "menu": o.menu}
+	if o.webUIToken != "" && o.webUIGiris != "" {
+		cevap["webUI"] = "/eklenti-ui/" + o.webUIToken + "/" + o.webUIGiris
+	}
 	o.mu.Unlock()
 	jsonYaz(w, cevap)
 }
@@ -626,6 +702,7 @@ func (u *Uygulama) arayuzuKapat(w http.ResponseWriter, r *http.Request) {
 		hataYaz(w, http.StatusNotFound, "")
 		return
 	}
+	u.arayuz.uiTokenSil(o)
 	o.durdur()
 	jsonYaz(w, map[string]bool{"tamam": true})
 }
@@ -639,7 +716,8 @@ type oturumBilgisi struct {
 	Bitti bool   `json:"bitti"`
 	Kod   int    `json:"kod"`
 	// Menu, arayüz eklentisinin menüsüdür (sürüm 2).
-	Menu []arayuz.MenuOgesi `json:"menu,omitempty"`
+	Menu  []arayuz.MenuOgesi `json:"menu,omitempty"`
+	WebUI string             `json:"webUI,omitempty"`
 }
 
 // eklentiOturumlari, AND'ın içinde açık bütün eklentilerdir: arayüz
@@ -660,7 +738,11 @@ func (u *Uygulama) eklentiOturumlari(w http.ResponseWriter, _ *http.Request) {
 	u.arayuz.mu.Lock()
 	for _, o := range u.arayuz.liste {
 		o.mu.Lock()
-		out = append(out, oturumBilgisi{ID: o.id, Ad: o.ad, Tur: "arayuz", Bitti: o.bitti, Kod: o.kod, Menu: o.menu})
+		ui := ""
+		if o.webUIToken != "" && o.webUIGiris != "" {
+			ui = "/eklenti-ui/" + o.webUIToken + "/" + o.webUIGiris
+		}
+		out = append(out, oturumBilgisi{ID: o.id, Ad: o.ad, Tur: "arayuz", Bitti: o.bitti, Kod: o.kod, Menu: o.menu, WebUI: ui})
 		o.mu.Unlock()
 	}
 	u.arayuz.mu.Unlock()

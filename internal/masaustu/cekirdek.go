@@ -42,7 +42,7 @@ type Cekirdek struct {
 	// HTTPS alan adlarını çalışma anında pluginapi sunucusuna bildirir.
 	EklentiKapsami func(eklenti, yayinci string, alanAdlari []string)
 	Senkron        func() peersync.Status
-	OkunmamisDM     func() int
+	OkunmamisDM    func() int
 	// Uyari, açılışta kullanıcıya gösterilecek bir uyarıdır (ör. veritabanı
 	// onarıldı).
 	Uyari  string

@@ -46,6 +46,7 @@ type eklentiBilgisi struct {
 	// olmasıdır (bkz. resmi.go).
 	Resmi            bool        `json:"resmi,omitempty"`
 	Wasm             bool        `json:"wasm,omitempty"`
+	WebUI            bool        `json:"webUI,omitempty"`
 	Tema             bool        `json:"tema,omitempty"`
 	Imzali           bool        `json:"imzali,omitempty"`
 	YayinciParmakIzi string      `json:"yayinciParmakIzi,omitempty"`
@@ -129,7 +130,7 @@ func (u *Uygulama) eklentiListesi(w http.ResponseWriter, _ *http.Request, d *cek
 		bilgi := eklentiBilgisi{
 			Ad: p.Name(), Etiket: etiketi(p), Aciklama: dil.T(pluginui.Safe(p.Manifest.Description)),
 			Surum: pluginui.Safe(p.Manifest.Version), Yazar: pluginui.Safe(p.Manifest.Author),
-			Etkin: p.Enabled, Harici: p.Harici, Resmi: d.resmiMi(p), Wasm: p.WasmMi(), Tema: p.Manifest.Category == pluginapi.KategoriTema,
+			Etkin: p.Enabled, Harici: p.Harici, Resmi: d.resmiMi(p), Wasm: p.WasmMi(), WebUI: p.Manifest.WebUI != "", Tema: p.Manifest.Category == pluginapi.KategoriTema,
 			Izinler: izinOzetleri(p.Manifest.Permissions), Kategori: kat, KategoriKodu: p.Manifest.Category, sira: sira,
 		}
 		if p.Harici {
@@ -274,7 +275,15 @@ func (u *Uygulama) eklentiAc(w http.ResponseWriter, r *http.Request, d *cekirdek
 	}
 	// İçeride zaten çalışıyorsa yenisi başlatılmaz, o gösterilir.
 	if oz, ok := u.calisanOturum(istek.Ad); ok && (istek.Gomulu || oz.Tur == oturumArayuz) {
-		jsonYaz(w, map[string]any{"acildi": true, "oturum": oz.ID, "tur": oz.Tur})
+		cevap := map[string]any{"acildi": true, "oturum": oz.ID, "tur": oz.Tur}
+		if oz.Tur == oturumArayuz {
+			if ao := u.arayuz.bul(oz.ID); ao != nil {
+				if ui := ao.webUIAdresi(); ui != "" {
+					cevap["webUI"] = ui
+				}
+			}
+		}
+		jsonYaz(w, cevap)
 		return
 	}
 	gomulu := d.GomuluEklentiler != nil && d.GomuluEklentiler[pl.Name()] != nil
@@ -319,7 +328,15 @@ func (u *Uygulama) eklentiAc(w http.ResponseWriter, r *http.Request, d *cekirdek
 	if istek.Gomulu || gomulu || pl.WasmMi() || arayuzKipinde(*pl) {
 		oz, err := u.icerideBaslat(d, *pl, istek.Sutun, istek.Satir)
 		if err == nil {
-			jsonYaz(w, map[string]any{"acildi": true, "oturum": oz.ID, "tur": oz.Tur})
+			cevap := map[string]any{"acildi": true, "oturum": oz.ID, "tur": oz.Tur}
+			if oz.Tur == oturumArayuz {
+				if ao := u.arayuz.bul(oz.ID); ao != nil {
+					if ui := ao.webUIAdresi(); ui != "" {
+						cevap["webUI"] = ui
+					}
+				}
+			}
+			jsonYaz(w, cevap)
 			return
 		}
 		if !errors.Is(err, errPTYYok) {
@@ -532,6 +549,9 @@ func (u *Uygulama) icerideBaslat(d *cekirdek, pl pluginmgr.Plugin, sutun, satir 
 			geriAl()
 			return oturumOzeti{}, err
 		}
+		if dizin, giris, ok := pl.WebUIDizini(); ok {
+			u.arayuz.webUIBagla(o, dizin, giris)
+		}
 		return oturumOzeti{o.id, oturumArayuz}, nil
 	}
 	if arayuzKipinde(pl) {
@@ -541,6 +561,9 @@ func (u *Uygulama) icerideBaslat(d *cekirdek, pl pluginmgr.Plugin, sutun, satir 
 		if err != nil {
 			geriAl()
 			return oturumOzeti{}, err
+		}
+		if dizin, giris, ok := pl.WebUIDizini(); ok {
+			u.arayuz.webUIBagla(o, dizin, giris)
 		}
 		return oturumOzeti{o.id, oturumArayuz}, nil
 	}

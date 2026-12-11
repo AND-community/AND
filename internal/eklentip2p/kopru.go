@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	imzaAyirici         = "and-app-p2p-v1\x00"
+	imzaAyirici          = "and-app-p2p-v1\x00"
 	alanBasiEnFazlaKanal = 8
 	alanBasiTampon       = 500
 	enBuyukZarfBayt      = 64 * 1024

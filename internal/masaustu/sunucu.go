@@ -59,7 +59,7 @@ const (
 )
 
 const icerikPolitikasi = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
-	"connect-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	"connect-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 type sunucu struct {
 	adres string // 127.0.0.1:<port>
@@ -156,6 +156,18 @@ func (s *sunucu) koru(h http.Handler) http.Handler {
 		b.Set("X-Frame-Options", "DENY")
 		b.Set("Cache-Control", "no-store")
 
+		// Korumalı Web UI iframe'leri sandbox="allow-scripts" altında opak
+		// ("null") kökenle çalışır ve çerez taşımaz; erişim yoldaki tek
+		// oturumluk rastgele token ile yalnızca salt-okunur varlıklara verilir.
+		if strings.HasPrefix(r.URL.Path, "/eklenti-ui/") {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				http.Error(w, "", http.StatusMethodNotAllowed)
+				return
+			}
+			h.ServeHTTP(w, r)
+			return
+		}
+
 		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
 			http.Error(w, "", http.StatusForbidden)
 			return
@@ -238,7 +250,9 @@ func govdeSiniri(yol string) int64 {
 	switch yol {
 	case "/api/eklenti/paket/yukle":
 		return 32 << 20
-	case "/api/arayuz/olay":
+	case "/api/arayuz/web-mesaj":
+		return 2 << 20
+	case "/api/arayuz/olay", "/api/arayuz/dosya":
 		return arayuz.SatirSiniri
 	}
 	return enBuyukGovde

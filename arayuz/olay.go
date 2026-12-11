@@ -2,7 +2,9 @@ package arayuz
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"strconv"
 )
@@ -51,9 +53,39 @@ type Git struct {
 	Hedef string
 }
 
+// WebMesaj (sürüm 3), eklentinin sandboxed Web UI penceresinden gelen JSON
+// verisidir.
+type WebMesaj struct {
+	Veri json.RawMessage
+}
+
+// DosyaSecildi (sürüm 3), kullanıcının AND aracılığıyla seçtiği tek dosyanın
+// sonucudur.
+type DosyaSecildi struct {
+	ID         string `json:"id,omitempty"`
+	Ad         string `json:"ad,omitempty"`
+	TurMime    string `json:"turMime,omitempty"`
+	Boyut      int64  `json:"boyut,omitempty"`
+	VeriBase64 string `json:"veriBase64,omitempty"`
+	Iptal      bool   `json:"iptal,omitempty"`
+	Hata       string `json:"hata,omitempty"`
+}
+
+// Baytlar, seçilen dosyanın base64 içeriğini ham baytlara çözer. Kullanıcı
+// vazgeçtiyse (Iptal) nil, nil döner; Hata doluysa hata döner.
+func (d DosyaSecildi) Baytlar() ([]byte, error) {
+	if d.Hata != "" {
+		return nil, errors.New(d.Hata)
+	}
+	if d.Iptal || d.VeriBase64 == "" {
+		return nil, nil
+	}
+	return base64.StdEncoding.DecodeString(d.VeriBase64)
+}
+
 // AndMesaji, AND'ın eklentinin standart girdisine yazdığı bir satırdır (Tur:
-// merhaba, gorunur, olay). Deger, gorunur'da bir JSON bool, olay'da bir JSON
-// dizgesidir.
+// merhaba, gorunur, olay, git, webMesaj, dosyaSecildi). Deger, gorunur'da bir
+// JSON bool, olay'da bir JSON dizgesidir.
 type AndMesaji struct {
 	Tur      string            `json:"tur"`
 	Surum    int               `json:"surum,omitempty"`
@@ -63,6 +95,8 @@ type AndMesaji struct {
 	Deger    json.RawMessage   `json:"deger,omitempty"`
 	Degerler map[string]string `json:"degerler,omitempty"`
 	Hedef    string            `json:"hedef,omitempty"`
+	Veri     json.RawMessage   `json:"veri,omitempty"`
+	Dosya    *DosyaSecildi     `json:"dosya,omitempty"`
 }
 
 // Etkin, AND'ın eklentiyi arayüz kipinde başlatıp başlatmadığıdır.
@@ -96,6 +130,14 @@ func OlayaCevir(satir []byte) (any, bool) {
 		return Olay{Olay: a.Olay, ID: a.ID, Deger: d, Degerler: a.Degerler}, true
 	case "git":
 		return Git{Hedef: a.Hedef}, true
+	case "webMesaj":
+		if len(a.Veri) > 0 && json.Valid(a.Veri) {
+			return WebMesaj{Veri: a.Veri}, true
+		}
+	case "dosyaSecildi":
+		if a.Dosya != nil {
+			return *a.Dosya, true
+		}
 	}
 	return nil, false
 }

@@ -7565,5 +7565,117 @@
     "es": "Puede ejecutar tareas breves en segundo plano a intervalos programados incluso con su pantalla cerrada.",
     "fr": "Peut exécuter de courtes tâches en arrière-plan à intervalles réguliers même lorsque son écran est fermé.",
     "ru": "Может выполнять короткие фоновые задачи по расписанию даже при закрытом экране."
+  },
+  "plugin.json içindeki web_ui geçersiz (assets/ui/ altındaki .html dosyası olmalı)": {
+    "en": "web_ui in plugin.json is invalid (must be an .html file under assets/ui/)",
+    "de": "web_ui in plugin.json ist ungültig (muss eine .html-Datei unter assets/ui/ sein)",
+    "es": "web_ui en plugin.json no es válido (debe ser un archivo .html dentro de assets/ui/)",
+    "fr": "web_ui dans plugin.json est invalide (doit être un fichier .html sous assets/ui/)",
+    "ru": "Поле web_ui в plugin.json некорректно (должен быть файл .html внутри assets/ui/)"
+  },
+  "plugin.json web_ui (%s) istiyor ancak assets/ui klasörü yok": {
+    "en": "plugin.json requests web_ui (%s), but the assets/ui directory is missing",
+    "de": "plugin.json erfordert web_ui (%s), aber der Ordner assets/ui fehlt",
+    "es": "plugin.json solicita web_ui (%s), pero falta la carpeta assets/ui",
+    "fr": "plugin.json demande web_ui (%s), mais le dossier assets/ui est absent",
+    "ru": "plugin.json запрашивает web_ui (%s), но папка assets/ui отсутствует"
+  },
+  "plugin.json web_ui giriş dosyası bulunamadı: assets/ui/%s": {
+    "en": "plugin.json web_ui entry file not found: assets/ui/%s",
+    "de": "Die in plugin.json angegebene web_ui-Einstiegsdatei wurde nicht gefunden: assets/ui/%s",
+    "es": "No se encontró el archivo de entrada web_ui de plugin.json: assets/ui/%s",
+    "fr": "Fichier d'entrée web_ui de plugin.json introuvable : assets/ui/%s",
+    "ru": "Входной файл web_ui из plugin.json не найден: assets/ui/%s"
+  },
+  "Web UI mesajı çok büyük.": {
+    "en": "Web UI message is too large.",
+    "de": "Die Web-UI-Nachricht ist zu groß.",
+    "es": "El mensaje de la interfaz web es demasiado grande.",
+    "fr": "Le message de l'interface web est trop volumineux.",
+    "ru": "Сообщение веб-интерфейса слишком велико."
+  },
+  "Seçilen dosya çok büyük.": {
+    "en": "The selected file is too large.",
+    "de": "Die ausgewählte Datei ist zu groß.",
+    "es": "El archivo seleccionado es demasiado grande.",
+    "fr": "Le fichier sélectionné est trop volumineux.",
+    "ru": "Выбранный файл слишком велик."
+  },
+  "Dosya seç": {
+    "en": "Choose file",
+    "de": "Datei auswählen",
+    "es": "Elegir archivo",
+    "fr": "Choisir un fichier",
+    "ru": "Выбрать файл"
+  },
+  "%s dosya seçmeni istiyor": {
+    "en": "%s wants you to choose a file",
+    "de": "%s bittet dich, eine Datei auszuwählen",
+    "es": "%s te pide que elijas un archivo",
+    "fr": "%s vous demande de choisir un fichier",
+    "ru": "%s просит выбрать файл"
+  },
+  "Yalnızca seçeceğin tek dosya eklentiyle paylaşılır; eklenti cihazındaki diğer dosyalara erişemez.": {
+    "en": "Only the single file you select is shared with the plugin; it cannot access any other files on your device.",
+    "de": "Nur die einzelne von dir ausgewählte Datei wird mit dem Plugin geteilt; es kann auf keine anderen Dateien auf deinem Gerät zugreifen.",
+    "es": "Solo se comparte con el complemento el único archivo que selecciones; no puede acceder a otros archivos de tu dispositivo.",
+    "fr": "Seul le fichier que vous sélectionnez est partagé avec l'extension ; elle ne peut accéder à aucun autre fichier sur votre appareil.",
+    "ru": "Плагин получит только один выбранный вами файл и не сможет получить доступ к остальным файлам на устройстве."
+  },
+  "En büyük boyut: %s": {
+    "en": "Maximum size: %s",
+    "de": "Maximale Größe: %s",
+    "es": "Tamaño máximo: %s",
+    "fr": "Taille maximale : %s",
+    "ru": "Максимальный размер: %s"
+  },
+  "Seçilen dosya çok büyük (en fazla %s).": {
+    "en": "Selected file is too large (max %s).",
+    "de": "Die ausgewählte Datei ist zu groß (max. %s).",
+    "es": "El archivo seleccionado es demasiado grande (máx. %s).",
+    "fr": "Le fichier sélectionné est trop volumineux (max %s).",
+    "ru": "Выбранный файл слишком велик (макс. %s)."
+  },
+  "Dosya okunamadı.": {
+    "en": "Could not read the file.",
+    "de": "Datei konnte nicht gelesen werden.",
+    "es": "No se pudo leer el archivo.",
+    "fr": "Impossible de lire le fichier.",
+    "ru": "Не удалось прочитать файл."
+  },
+  "Dosya boyutu sınırı aşıyor.": {
+    "en": "File size exceeds the limit.",
+    "de": "Die Dateigröße überschreitet das Limit.",
+    "es": "El tamaño del archivo supera el límite.",
+    "fr": "La taille du fichier dépasse la limite.",
+    "ru": "Размер файла превышает допустимый предел."
+  },
+  "Dosyayı kaydet": {
+    "en": "Save file",
+    "de": "Datei speichern",
+    "es": "Guardar archivo",
+    "fr": "Enregistrer le fichier",
+    "ru": "Сохранить файл"
+  },
+  "%s eklentisi cihazına bir dosya kaydetmek istiyor: %s (%s)": {
+    "en": "Plugin %s wants to save a file to your device: %s (%s)",
+    "de": "Das Plugin %s möchte eine Datei auf deinem Gerät speichern: %s (%s)",
+    "es": "El complemento %s quiere guardar un archivo en tu dispositivo: %s (%s)",
+    "fr": "L'extension %s souhaite enregistrer un fichier sur votre appareil : %s (%s)",
+    "ru": "Плагин %s хочет сохранить файл на ваше устройство: %s (%s)"
+  },
+  "%s kaydedildi.": {
+    "en": "Saved %s.",
+    "de": "%s wurde gespeichert.",
+    "es": "Se guardó %s.",
+    "fr": "%s enregistré.",
+    "ru": "Файл %s сохранён."
+  },
+  "Dosya kaydedilemedi.": {
+    "en": "Could not save the file.",
+    "de": "Datei konnte nicht gespeichert werden.",
+    "es": "No se pudo guardar el archivo.",
+    "fr": "Impossible d'enregistrer le fichier.",
+    "ru": "Не удалось сохранить файл."
   }
 }

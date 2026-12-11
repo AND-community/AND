@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -60,6 +61,36 @@ type Manifest struct {
 	// ScheduleSeconds, "background" iznine sahip eklentinin arka planda
 	// periyodik uyandırılma aralığıdır (saniye; en az 60, en fazla 86400).
 	ScheduleSeconds int `json:"schedule_seconds,omitempty"`
+	// WebUI, paketin /assets/ui/ altındaki izole HTML giriş dosyasının
+	// göreli yoludur (ör. "index.html" veya "assets/ui/index.html").
+	WebUI string `json:"web_ui,omitempty"`
+}
+
+// WebUIYoluTemizle, manifest'teki web_ui yolunu (/assets/ui/ altındaki göreli
+// HTML dosyası) doğrular ve temizler. Geçersizse ("", false) döner.
+func WebUIYoluTemizle(ham string) (string, bool) {
+	y := strings.TrimSpace(ham)
+	if y == "" || len(y) > 128 {
+		return "", false
+	}
+	for _, r := range y {
+		if r < 0x20 || r == 0x7f || r == '\\' || r == 0 {
+			return "", false
+		}
+	}
+	if strings.HasPrefix(y, "/") || strings.Contains(y, "..") {
+		return "", false
+	}
+	y = strings.TrimPrefix(y, "assets/ui/")
+	y = path.Clean(y)
+	if y == "" || y == "." || strings.HasPrefix(y, "/") || strings.HasPrefix(y, "../") || strings.HasPrefix(y, "_and/") {
+		return "", false
+	}
+	ext := strings.ToLower(path.Ext(y))
+	if ext != ".html" && ext != ".htm" {
+		return "", false
+	}
+	return y, true
 }
 
 type IdentityInfo struct {

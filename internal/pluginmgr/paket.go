@@ -281,7 +281,23 @@ func (p *Paket) denetle(acik string) error {
 			bilinmeyen = append(bilinmeyen, iz)
 		}
 	}
+	hamWebUI := strings.TrimSpace(m.WebUI)
 	sanitizeManifest(&m)
+	if hamWebUI != "" {
+		giris, ok := pluginapi.WebUIYoluTemizle(hamWebUI)
+		if !ok {
+			return errors.New(dil.T("plugin.json içindeki web_ui geçersiz (assets/ui/ altındaki .html dosyası olmalı)"))
+		}
+		uiRoot, rerr := os.OpenRoot(filepath.Join(kok, "assets", "ui"))
+		if rerr != nil {
+			return errors.New(dil.F("plugin.json web_ui (%s) istiyor ancak assets/ui klasörü yok", giris))
+		}
+		st, serr := uiRoot.Stat(filepath.FromSlash(giris))
+		_ = uiRoot.Close()
+		if serr != nil || !st.Mode().IsRegular() {
+			return errors.New(dil.F("plugin.json web_ui giriş dosyası bulunamadı: assets/ui/%s", giris))
+		}
+	}
 	if uRaw := strings.TrimSpace(m.UpdateURL); uRaw != "" {
 		if u, uerr := url.Parse(uRaw); uerr != nil || u.Scheme != "https" || u.Host == "" {
 			p.Uyarilar = append(p.Uyarilar, dil.T("plugin.json içindeki update_url yok sayıldı (yalnızca https desteklenir)"))

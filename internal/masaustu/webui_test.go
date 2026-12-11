@@ -1,0 +1,142 @@
+package masaustu
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestWebUISunucuGuvenlikVeKopru(t *testing.T) {
+	d := yeniDeneme(t)
+
+	uiDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(uiDir, "index.html"), []byte(`<!doctype html><script src="_and/sdk.js"></script>`), 0o600)
+	_ = os.WriteFile(filepath.Join(uiDir, "stil.css"), []byte(`body{color:red}`), 0o600)
+
+	eklentiOkur, andYazar := io.Pipe()
+	t.Cleanup(func() {
+		_ = andYazar.Close()
+		_ = eklentiOkur.Close()
+	})
+	o := &arayuzOturumu{
+		id:     "weboturum1",
+		ad:     "ornekweb",
+		etiket: "Örnek Web",
+		giris:  andYazar,
+		bittiC: make(chan struct{}),
+		kuyruk: make(chan []byte, 16),
+	}
+	go o.yazici()
+	d.u.arayuz.mu.Lock()
+	d.u.arayuz.liste[o.id] = o
+	d.u.arayuz.mu.Unlock()
+	d.u.arayuz.webUIBagla(o, uiDir, "index.html")
+
+	yol := o.webUIAdresi()
+	if !strings.HasPrefix(yol, "/eklenti-ui/") || !strings.HasSuffix(yol, "/index.html") {
+		t.Fatalf("beklenmeyen webUIAdresi: %q", yol)
+	}
+
+	// Çerezsiz ve Sec-Fetch-Site: cross-site istekleri (sandbox="allow-scripts"
+	// opak null kökeni) geçerli oturum token'ı ile statik HTML/SDK alır.
+	r := httptest.NewRequest("GET", yol, nil)
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	w := d.istek(r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("index.html = %d (%s)", w.Code, w.Body.String())
+	}
+	csp := w.Header().Get("Content-Security-Policy")
+	for _, aranan := range []string{"default-src 'none'", "connect-src 'none'", "frame-ancestors 'self'"} {
+		if !strings.Contains(csp, aranan) {
+			t.Errorf("Web UI CSP'de %q yok: %q", aranan, csp)
+		}
+	}
+	if w.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Errorf("X-Frame-Options = %q", w.Header().Get("X-Frame-Options"))
+	}
+
+	// _and/sdk.js sanal yolu eklentiye sunulur.
+	sdkYol := strings.TrimSuffix(yol, "index.html") + "_and/sdk.js"
+	w = d.istek(httptest.NewRequest("GET", sdkYol, nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "window.AND") {
+		t.Fatalf("_and/sdk.js = %d", w.Code)
+	}
+
+	// Dizin dışına çıkma (path traversal) ve geçersiz token reddedilir.
+	kotuYol := strings.TrimSuffix(yol, "index.html") + "../secret.txt"
+	w = d.istek(httptest.NewRequest("GET", kotuYol, nil))
+	if w.Code != http.StatusNotFound && w.Code != http.StatusBadRequest && w.Code != http.StatusTemporaryRedirect {
+		t.Errorf("path traversal = %d", w.Code)
+	}
+	if loc := w.Header().Get("Location"); loc != "" {
+		if w2 := d.istek(httptest.NewRequest("GET", loc, nil)); w2.Code != http.StatusNotFound {
+			t.Errorf("path traversal hedefi (%s) = %d", loc, w2.Code)
+		}
+	}
+	kodluKotuYol := strings.TrimSuffix(yol, "index.html") + "..%2Fsecret.txt"
+	if w := d.istek(httptest.NewRequest("GET", kodluKotuYol, nil)); w.Code != http.StatusNotFound && w.Code != http.StatusBadRequest {
+		t.Errorf("kodlu path traversal = %d", w.Code)
+	}
+	if w := d.istek(httptest.NewRequest("GET", "/eklenti-ui/yanlistoken/index.html", nil)); w.Code != http.StatusNotFound {
+		t.Errorf("yanlış token = %d", w.Code)
+	}
+
+	// /api/arayuz/web-mesaj ve /api/arayuz/dosya eklentiye satır olarak gider.
+	gelenC := make(chan string, 4)
+	go func() {
+		buf := make([]byte, 4096)
+		var birik []byte
+		for len(gelenC) < 2 {
+			n, err := eklentiOkur.Read(buf)
+			if n > 0 {
+				birik = append(birik, buf[:n]...)
+				for {
+					idx := strings.IndexByte(string(birik), '\n')
+					if idx < 0 {
+						break
+					}
+					gelenC <- string(birik[:idx])
+					birik = birik[idx+1:]
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	w = d.gonder("/api/arayuz/web-mesaj", map[string]any{
+		"id":   o.id,
+		"veri": map[string]string{"olay": "merhaba"},
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("web-mesaj = %d: %s", w.Code, w.Body.String())
+	}
+
+	b64 := base64.StdEncoding.EncodeToString([]byte("selam"))
+	w = d.gonder("/api/arayuz/dosya", map[string]any{
+		"id": o.id, "istekId": "d1", "ad": "not.txt", "turMime": "text/plain", "boyut": 5, "veriBase64": b64,
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("dosya sonuç = %d: %s", w.Code, w.Body.String())
+	}
+
+	var s1, s2 map[string]any
+	_ = json.Unmarshal([]byte(<-gelenC), &s1)
+	_ = json.Unmarshal([]byte(<-gelenC), &s2)
+	if s1["tur"] != "webMesaj" || s2["tur"] != "dosyaSecildi" {
+		t.Fatalf("beklenmeyen satırlar: s1=%v s2=%v", s1, s2)
+	}
+
+	// Oturum kapanınca Web UI token'ı iptal edilir.
+	d.u.arayuz.uiTokenSil(o)
+	if w := d.istek(httptest.NewRequest("GET", yol, nil)); w.Code != http.StatusNotFound {
+		t.Errorf("iptal edilen token = %d, 404 beklendi", w.Code)
+	}
+}

@@ -150,6 +150,7 @@
           el("div", { class: "ad" },
             e.etiket,
             e.wasm ? el("span", { class: "rozet iyi" }, ".and") : null,
+            e.webUI ? el("span", { class: "rozet kategori" }, "Web UI") : null,
             e.calisiyor ? el("span", { class: "rozet iyi" }, t("Çalışıyor")) : null,
             (e.calisiyor && e.bellekBayt > 0) ? el("span", { class: "rozet kategori", title: "RAM" }, paketBoyutuYaz(e.bellekBayt)) : null,
             e.imzali ? el("span", { class: "rozet iyi", title: e.yayinciParmakIzi || "" }, t("İmzalı")) : null,
@@ -860,7 +861,7 @@
   let gorunurOturum = null; // eklentiye "görünür" bildirilen oturum
 
   function arayuzDurumu(ad) {
-    if (!A[ad]) A[ad] = { ad, oturum: null, ekran: null, onceki: null, surum: 0, bitti: false, kod: 0, hata: null, yazilan: {}, canliZaman: {}, suzgecler: {}, bolunmus: {}, aciliyor: false, vazgecildi: false, diyalog: null };
+    if (!A[ad]) A[ad] = { ad, oturum: null, ekran: null, onceki: null, surum: 0, bitti: false, kod: 0, hata: null, yazilan: {}, canliZaman: {}, suzgecler: {}, bolunmus: {}, aciliyor: false, vazgecildi: false, diyalog: null, webUI: "", webCerceve: null, webHazir: false, webKuyruk: [] };
     return A[ad];
   }
 
@@ -878,9 +879,200 @@
     if (!s) return;
     canliZamanlariTemizle(s);
     diyalogKapat(s);
+    s.webUI = "";
+    s.webCerceve = null;
+    s.webHazir = false;
+    s.webKuyruk = [];
     delete A[ad];
     gorunurlukGuncelle();
   }
+
+  function temaDegiskenleri() {
+    const cs = getComputedStyle(document.documentElement);
+    const adlar = [
+      "--zemin", "--yuzey-1", "--yuzey-2", "--yazi", "--yazi-2", "--yazi-3",
+      "--cizgi", "--cizgi-2", "--vurgu", "--vurgu-2", "--vurgu-yazi",
+      "--secim-yazi", "--iyi", "--uyari", "--hata",
+    ];
+    const out = {};
+    for (const ad of adlar) {
+      const v = cs.getPropertyValue(ad).trim();
+      if (v) out[ad] = v;
+    }
+    return out;
+  }
+
+  function webUIPost(s, payload) {
+    if (!s || !s.webCerceve || !s.webCerceve.contentWindow) return;
+    try {
+      s.webCerceve.contentWindow.postMessage({ andBridge: 1, ...payload }, "*");
+    } catch {}
+  }
+
+  function webUITemaGonder(s) {
+    if (!s || !s.webHazir) return;
+    webUIPost(s, { tur: "tema", degiskenler: temaDegiskenleri(), dil: AND.DIL || "tr" });
+  }
+
+  function webUITemalariniGuncelle() {
+    for (const s of Object.values(A)) {
+      if (s.webHazir && !s.bitti) webUITemaGonder(s);
+    }
+  }
+
+  function webUIMesajGonder(s, veri) {
+    if (!s) return;
+    if (!s.webHazir || !s.webCerceve || !s.webCerceve.contentWindow) {
+      if (!s.webKuyruk) s.webKuyruk = [];
+      if (s.webKuyruk.length >= 64) s.webKuyruk.shift();
+      s.webKuyruk.push(veri);
+      return;
+    }
+    webUIPost(s, { tur: "mesaj", veri });
+  }
+
+  function base64BaytSayisi(b64) {
+    if (!b64) return 0;
+    let pad = 0;
+    if (b64.endsWith("==")) pad = 2;
+    else if (b64.endsWith("=")) pad = 1;
+    return Math.max(0, Math.floor((b64.length * 3) / 4) - pad);
+  }
+
+  function guvenliDosyaAdi(ad) {
+    const temiz = String(ad || "dosya.bin").replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").trim();
+    return temiz && temiz !== "." && temiz !== ".." ? temiz.slice(0, 128) : "dosya.bin";
+  }
+
+  function dosyaAcIstegiGoster(s, istek, webCb) {
+    if (!s || s.bitti) return;
+    const azami = 2 << 20;
+    const enBuyuk = istek && istek.enBuyuk > 0 && istek.enBuyuk <= azami ? istek.enBuyuk : azami;
+    const istekId = (istek && (istek.id || istek.istekId)) || "";
+    const bilgi = eklentiBilgisi(s.ad) || { etiket: s.ad };
+    const girdi = el("input", { type: "file", accept: (istek && istek.kabul) || undefined, class: "gizli" });
+    let tamamlandi = false;
+    const gonder = (sonuc) => {
+      if (tamamlandi) return;
+      tamamlandi = true;
+      if (webCb) {
+        webCb(sonuc);
+        return;
+      }
+      if (!s.oturum || s.bitti) return;
+      api("/api/arayuz/dosya", { id: s.oturum, ...sonuc }).catch((e) => bildir(e.message, "hata"));
+    };
+    const secDugme = el("button", { type: "button", class: "dugme birincil" }, ikon("indir"), t("Dosya seç"));
+    const vazgecDugme = el("button", { type: "button", class: "dugme" }, tb("vazgeç"));
+    const kapat = pencereAc({
+      baslik: (istek && istek.baslik) || tf("%s dosya seçmeni istiyor", bilgi.etiket),
+      govde: el("div", { class: "a-yigin a-aralik-kucuk" },
+        el("p", { class: "a-dosya-not" }, t("Yalnızca seçeceğin tek dosya eklentiyle paylaşılır; eklenti cihazındaki diğer dosyalara erişemez.")),
+        el("div", { class: "ust-bilgi" }, tf("En büyük boyut: %s", paketBoyutuYaz(enBuyuk))),
+        girdi),
+      dugmeler: [vazgecDugme, secDugme],
+      kapaninca: () => { if (!tamamlandi) gonder({ istekId, iptal: true }); },
+    });
+    vazgecDugme.addEventListener("click", () => kapat());
+    secDugme.addEventListener("click", () => girdi.click());
+    girdi.addEventListener("change", () => {
+      const dosya = girdi.files && girdi.files[0];
+      if (!dosya) return;
+      if (dosya.size > enBuyuk) {
+        const mesaj = tf("Seçilen dosya çok büyük (en fazla %s).", paketBoyutuYaz(enBuyuk));
+        bildir(mesaj, "hata");
+        kapat();
+        gonder({ istekId, iptal: true, hata: mesaj });
+        return;
+      }
+      secDugme.disabled = true;
+      const okuyucu = new FileReader();
+      okuyucu.onload = () => {
+        const res = String(okuyucu.result || "");
+        const idx = res.indexOf(",");
+        const b64 = idx >= 0 ? res.slice(idx + 1) : "";
+        gonder({
+          istekId,
+          ad: dosya.name,
+          turMime: dosya.type || "application/octet-stream",
+          boyut: dosya.size,
+          veriBase64: b64,
+        });
+        kapat();
+      };
+      okuyucu.onerror = () => {
+        gonder({ istekId, iptal: true, hata: t("Dosya okunamadı.") });
+        kapat();
+      };
+      okuyucu.readAsDataURL(dosya);
+    });
+  }
+
+  async function dosyaKaydetIstegiGoster(s, istek) {
+    if (!s || !istek || !istek.veriBase64) return;
+    const ad = guvenliDosyaAdi(istek.ad);
+    const boyut = base64BaytSayisi(istek.veriBase64);
+    if (boyut > (2 << 20)) {
+      bildir(t("Dosya boyutu sınırı aşıyor."), "hata");
+      return;
+    }
+    const bilgi = eklentiBilgisi(s.ad) || { etiket: s.ad };
+    const onay = await onayla(
+      t("Dosyayı kaydet"),
+      tf("%s eklentisi cihazına bir dosya kaydetmek istiyor: %s (%s)", bilgi.etiket, ad, paketBoyutuYaz(boyut)),
+      tb("kaydet"),
+    );
+    if (!onay) return;
+    try {
+      const bin = atob(istek.veriBase64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: istek.turMime || "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const a = el("a", { href: url, download: ad, class: "gizli" });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      bildir(tf("%s kaydedildi.", ad), "iyi");
+    } catch {
+      bildir(t("Dosya kaydedilemedi."), "hata");
+    }
+  }
+
+  window.addEventListener("message", (ev) => {
+    const d = ev.data;
+    if (!d || typeof d !== "object" || d.andBridge !== 1) return;
+    const s = Object.values(A).find((x) => x.webCerceve && x.webCerceve.contentWindow === ev.source);
+    if (!s || s.bitti) return;
+    if (d.tur === "hazir") {
+      s.webHazir = true;
+      webUITemaGonder(s);
+      const kuyruk = s.webKuyruk || [];
+      s.webKuyruk = [];
+      for (const v of kuyruk) webUIPost(s, { tur: "mesaj", veri: v });
+      return;
+    }
+    if (d.tur === "mesaj") {
+      if (!s.oturum || s.bitti) return;
+      api("/api/arayuz/web-mesaj", { id: s.oturum, veri: d.veri }).catch((e) => bildir(e.message, "hata"));
+      return;
+    }
+    if (d.tur === "dosyaAc") {
+      dosyaAcIstegiGoster(s, d, (sonuc) => {
+        webUIPost(s, { tur: "dosyaSonuc", istekId: d.istekId || "", sonuc });
+      });
+      return;
+    }
+    if (d.tur === "dosyaKaydet") {
+      dosyaKaydetIstegiGoster(s, d);
+      return;
+    }
+    if (d.tur === "bildirim") {
+      const durum = ["bilgi", "iyi", "uyari", "hata"].includes(d.durum) ? d.durum : "bilgi";
+      if (d.metin) bildir(String(d.metin).slice(0, 512), durum);
+    }
+  });
 
   const eklentiCalisiyor = (ad) => calisiyor(ad) || !!(A[ad] && A[ad].oturum && !A[ad].bitti);
   const arayuzGosteriliyor = (s) => D.gorunum === "eklenti" && D.eklentiAd === s.ad;
@@ -916,6 +1108,21 @@
       if (!s) return;
       s.hata = o.metin;
       if (arayuzGosteriliyor(s)) arayuzCiz(s);
+    });
+    arayuzAkisi.addEventListener("webMesaj", (e) => {
+      const o = oku(e);
+      const s = bul(o.id);
+      if (s && !s.bitti) webUIMesajGonder(s, o.veri);
+    });
+    arayuzAkisi.addEventListener("dosyaAc", (e) => {
+      const o = oku(e);
+      const s = bul(o.id);
+      if (s && !s.bitti) dosyaAcIstegiGoster(s, o.istek, null);
+    });
+    arayuzAkisi.addEventListener("dosyaKaydet", (e) => {
+      const o = oku(e);
+      const s = bul(o.id);
+      if (s && !s.bitti) dosyaKaydetIstegiGoster(s, o.istek);
     });
     arayuzAkisi.addEventListener("bitti", (e) => {
       const o = oku(e);
@@ -958,6 +1165,11 @@
         const degisti = JSON.stringify(s.menu || []) !== JSON.stringify(g.menu);
         s.menu = g.menu;
         if (degisti) gezinmeCiz();
+      }
+      if (typeof g.webUI === "string" && g.webUI !== s.webUI) {
+        s.webUI = g.webUI;
+        s.webCerceve = null;
+        s.webHazir = false;
       }
       if (g.bitti && !s.bitti) { Object.assign(s, { bitti: true, kod: g.kod }); gezinmeCiz(); }
       if (g.ekran && g.surum > s.surum) ekranAl(s, g.ekran, g.surum);
@@ -1006,9 +1218,9 @@
         izinSor(r, () => arayuzBaslat(s, true), () => { s.vazgecildi = true; arayuzCiz(s); });
         return;
       }
-      if (s.oturum !== r.oturum) {
+      if (s.oturum !== r.oturum || (r.webUI && r.webUI !== s.webUI)) {
         canliZamanlariTemizle(s);
-        Object.assign(s, { oturum: r.oturum, ekran: null, onceki: null, surum: 0, bitti: false, kod: 0, hata: null, yazilan: {}, suzgecler: {}, bolunmus: {} });
+        Object.assign(s, { oturum: r.oturum, ekran: null, onceki: null, surum: 0, bitti: false, kod: 0, hata: null, yazilan: {}, suzgecler: {}, bolunmus: {}, webUI: r.webUI || "", webCerceve: null, webHazir: false, webKuyruk: [] });
       }
       arayuzAkisiniAc();
       await arayuzEkraniCek(s);
@@ -1059,6 +1271,22 @@
             : el(i === e.yol.length - 1 ? "h1" : "span", { class: "a-yol-oge son" }, k.metin)])),
         el("div", { class: "bosluk" }), araclarKap, kapatDugmesi)
       : ustCubuk(e.ikon || kategoriIkonu(bilgi.kategoriKodu), baslik, e.altBaslik || bilgi.kategori, araclarKap, kapatDugmesi);
+
+    if (!s.bitti && !s.vazgecildi && s.webUI) {
+      if (s.webCerceve && s.webCerceve.parentNode === alan) return;
+      if (!s.webCerceve) {
+        s.webHazir = false;
+        s.webCerceve = el("iframe", {
+          class: "a-web-cerceve",
+          sandbox: "allow-scripts",
+          referrerpolicy: "no-referrer",
+          src: s.webUI,
+          title: baslik,
+        });
+      }
+      bosalt(alan, ust, s.webCerceve);
+      return;
+    }
 
     let govde;
     if (s.bitti) {
@@ -1590,8 +1818,11 @@
     for (const x of r.oturumlar) {
       if (x.tur === "arayuz") {
         const s = arayuzDurumu(x.ad);
-        if (s.oturum !== x.id && (!s.oturum || s.bitti)) Object.assign(s, { oturum: x.id, bitti: x.bitti, kod: x.kod, ekran: null, onceki: null, surum: 0, hata: null, yazilan: {} });
-        if (s.oturum === x.id) s.menu = x.menu || [];
+        if (s.oturum !== x.id && (!s.oturum || s.bitti)) Object.assign(s, { oturum: x.id, bitti: x.bitti, kod: x.kod, ekran: null, onceki: null, surum: 0, hata: null, yazilan: {}, webUI: x.webUI || "", webCerceve: null, webHazir: false, webKuyruk: [] });
+        if (s.oturum === x.id) {
+          s.menu = x.menu || [];
+          if (x.webUI && x.webUI !== s.webUI) { s.webUI = x.webUI; s.webCerceve = null; s.webHazir = false; }
+        }
         if (!x.bitti) { arayuzAkisiniAc(); arayuzEkraniCek(s); }
       } else {
         const s = terminalDurumu(x.ad);
@@ -1604,8 +1835,8 @@
 
   Object.assign(AND.fn, {
     eklentilerSekmesi, eklentiPaketDiyalogu, eklentiBilgisi, calisiyor,
-    terminalTemalariniGuncelle, eklentiGoster, eklentiMenusuAc, eklentiMenusu,
-    eklentiCiz, arayuzuAt, eklentiCalisiyor, arayuzGorunumDegisti, arayuzCiz,
-    arayuzTusu, oturumlariYukle,
+    terminalTemalariniGuncelle, webUITemalariniGuncelle, eklentiGoster,
+    eklentiMenusuAc, eklentiMenusu, eklentiCiz, arayuzuAt, eklentiCalisiyor,
+    arayuzGorunumDegisti, arayuzCiz, arayuzTusu, oturumlariYukle,
   });
 })();

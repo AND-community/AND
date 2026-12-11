@@ -44,6 +44,29 @@ func (p *Plugin) WasmMi() bool {
 	return p.kurulum != nil && p.kurulum.Wasm
 }
 
+// WebUIDizini, eklentinin manifest'inde geçerli bir web_ui giriş dosyası
+// tanımlıysa kök dizini (<eklenti>/assets/ui) ve göreli giriş yolunu döndürür.
+func (p Plugin) WebUIDizini() (kok, giris string, ok bool) {
+	if p.Manifest.WebUI == "" || p.ExePath == "" {
+		return "", "", false
+	}
+	temiz, gecerli := pluginapi.WebUIYoluTemizle(p.Manifest.WebUI)
+	if !gecerli {
+		return "", "", false
+	}
+	kok = filepath.Join(filepath.Dir(p.ExePath), "assets", "ui")
+	root, err := os.OpenRoot(kok)
+	if err != nil {
+		return "", "", false
+	}
+	defer root.Close()
+	st, err := root.Stat(filepath.FromSlash(temiz))
+	if err != nil || !st.Mode().IsRegular() {
+		return "", "", false
+	}
+	return kok, temiz, true
+}
+
 func (p *Plugin) Launch(apiAddr, apiToken, dataDir string, extraEnv ...string) *exec.Cmd {
 	cmd := exec.Command(p.ExePath)
 	cmd.Dir = filepath.Dir(p.ExePath) // her eklenti kendi dizininde çalışır
@@ -439,6 +462,13 @@ func sanitizeManifest(m *pluginapi.Manifest) {
 		m.ScheduleSeconds = 60
 	} else if m.ScheduleSeconds > 86400 {
 		m.ScheduleSeconds = 86400
+	}
+	if m.WebUI != "" {
+		if temiz, ok := pluginapi.WebUIYoluTemizle(m.WebUI); ok {
+			m.WebUI = temiz
+		} else {
+			m.WebUI = ""
+		}
 	}
 }
 

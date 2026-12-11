@@ -19,8 +19,8 @@ const (
 )
 
 type kvKayit struct {
-	Deger     string    `json:"deger"`
-	GuncelAt  time.Time `json:"guncel_at"`
+	Deger    string    `json:"deger"`
+	GuncelAt time.Time `json:"guncel_at"`
 }
 
 type kvDepo struct {

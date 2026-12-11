@@ -25,7 +25,7 @@ func (s *sahteArkaPlanPencere) kapat() {
 		}
 	})
 }
-func (s *sahteArkaPlanPencere) oneGetir()                {}
+func (s *sahteArkaPlanPencere) oneGetir() {}
 func (s *sahteArkaPlanPencere) arkaPlandaTut(etkin bool) {
 	s.arkaPlan = etkin
 	s.cagri++

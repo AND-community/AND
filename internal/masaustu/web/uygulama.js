@@ -458,6 +458,7 @@
     r.setProperty("--rozet", tema.rozet);
     r.setProperty("--vurgu-yazi", tema.vurguYazi || "#ffffff");
     if (AND.fn.terminalTemalariniGuncelle) AND.fn.terminalTemalariniGuncelle();
+    if (AND.fn.webUITemalariniGuncelle) AND.fn.webUITemalariniGuncelle();
   }
 
   function metinleriUygula(veri) {

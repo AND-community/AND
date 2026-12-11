@@ -3,7 +3,9 @@ package wasmsdk
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"sync"
@@ -29,6 +31,18 @@ type GitDinleyici interface {
 // isteyen eklentiler için isteğe bağlı arayüzdür.
 type GorunurlukDinleyici interface {
 	Gorunurluk(o *Oturum, gorunur bool)
+}
+
+// WebMesajDinleyici, sandboxed assets/ui/ Web UI penceresinden gelen
+// JSON mesajlarını dinlemek isteyen eklentiler için isteğe bağlı arayüzdür.
+type WebMesajDinleyici interface {
+	WebMesaj(o *Oturum, veri json.RawMessage)
+}
+
+// DosyaDinleyici, kullanıcının AND dosya seçicisi üzerinden seçtiği tek
+// dosyayı almak isteyen eklentiler için isteğe bağlı arayüzdür.
+type DosyaDinleyici interface {
+	DosyaSecildi(o *Oturum, d arayuz.DosyaSecildi)
 }
 
 // Oturum, eklentinin AND'a ekran, bildirim ve menü göndermesini sağlar.
@@ -112,6 +126,68 @@ func (o *Oturum) Menu(ogeler []arayuz.MenuOgesi) {
 	}{Tur: arayuz.TurMenu, Ogeler: ogeler})
 }
 
+// WebMesaj, sandboxed Web UI penceresine JSON veri gönderir (protokol >= 3).
+func (o *Oturum) WebMesaj(veri any) error {
+	if o.Surum() < 3 {
+		return nil
+	}
+	ham, err := json.Marshal(veri)
+	if err != nil {
+		return err
+	}
+	if len(ham) > arayuz.WebMesajSiniri {
+		return errors.New("wasmsdk: webMesaj boyutu sınırı aşıyor")
+	}
+	o.satir(struct {
+		Tur  string          `json:"tur"`
+		Veri json.RawMessage `json:"veri"`
+	}{Tur: arayuz.TurWebMesaj, Veri: ham})
+	return nil
+}
+
+// DosyaAc, kullanıcıdan AND üzerinden tek bir dosya seçmesini ister (protokol >= 3).
+// Eklenti disk tarayamaz; sonuç DosyaDinleyici.DosyaSecildi üzerinden gelir.
+func (o *Oturum) DosyaAc(istek arayuz.DosyaAcIstegi) {
+	if o.Surum() < 3 {
+		return
+	}
+	o.satir(struct {
+		Tur     string `json:"tur"`
+		ID      string `json:"id,omitempty"`
+		Baslik  string `json:"baslik,omitempty"`
+		Kabul   string `json:"kabul,omitempty"`
+		EnBuyuk int64  `json:"enBuyuk,omitempty"`
+	}{
+		Tur:     arayuz.TurDosyaAc,
+		ID:      istek.ID,
+		Baslik:  istek.Baslik,
+		Kabul:   istek.Kabul,
+		EnBuyuk: istek.EnBuyuk,
+	})
+}
+
+// DosyaKaydet, kullanıcı onayıyla bir dosyayı indirtir (protokol >= 3).
+func (o *Oturum) DosyaKaydet(ad, turMime string, veri []byte) error {
+	if len(veri) > arayuz.DosyaSecSiniri {
+		return errors.New("wasmsdk: dosya boyutu sınırı aşıyor")
+	}
+	if o.Surum() < 3 {
+		return nil
+	}
+	o.satir(struct {
+		Tur        string `json:"tur"`
+		Ad         string `json:"ad"`
+		TurMime    string `json:"turMime,omitempty"`
+		VeriBase64 string `json:"veriBase64"`
+	}{
+		Tur:        arayuz.TurDosyaKaydet,
+		Ad:         ad,
+		TurMime:    turMime,
+		VeriBase64: base64.StdEncoding.EncodeToString(veri),
+	})
+	return nil
+}
+
 // Calistir, uygulamayı standart girdi/çıktı üzerinden AND protokolüne bağlar.
 // Yanlışlıkla yapılan fmt.Print çağrılarının protokolü bozmaması için
 // os.Stdout standart hataya yönlendirilir.
@@ -148,6 +224,14 @@ func CalistirBoru(u Uygulama, girdi io.Reader, cikti io.Writer) error {
 			case arayuz.Gorunurluk:
 				if gr, ok := u.(GorunurlukDinleyici); ok {
 					gr.Gorunurluk(o, m.Gorunur)
+				}
+			case arayuz.WebMesaj:
+				if wm, ok := u.(WebMesajDinleyici); ok {
+					wm.WebMesaj(o, m.Veri)
+				}
+			case arayuz.DosyaSecildi:
+				if dd, ok := u.(DosyaDinleyici); ok {
+					dd.DosyaSecildi(o, m)
 				}
 			}
 		}

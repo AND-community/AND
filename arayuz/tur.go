@@ -3,9 +3,11 @@ package arayuz
 // Surum, bu paketin konuştuğu arayüz protokolünün sürümüdür; protokol
 // yalnızca eklenerek büyür. Eklenti manifest'indeki "ui" alanı eklentinin
 // GEREKSİNDİĞİ en düşük sürümdür (AND kendi sürümünden büyük olanı terminalde
-// açar). Sürüm 2: gonderi bileşeni, menu (eklentiden) ve git (AND'dan)
-// mesajları; AND tanımadığı mesaj türünü yok sayar.
-const Surum = 2
+// açar). Sürüm 3: webMesaj (Web UI ile çift yönlü JSON mesajı), dosyaAc (AND
+// aracılı güvenli dosya seçme isteği), dosyaKaydet (güvenli indirme) ve
+// dosyaSecildi (seçilen tek dosyanın eklentiye dönmesi) mesajları; AND
+// tanımadığı mesaj türünü yok sayar.
+const Surum = 3
 
 // OrtamDegiskeni, AND'ın eklentiyi arayüz kipinde başlattığını bildiren ortam
 // değişkenidir; değeri AND'ın konuştuğu en yüksek protokol sürümüdür.
@@ -265,6 +267,35 @@ type Oge struct {
 // altında ve Ctrl+K'de gösterir; tıklanınca eklentiye Git{Hedef: ID} gelir.
 // Boş liste menüyü kaldırır.
 const TurMenu = "menu"
+
+// Sürüm 3 mesaj türleri:
+//   - TurWebMesaj: sandboxed assets/ui Web UI penceresi ile çift yönlü JSON mesajı
+//   - TurDosyaAc: AND aracılı güvenli dosya açma penceresi isteği
+//   - TurDosyaKaydet: kullanıcının onayladığı dosya indirme isteği
+const (
+	TurWebMesaj    = "webMesaj"
+	TurDosyaAc     = "dosyaAc"
+	TurDosyaKaydet = "dosyaKaydet"
+)
+
+// DosyaAcIstegi, eklentinin AND üzerinden kullanıcıya tek bir dosya seçtirme
+// isteğidir. Eklenti dosya sistemine doğrudan erişmez; yalnızca kullanıcının
+// seçtiği dosyanın içeriğini alır.
+type DosyaAcIstegi struct {
+	ID      string `json:"id,omitempty"`
+	Baslik  string `json:"baslik,omitempty"`
+	Kabul   string `json:"kabul,omitempty"`
+	EnBuyuk int64  `json:"enBuyuk,omitempty"`
+}
+
+// DosyaKaydetIstegi, eklentinin kullanıcı onayıyla bir dosyayı indirtme
+// isteğidir.
+type DosyaKaydetIstegi struct {
+	ID         string `json:"id,omitempty"`
+	Ad         string `json:"ad"`
+	TurMime    string `json:"turMime,omitempty"`
+	VeriBase64 string `json:"veriBase64"`
+}
 
 // MenuOgesi, eklenti menüsünün bir öğesidir (ör. bir forum kategorisi).
 type MenuOgesi struct {
