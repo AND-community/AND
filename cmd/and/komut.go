@@ -30,6 +30,8 @@ func komutSatiri(args []string, in io.Reader, out io.Writer) (bool, error) {
 	switch args[0] {
 	case "eklenti", "eklentiler", "plugin", "plugins":
 		return true, eklentiKomutu(args[1:], in, out)
+	case "guncelle", "güncelle", "update", "--guncelle", "--update":
+		return true, guncelleKomutu(out)
 	case "--kur", "--install":
 		return true, uygulama.EtkilesimliKur(updater.Version)
 	case "--kaldir", "--uninstall":
@@ -87,6 +89,7 @@ func yardimMetni() string {
 		satir("    --lisans, --license", dil.T("AND'ın lisansının (GNU AGPL-3.0) tam metnini yazar")),
 		satir("    --ucuncu-taraf, --third-party", dil.T("üçüncü taraf bileşenlerin lisans bildirimlerini yazar")),
 		satir("-h, --help", dil.T("bu yardımı yazar")),
+		satir("    guncelle, update", dil.T("yeni resmi AND sürümünü denetler ve otomatik kurar")),
 		"",
 		satir(strings.TrimPrefix(pluginmgr.Komut(""), "and ")+" "+yer(dil.T("komut")), dil.F("eklenti kurar, kaldırır, listeler ya da yenisini oluşturur (%s)", pluginmgr.Komut("yardim"))),
 	}, "\n") + "\n"

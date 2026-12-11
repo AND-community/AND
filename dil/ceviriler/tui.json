@@ -7474,5 +7474,47 @@
     "es": "Reiniciar",
     "fr": "Redémarrer",
     "ru": "Перезапустить"
+  },
+  "AND %s (kaynak derlemesi) — son resmi sürüm: %s": {
+    "en": "AND %s (source build) — latest official release: %s",
+    "de": "AND %s (Quell-Build) — neueste offizielle Version: %s",
+    "es": "AND %s (compilación desde fuente) — última versión oficial: %s",
+    "fr": "AND %s (compilation source) — dernière version officielle : %s",
+    "ru": "AND %s (сборка из исходников) — последняя официальная версия: %s"
+  },
+  "AND %s (kaynak derlemesi) — otomatik güncelleme yalnızca resmi sürümlerde çalışır.": {
+    "en": "AND %s (source build) — automatic updates only work on official releases.",
+    "de": "AND %s (Quell-Build) — automatische Updates funktionieren nur bei offiziellen Releases.",
+    "es": "AND %s (compilación desde fuente) — las actualizaciones automáticas solo funcionan en versiones oficiales.",
+    "fr": "AND %s (compilation source) — les mises à jour automatiques ne fonctionnent que sur les versions officielles.",
+    "ru": "AND %s (сборка из исходников) — автоматическое обновление работает только в официальных сборках."
+  },
+  "AND %s zaten güncel.": {
+    "en": "AND %s is already up to date.",
+    "de": "AND %s ist bereits aktuell.",
+    "es": "AND %s ya está actualizado.",
+    "fr": "AND %s est déjà à jour.",
+    "ru": "AND %s уже обновлён."
+  },
+  "Yeni sürüm indiriliyor: %s...": {
+    "en": "Downloading new version: %s...",
+    "de": "Neue Version wird heruntergeladen: %s...",
+    "es": "Descargando nueva versión: %s...",
+    "fr": "Téléchargement de la nouvelle version : %s...",
+    "ru": "Загрузка новой версии: %s..."
+  },
+  "AND %s kuruldu.": {
+    "en": "AND %s installed.",
+    "de": "AND %s installiert.",
+    "es": "AND %s instalado.",
+    "fr": "AND %s installé.",
+    "ru": "AND %s установлен."
+  },
+  "yeni resmi AND sürümünü denetler ve otomatik kurar": {
+    "en": "checks for a new official AND release and installs it automatically",
+    "de": "prüft auf eine neue offizielle AND-Version und installiert sie automatisch",
+    "es": "comprueba si hay una nueva versión oficial de AND y la instala automáticamente",
+    "fr": "vérifie s'il existe une nouvelle version officielle d'AND et l'installe automatiquement",
+    "ru": "проверяет наличие новой официальной версии AND и автоматически устанавливает её"
   }
 }

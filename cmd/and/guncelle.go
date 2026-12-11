@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/updater"
+)
+
+var (
+	guncelleDenetleFn = updater.Check
+	guncelleBilgiFn   = updater.BilgiSor
+	guncelleUygulaFn  = updater.Apply
+	guncelleImzaliMi  = func() bool { return updater.UpdateSigningKeyHex != "" }
+)
+
+func guncelleKomutu(out io.Writer) error {
+	ctx, iptal := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer iptal()
+
+	if !guncelleImzaliMi() {
+		info, err := guncelleBilgiFn(ctx)
+		if err != nil {
+			return err
+		}
+		if info != nil {
+			_, err = fmt.Fprintln(out, dil.F("AND %s (kaynak derlemesi) — son resmi sürüm: %s", updater.Version, info.TagName))
+			return err
+		}
+		_, err = fmt.Fprintln(out, dil.F("AND %s (kaynak derlemesi) — otomatik güncelleme yalnızca resmi sürümlerde çalışır.", updater.Version))
+		return err
+	}
+
+	info, err := guncelleDenetleFn(ctx)
+	if err != nil {
+		return err
+	}
+	if info == nil {
+		_, err = fmt.Fprintln(out, dil.F("AND %s zaten güncel.", updater.Version))
+		return err
+	}
+
+	if _, err := fmt.Fprintln(out, dil.F("Yeni sürüm indiriliyor: %s...", info.TagName)); err != nil {
+		return err
+	}
+	if err := guncelleUygulaFn(ctx, info); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, dil.F("AND %s kuruldu.", info.TagName))
+	return err
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"runtime"
 	"strings"
 	"testing"
@@ -59,11 +60,56 @@ func TestKomutSatiriYardimHerBayragiAnlatir(t *testing.T) {
 		if !bitti {
 			t.Fatalf("%s işlenmedi", bayrak)
 		}
-		for _, b := range []string{"--version", "--lisans", "--ucuncu-taraf", "--help"} {
+		for _, b := range []string{"--version", "--lisans", "--ucuncu-taraf", "--help", "guncelle"} {
 			if !strings.Contains(cikti, b) {
 				t.Errorf("%s çıktısı %s bayrağını anlatmıyor:\n%s", bayrak, b, cikti)
 			}
 		}
+	}
+}
+
+func TestKomutSatiriGuncelle(t *testing.T) {
+	eskiDenetle := guncelleDenetleFn
+	eskiBilgi := guncelleBilgiFn
+	eskiUygula := guncelleUygulaFn
+	eskiImza := guncelleImzaliMi
+	t.Cleanup(func() {
+		guncelleDenetleFn = eskiDenetle
+		guncelleBilgiFn = eskiBilgi
+		guncelleUygulaFn = eskiUygula
+		guncelleImzaliMi = eskiImza
+	})
+
+	// 1) İmzasız kaynak derlemesi: yalnızca son sürümü bildirir, uygula çağrılmaz.
+	uygulaSayisi := 0
+	guncelleImzaliMi = func() bool { return false }
+	guncelleBilgiFn = func(context.Context) (*updater.ReleaseInfo, error) {
+		return &updater.ReleaseInfo{TagName: "v9.9.9"}, nil
+	}
+	guncelleUygulaFn = func(context.Context, *updater.ReleaseInfo) error {
+		uygulaSayisi++
+		return nil
+	}
+	bitti, cikti := komut(t, "guncelle")
+	if !bitti || !strings.Contains(cikti, "v9.9.9") || uygulaSayisi != 0 {
+		t.Fatalf("imzasız derleme yanıtı beklenmedik: bitti=%v uygula=%d cikti=%q", bitti, uygulaSayisi, cikti)
+	}
+
+	// 2) Resmi derleme zaten güncel.
+	guncelleImzaliMi = func() bool { return true }
+	guncelleDenetleFn = func(context.Context) (*updater.ReleaseInfo, error) { return nil, nil }
+	bitti, cikti = komut(t, "update")
+	if !bitti || !strings.Contains(cikti, updater.Version) || uygulaSayisi != 0 {
+		t.Fatalf("güncel yanıtı beklenmedik: bitti=%v uygula=%d cikti=%q", bitti, uygulaSayisi, cikti)
+	}
+
+	// 3) Resmi derlemede yeni sürüm varsa uygulanır.
+	guncelleDenetleFn = func(context.Context) (*updater.ReleaseInfo, error) {
+		return &updater.ReleaseInfo{TagName: "v2.0.0"}, nil
+	}
+	bitti, cikti = komut(t, "guncelle")
+	if !bitti || uygulaSayisi != 1 || !strings.Contains(cikti, "v2.0.0") {
+		t.Fatalf("güncelleme uygulama beklenmedik: bitti=%v uygula=%d cikti=%q", bitti, uygulaSayisi, cikti)
 	}
 }
 

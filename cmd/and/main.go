@@ -49,6 +49,7 @@ import (
 )
 
 func main() {
+	updater.KullaniciKatmaninaGec()
 	if err := run(); err != nil {
 		if konsolGizlendi {
 			// Çift tıklamayla açılan masaüstü kipinde konsol yoktur.

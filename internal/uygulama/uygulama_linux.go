@@ -80,6 +80,22 @@ func linuxDosyaVar(yol string) bool {
 	return err == nil && !b.IsDir()
 }
 
+func linuxYolEslesir(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	duzelt := func(p string) string {
+		if g, err := filepath.EvalSymlinks(p); err == nil {
+			p = g
+		}
+		if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		}
+		return filepath.Clean(p)
+	}
+	return duzelt(a) == duzelt(b)
+}
+
 // Durum, AND'ın Linux masaüstü kurulum ve otomatik başlatma durumunu döner.
 func Durum() DurumBilgisi {
 	d := DurumBilgisi{Destekli: true}
@@ -90,12 +106,9 @@ func Durum() DurumBilgisi {
 	d.Dizin = dizin
 	hedef := filepath.Join(dizin, "and")
 	d.Kurulu = linuxDosyaVar(hedef)
-	if exe, eerr := os.Executable(); eerr == nil {
-		if eAbs, a1 := filepath.Abs(exe); a1 == nil {
-			if hAbs, a2 := filepath.Abs(hedef); a2 == nil {
-				d.KuruluYerden = eAbs == hAbs
-			}
-		}
+	exe, eerr := os.Executable()
+	if eerr == nil && linuxYolEslesir(exe, hedef) {
+		d.KuruluYerden = true
 	}
 	if m, merr := linuxMenuKisayolYolu(); merr == nil {
 		d.BaslatMenuKisayolu = linuxDosyaVar(m)
@@ -105,6 +118,14 @@ func Durum() DurumBilgisi {
 	}
 	if bs, bserr := linuxBaslangicDosyaYolu(); bserr == nil {
 		d.Baslangic = linuxDosyaVar(bs)
+	}
+	sistemKurulu := linuxDosyaVar("/usr/bin/and") && linuxDosyaVar("/usr/share/applications/and.desktop")
+	if sistemKurulu {
+		d.Kurulu = true
+		d.BaslatMenuKisayolu = true
+		if eerr == nil && linuxYolEslesir(exe, "/usr/bin/and") {
+			d.KuruluYerden = true
+		}
 	}
 	return d
 }

@@ -14,10 +14,31 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
+
+var (
+	mevcutExeYolu = os.Executable
+
+	sonGuncelMu  sync.Mutex
+	sonGuncelExe string
+)
+
+func sonGuncelExeAyarla(yol string) {
+	sonGuncelMu.Lock()
+	sonGuncelExe = yol
+	sonGuncelMu.Unlock()
+}
+
+func sonGuncelExeOku() string {
+	sonGuncelMu.Lock()
+	defer sonGuncelMu.Unlock()
+	return sonGuncelExe
+}
 
 var (
 	Version    = "v0.1.0"
@@ -129,12 +150,19 @@ func Apply(ctx context.Context, info *ReleaseInfo) error {
 		}
 	}
 
-	exe, err := os.Executable()
+	exe, err := mevcutExeYolu()
 	if err != nil {
 		return fmt.Errorf("exe yolu alınamadı: %w", err)
 	}
+	if gercek, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+		exe = gercek
+	}
+	hedef, katman, err := guncellemeHedefYolu(exe)
+	if err != nil {
+		return fmt.Errorf("güncelleme hedefi belirlenemedi: %w", err)
+	}
 
-	tmpPath := exe + ".new"
+	tmpPath := hedef + ".new"
 	if err := downloadFile(ctx, dlURL, tmpPath); err != nil {
 		os.Remove(tmpPath)
 		return fmt.Errorf("indirme hatası: %w", err)
@@ -157,18 +185,27 @@ func Apply(ctx context.Context, info *ReleaseInfo) error {
 		return err
 	}
 
-	oldPath := exe + ".old"
-	os.Remove(oldPath)
-	if err := os.Rename(exe, oldPath); err != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("mevcut exe taşınamadı: %w", err)
+	if _, statErr := os.Stat(hedef); statErr == nil {
+		oldPath := hedef + ".old"
+		os.Remove(oldPath)
+		if err := os.Rename(hedef, oldPath); err != nil {
+			os.Remove(tmpPath)
+			return fmt.Errorf("mevcut exe taşınamadı: %w", err)
+		}
+		if err := os.Rename(tmpPath, hedef); err != nil {
+			_ = os.Rename(oldPath, hedef)
+			os.Remove(tmpPath)
+			return fmt.Errorf("yeni exe yerleştirilemedi: %w", err)
+		}
+		go os.Remove(oldPath)
+	} else {
+		if err := os.Rename(tmpPath, hedef); err != nil {
+			os.Remove(tmpPath)
+			return fmt.Errorf("yeni exe yerleştirilemedi: %w", err)
+		}
 	}
-	if err := os.Rename(tmpPath, exe); err != nil {
-		_ = os.Rename(oldPath, exe)
-		os.Remove(tmpPath)
-		return fmt.Errorf("yeni exe yerleştirilemedi: %w", err)
-	}
-	go os.Remove(oldPath)
+	katmanSurumuKaydet(hedef, info.TagName, katman)
+	sonGuncelExeAyarla(hedef)
 	return nil
 }
 
@@ -335,9 +372,13 @@ func sha256File(path string) (string, error) {
 }
 
 func SelfRestart() error {
-	exe, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("updater: exe path: %w", err)
+	exe := sonGuncelExeOku()
+	if exe == "" {
+		var err error
+		exe, err = os.Executable()
+		if err != nil {
+			return fmt.Errorf("updater: exe path: %w", err)
+		}
 	}
 	cmd := exec.Command(exe, restartArgs(os.Args[1:])...)
 	cmd.Stdin = os.Stdin
@@ -384,6 +425,7 @@ func EskiyiTemizle(eklentiler []EklentiHedefi) {
 	for _, h := range eklentiler {
 		temizle(h.ExeYolu)
 	}
+	katmanEskiyiTemizle()
 }
 
 // indirmeDurmaSuresi, bir indirmenin "durdu" sayılması için hiç veri
