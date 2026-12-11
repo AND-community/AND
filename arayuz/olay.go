@@ -17,6 +17,7 @@ const (
 	OlaySekme        = "sekme"
 	OlayDiyalogKapat = "diyalogKapat"
 	OlayGeri         = "geri"
+	OlayZamanlayici  = "zamanlayici"
 )
 
 // Olay, kullanıcının ekranda yaptığı bir şeydir; modele tea.Msg olarak gelir.

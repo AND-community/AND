@@ -32,6 +32,9 @@ const (
 	// tek bir AND düğümüne ulaşan, ötekileri DHT'ye gerek kalmadan bulur.
 	// Konuşmayan eski düğümler yok sayılır.
 	EsDegisimProtokolu = "/and/pex/1.0.0"
+	// EklentiP2PProtokolu, .and ve harici eklentilerin kendi ad alanlarında
+	// eşler arası doğrudan imzalı ileti göndermesi içindir.
+	EklentiP2PProtokolu = "/and/app-p2p/1.0.0"
 )
 
 // Eş keşfi: DHT'deki buluşma anahtarı ve yerel ağdaki mDNS servis etiketi.

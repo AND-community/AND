@@ -7523,5 +7523,47 @@
     "es": "AND se ha cerrado. Puedes cerrar esta ventana.",
     "fr": "AND a été fermé. Vous pouvez fermer cette fenêtre.",
     "ru": "AND закрыт. Вы можете закрыть это окно."
+  },
+  "Uygulama P2P kanalı": {
+    "en": "App P2P channel",
+    "de": "App-P2P-Kanal",
+    "es": "Canal P2P de aplicación",
+    "fr": "Canal P2P d'application",
+    "ru": "P2P-канал приложения"
+  },
+  "Yalnızca kendi uygulama alanında eşlerle şifreli P2P mesajları ve oda yayınları paylaşabilir.": {
+    "en": "Can exchange encrypted P2P messages and room broadcasts with peers only inside its own app namespace.",
+    "de": "Kann verschlüsselte P2P-Nachrichten und Raum-Broadcasts ausschließlich innerhalb des eigenen App-Bereichs austauschen.",
+    "es": "Puede intercambiar mensajes P2P cifrados y transmisiones de sala solo dentro de su propio espacio de aplicación.",
+    "fr": "Peut échanger des messages P2P chiffrés et des diffusions de salon uniquement dans son propre espace applicatif.",
+    "ru": "Может обмениваться зашифрованными P2P-сообщениями и трансляциями комнат с пирами только в собственной области приложения."
+  },
+  "İnternet erişimi (HTTPS)": {
+    "en": "Internet access (HTTPS)",
+    "de": "Internetzugang (HTTPS)",
+    "es": "Acceso a Internet (HTTPS)",
+    "fr": "Accès Internet (HTTPS)",
+    "ru": "Доступ к интернету (HTTPS)"
+  },
+  "Yalnızca manifestinde listelenen alan adlarına güvenli HTTPS isteği gönderebilir.": {
+    "en": "Can send HTTPS requests only to the domains listed in its manifest.",
+    "de": "Darf HTTPS-Anfragen nur an die im Manifest aufgeführten Domains senden.",
+    "es": "Solo puede enviar solicitudes HTTPS a los dominios indicados en su manifiesto.",
+    "fr": "Peut envoyer des requêtes HTTPS uniquement vers les domaines listés dans son manifeste.",
+    "ru": "Может отправлять HTTPS-запросы только к доменам, указанным в манифесте."
+  },
+  "Arka plan zamanlayıcısı": {
+    "en": "Background scheduler",
+    "de": "Hintergrundplaner",
+    "es": "Programador en segundo plano",
+    "fr": "Planificateur d'arrière-plan",
+    "ru": "Фоновый планировщик"
+  },
+  "Ekranı kapalıyken bile belirlenen aralıklarla kısa arka plan görevleri çalıştırabilir.": {
+    "en": "Can run short background tasks at scheduled intervals even while its screen is closed.",
+    "de": "Kann auch bei geschlossenem Bildschirm in festgelegten Abständen kurze Hintergrundaufgaben ausführen.",
+    "es": "Puede ejecutar tareas breves en segundo plano a intervalos programados incluso con su pantalla cerrada.",
+    "fr": "Peut exécuter de courtes tâches en arrière-plan à intervalles réguliers même lorsque son écran est fermé.",
+    "ru": "Может выполнять короткие фоновые задачи по расписанию даже при закрытом экране."
   }
 }

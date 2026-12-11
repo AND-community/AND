@@ -232,6 +232,7 @@ func (u *Uygulama) Calistir(ctx context.Context, c Cekirdek) error {
 	// İzinleri onaylı eklentiler AND açılınca arka planda başlar (bkz.
 	// eklentileriBaslat).
 	go u.eklentileriBaslat(d)
+	go u.zamanlayiciCalistir(ctx, d)
 	go u.bekleyenPaketiHazirla(d)
 	// Kimliğini kurtarma koduyla geri yükleyen yeni bir cihaz (ör. telefon)
 	// görünen adı ve şifreli kimlik dosyasını aynı ağdaki bu cihazdan alır

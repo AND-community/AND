@@ -419,6 +419,27 @@ func sanitizeManifest(m *pluginapi.Manifest) {
 	// Tanınmayan izin adları hiçbir şeye yetki vermez; onay ekranında da
 	// gösterilmesinler diye burada atılır.
 	m.Permissions = pluginapi.BilinenIzinler(m.Permissions)
+	if len(m.Domains) > 0 {
+		temiz := make([]string, 0, min(len(m.Domains), 16))
+		gorulen := map[string]bool{}
+		for _, d := range m.Domains {
+			if t, ok := pluginapi.AlanAdiTemizle(d); ok && !gorulen[t] {
+				gorulen[t] = true
+				temiz = append(temiz, t)
+				if len(temiz) >= 16 {
+					break
+				}
+			}
+		}
+		m.Domains = temiz
+	}
+	if m.ScheduleSeconds <= 0 {
+		m.ScheduleSeconds = 0
+	} else if m.ScheduleSeconds < 60 {
+		m.ScheduleSeconds = 60
+	} else if m.ScheduleSeconds > 86400 {
+		m.ScheduleSeconds = 86400
+	}
 }
 
 func sanitizeManifestText(s string) string {

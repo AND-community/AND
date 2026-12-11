@@ -38,7 +38,10 @@ type Cekirdek struct {
 	// EklentiAnahtari, bir eklentiye yalnızca onaylanan izinleri taşıyan
 	// API anahtarı üretir (bkz. pluginapi.Server.EklentiAnahtari).
 	EklentiAnahtari func(eklenti string, izinler []string) (anahtar string, geriAl func(), err error)
-	Senkron         func() peersync.Status
+	// EklentiKapsami, yeni kurulan bir eklentinin yayıncı alanını ve izinli
+	// HTTPS alan adlarını çalışma anında pluginapi sunucusuna bildirir.
+	EklentiKapsami func(eklenti, yayinci string, alanAdlari []string)
+	Senkron        func() peersync.Status
 	OkunmamisDM     func() int
 	// Uyari, açılışta kullanıcıya gösterilecek bir uyarıdır (ör. veritabanı
 	// onarıldı).

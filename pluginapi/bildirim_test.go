@@ -168,9 +168,9 @@ func TestBildirimIzinVeKaynakSinirlamasi(t *testing.T) {
 		t.Fatalf("bildirim kaldırılmadı: %+v", liste)
 	}
 
-	// APIVersion 4 olmalı.
+	// APIVersion güncel sabit ile eşleşmeli.
 	v, err := hava.APIVersion()
-	if err != nil || v != 4 {
-		t.Fatalf("APIVersion=4 beklenirdi, gelen: %d (%v)", v, err)
+	if err != nil || v != APIVersion {
+		t.Fatalf("APIVersion=%d beklenirdi, gelen: %d (%v)", APIVersion, v, err)
 	}
 }

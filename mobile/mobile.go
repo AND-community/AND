@@ -42,7 +42,9 @@ import (
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/dmmgr"
 	"github.com/lucian95511/and/internal/dosya"
+	"github.com/lucian95511/and/internal/eklentip2p"
 	"github.com/lucian95511/and/internal/filemgr"
+	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/guvenli"
 	"github.com/lucian95511/and/internal/masaustu"
@@ -584,6 +586,20 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	)
 	apiSrv.HariciKapat()
 	apiSrv.ImzalayiciAyarla(func(veri []byte) []byte { return ed25519.Sign(id.PrivateKey(), veri) })
+	eklentiP2P := eklentip2p.Yeni(d.ctx, node.Host, ps, id)
+	defer eklentiP2P.Close()
+	apiSrv.EklentiP2PAyarla(eklentiP2P)
+	kurulumlar := pluginmgr.Kurulumlar(d.dir)
+	for _, p := range eklentiler {
+		yayinci := "resmi"
+		if p.Harici {
+			yayinci = ""
+			if k, ok := kurulumlar[p.Name()]; ok && k.YayinciAnahtari != "" {
+				yayinci = pluginmgr.AnahtarParmakIzi(k.YayinciAnahtari)
+			}
+		}
+		apiSrv.EklentiKapsamiAyarla(p.Name(), yayinci, p.Manifest.Domains)
+	}
 	apiSrv.BildirimMerkeziAyarla(&mobilBildirim{
 		merkez:     bildirimMerkezi,
 		eklentiler: katalog,
@@ -612,6 +628,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		ResmiGomulu:       katalog,
 		APIAdresi:         apiAddr,
 		EklentiAnahtari:   apiSrv.EklentiAnahtari,
+		EklentiKapsami:    apiSrv.EklentiKapsamiAyarla,
 		Senkron:           senkron.Status,
 		OkunmamisDM:       dmBroker.OkunmamisSayisi,
 		Kurucu:            isFounder,

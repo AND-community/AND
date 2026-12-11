@@ -54,6 +54,12 @@ type Manifest struct {
 	// HTTPS indirme adresidir (eklenti güncellemeleri mevcut imza anahtarı
 	// sabitlemesi / TOFU ile doğrulanır).
 	UpdateURL string `json:"update_url,omitempty"`
+	// Domains, "network" iznine sahip eklentinin HTTPS isteği gönderebileceği
+	// izinli alan adları listesidir (ör. ["api.open-meteo.com"]).
+	Domains []string `json:"domains,omitempty"`
+	// ScheduleSeconds, "background" iznine sahip eklentinin arka planda
+	// periyodik uyandırılma aralığıdır (saniye; en az 60, en fazla 86400).
+	ScheduleSeconds int `json:"schedule_seconds,omitempty"`
 }
 
 type IdentityInfo struct {
@@ -604,9 +610,19 @@ type Server struct {
 	imzalayici func([]byte) []byte
 	// bildirim, AND'ın bildirim merkezidir (bkz. bildirim.go, BildirimMerkeziAyarla).
 	bildirim NotificationBackend
+	// p2p, uygulamaya özel izole P2P kanalı arka ucudur (bkz. p2p.go).
+	p2p AppP2PBackend
+	// kapsamlar, eklenti başına yayıncı P2P alanı ve izinli HTTPS alan adlarıdır.
+	kapsamMu  sync.RWMutex
+	kapsamlar map[string]eklentiKapsam
+	// kvMu, eklenti başına izole KV JSON dosyalarını korur.
+	kvMu sync.Mutex
 	// hariciKapali, AND_ENABLE_EXTERNAL_API açık olsa bile harici dinleyicinin
 	// açılmamasıdır (bkz. HariciKapat).
 	hariciKapali bool
+
+	netClient    *http.Client
+	netIPKontrol func(net.IP) bool
 
 	// Yerel hız sınırlayıcılar — yalnızca pluginapi ÜZERİNDEN (eklenti ya
 	// da harici dinleyici) gelen çağrılara uygulanır, AND'ın kendi TUI'sini
@@ -622,6 +638,8 @@ type Server struct {
 	dmLimiter     *localActionLimiter // dm/send
 	fileLimiter   *localActionLimiter // file/send
 	notifyLimiter *localActionLimiter // notify
+	p2pLimiter    *localActionLimiter // p2p/publish, p2p/send
+	netLimiter    *localActionLimiter // net/fetch
 }
 
 // site may be nil (e.g. a minimal test server) — every site handler
@@ -635,6 +653,8 @@ func NewServer(id IdentityBackend, f ForumBackend, site SiteBackend, dm DMBacken
 		dmLimiter:     newLocalActionLimiter(dmActionLimit, localActionsWindow),
 		fileLimiter:   newLocalActionLimiter(fileActionLimit, localActionsWindow),
 		notifyLimiter: newLocalActionLimiter(notifyActionLimit, localActionsWindow),
+		p2pLimiter:    newLocalActionLimiter(30, localActionsWindow),
+		netLimiter:    newLocalActionLimiter(30, localActionsWindow),
 	}
 }
 
@@ -736,6 +756,17 @@ func (s *Server) routeTable() []route {
 		{pattern: "/api/v1/notifications", handler: onlyMethod(http.MethodGet, s.getNotifications), allowExternal: true, izin: IzinBildirim},
 		{pattern: "/api/v1/notifications/read", handler: onlyMethod(http.MethodPost, s.postNotificationRead), allowExternal: true, izin: IzinBildirim},
 		{pattern: "/api/v1/notifications/dismiss", handler: onlyMethod(http.MethodPost, s.postNotificationDismiss), allowExternal: true, izin: IzinBildirim},
+		{pattern: "/api/v1/kv/get", handler: onlyMethod(http.MethodGet, s.getKV), allowExternal: false, izin: IzinTemel},
+		{pattern: "/api/v1/kv/set", handler: onlyMethod(http.MethodPost, s.postKVSet), allowExternal: false, izin: IzinTemel},
+		{pattern: "/api/v1/kv/delete", handler: onlyMethod(http.MethodPost, s.postKVDelete), allowExternal: false, izin: IzinTemel},
+		{pattern: "/api/v1/kv/list", handler: onlyMethod(http.MethodGet, s.getKVList), allowExternal: false, izin: IzinTemel},
+		{pattern: "/api/v1/p2p/join", handler: onlyMethod(http.MethodPost, s.postP2PJoin), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/p2p/leave", handler: onlyMethod(http.MethodPost, s.postP2PLeave), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/p2p/publish", handler: onlyMethod(http.MethodPost, rateLimited(s.p2pLimiter, s.postP2PPublish)), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/p2p/send", handler: onlyMethod(http.MethodPost, rateLimited(s.p2pLimiter, s.postP2PSend)), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/p2p/poll", handler: onlyMethod(http.MethodGet, s.getP2PPoll), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/p2p/channels", handler: onlyMethod(http.MethodGet, s.getP2PChannels), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/net/fetch", handler: onlyMethod(http.MethodPost, rateLimited(s.netLimiter, s.postNetFetch)), allowExternal: false, izin: IzinAg},
 	}
 }
 

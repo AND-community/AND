@@ -374,6 +374,9 @@ func (u *Uygulama) paketOnayla(w http.ResponseWriter, r *http.Request, d *cekird
 	d.eklentiler = append(d.eklentiler, *yeni)
 	_ = pluginmgr.SaveState(d.eklentiler, u.dir)
 	d.mu.Unlock()
+	if d.EklentiKapsami != nil {
+		d.EklentiKapsami(yeni.Name(), pluginmgr.AnahtarParmakIzi(k.YayinciAnahtari), yeni.Manifest.Domains)
+	}
 
 	menu := d.menuEklentileri()
 	u.yayin.gonder("menu", menu)

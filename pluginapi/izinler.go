@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/lucian95511/and/dil"
@@ -20,7 +22,9 @@ import (
 //	2: izin modeli ve /api/v1/version
 //	3: imza izni ve POST /api/v1/sign (bkz. imza.go)
 //	4: bildirim izni ve /api/v1/notify, /api/v1/notifications* (bkz. bildirim.go)
-const APIVersion = 4
+//	5: izole KV (/api/v1/kv/*), uygulama P2P kanalı (/api/v1/p2p/*),
+//	   alan adı izinli HTTPS vekili (/api/v1/net/fetch) ve arka plan zamanlayıcısı
+const APIVersion = 5
 
 // Eklenti izinleri. Her uç nokta routeTable'da bunlardan birini taşır.
 // IzinTemel herkese açık okumalardır (kimlik, eşler, forum ve site içeriği,
@@ -36,6 +40,9 @@ const (
 	IzinTema       = "theme"
 	IzinImza       = "sign"
 	IzinBildirim   = "notify"
+	IzinP2PKanal   = "p2p"
+	IzinAg         = "network"
+	IzinArkaPlan   = "background"
 )
 
 // IzinBilgisi, onay ekranında bir iznin kullanıcıya nasıl anlatılacağıdır.
@@ -57,6 +64,9 @@ var IzinBilgileri = []IzinBilgisi{
 	{IzinTema, dil.K("Tema"), dil.K("AND'ın renk temasını değiştirebilir.")},
 	{IzinImza, dil.K("Kimliğinle imzalama"), dil.K("Kendi verilerini (ör. DeltaX kayıtları) senin kimliğinle imzalayabilir. Bu imzalar AND'ın kendi mesajlarının yerine geçemez.")},
 	{IzinBildirim, dil.K("Bildirimler"), dil.K("AND'ın bildirim merkezine bildirim gönderebilir ve kendi bildirimlerini yönetebilir.")},
+	{IzinP2PKanal, dil.K("Uygulama P2P kanalı"), dil.K("Yalnızca kendi uygulama alanında eşlerle şifreli P2P mesajları ve oda yayınları paylaşabilir.")},
+	{IzinAg, dil.K("İnternet erişimi (HTTPS)"), dil.K("Yalnızca manifestinde listelenen alan adlarına güvenli HTTPS isteği gönderebilir.")},
+	{IzinArkaPlan, dil.K("Arka plan zamanlayıcısı"), dil.K("Ekranı kapalıyken bile belirlenen aralıklarla kısa arka plan görevleri çalıştırabilir.")},
 }
 
 // IzinBul, adı verilen iznin bilgisini döndürür.
@@ -67,6 +77,67 @@ func IzinBul(ad string) (IzinBilgisi, bool) {
 		}
 	}
 	return IzinBilgisi{}, false
+}
+
+type eklentiKapsam struct {
+	yayinci    string
+	alanAdlari map[string]bool
+}
+
+// AlanAdiTemizle, manifest'teki bir alan adını (scheme/port/path/IP/joker
+// olmadan yalnızca geçerli DNS ana bilgisayar adı) doğrular ve küçük harfe
+// çevirir.
+func AlanAdiTemizle(ham string) (string, bool) {
+	h := strings.ToLower(strings.TrimSpace(ham))
+	if h == "" || len(h) > 253 || strings.HasPrefix(h, ".") || strings.HasSuffix(h, ".") {
+		return "", false
+	}
+	if strings.ContainsAny(h, "/\\:?#@* \t\r\n") || net.ParseIP(h) != nil || !strings.Contains(h, ".") {
+		return "", false
+	}
+	etiketler := strings.Split(h, ".")
+	for _, et := range etiketler {
+		if len(et) == 0 || len(et) > 63 || et[0] == '-' || et[len(et)-1] == '-' {
+			return "", false
+		}
+		for i := 0; i < len(et); i++ {
+			c := et[i]
+			if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+				return "", false
+			}
+		}
+	}
+	return h, true
+}
+
+// EklentiKapsamiAyarla, eklentinin izole P2P yayıncı alanını ve manifest'te
+// beyan edilen izinli HTTPS alan adlarını kaydeder.
+func (s *Server) EklentiKapsamiAyarla(eklenti, yayinci string, alanAdlari []string) {
+	ad := strings.TrimSpace(eklenti)
+	if s == nil || ad == "" {
+		return
+	}
+	temizAlanlar := make(map[string]bool, len(alanAdlari))
+	for _, ham := range alanAdlari {
+		if t, ok := AlanAdiTemizle(ham); ok {
+			temizAlanlar[t] = true
+		}
+	}
+	s.kapsamMu.Lock()
+	defer s.kapsamMu.Unlock()
+	if s.kapsamlar == nil {
+		s.kapsamlar = map[string]eklentiKapsam{}
+	}
+	s.kapsamlar[ad] = eklentiKapsam{
+		yayinci:    strings.TrimSpace(yayinci),
+		alanAdlari: temizAlanlar,
+	}
+}
+
+func (s *Server) eklentiKapsami(eklenti string) eklentiKapsam {
+	s.kapsamMu.RLock()
+	defer s.kapsamMu.RUnlock()
+	return s.kapsamlar[eklenti]
 }
 
 // BilinenIzinler, istenen'deki tanınan izinleri tekrarsız ve IzinBilgileri

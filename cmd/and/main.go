@@ -27,6 +27,7 @@ import (
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/dmmgr"
 	"github.com/lucian95511/and/internal/dosya"
+	"github.com/lucian95511/and/internal/eklentip2p"
 	"github.com/lucian95511/and/internal/filemgr"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/guvenli"
@@ -551,6 +552,9 @@ func run() error {
 	// Eklenti imzaları (IzinImza): pluginapi veriyi alan ayırıcıyla sarar,
 	// bu yüzden AND'ın kendi imzalı mesajlarıyla karışmaz (bkz. imza.go).
 	apiSrv.ImzalayiciAyarla(func(veri []byte) []byte { return ed25519.Sign(id.PrivateKey(), veri) })
+	eklentiP2P := eklentip2p.Yeni(ctx, node.Host, ps, id)
+	defer zamanliKapat("eklenti p2p", 500*time.Millisecond, func() error { eklentiP2P.Close(); return nil })
+	apiSrv.EklentiP2PAyarla(eklentiP2P)
 	// Start'ın döndürdüğü tam yetkili ana anahtar eklentilere verilmez: her
 	// eklenti başlatılırken yalnızca kullanıcının onayladığı izinleri taşıyan
 	// kendi anahtarını alır (bkz. tui.EklentiAnahtari).
@@ -565,6 +569,17 @@ func run() error {
 	}
 
 	plugins := pluginmgr.DiscoverWithState(dir)
+	kurulumlar := pluginmgr.Kurulumlar(dir)
+	for _, p := range plugins {
+		yayinci := "resmi"
+		if p.Harici {
+			yayinci = ""
+			if k, ok := kurulumlar[p.Name()]; ok && k.YayinciAnahtari != "" {
+				yayinci = pluginmgr.AnahtarParmakIzi(k.YayinciAnahtari)
+			}
+		}
+		apiSrv.EklentiKapsamiAyarla(p.Name(), yayinci, p.Manifest.Domains)
+	}
 	hedefler := eklentiHedefleri(plugins)
 	updater.EskiyiTemizle(hedefler)
 	bildirimMerkezi := bildirim.Yeni(dir)
@@ -719,7 +734,7 @@ func run() error {
 		err = masaustu.Calistir(ctx, masaustuCekirdegi{
 			Kimlik: id, Dugum: node, Forum: forumStore, Profil: profileStore,
 			Bildirim:   bildirimMerkezi,
-			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari,
+			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari, EklentiKapsami: apiSrv.EklentiKapsamiAyarla,
 			Senkron: senkron.Status, OkunmamisDM: dmBroker.OkunmamisSayisi,
 			Uyari: tui.BaslangicUyarisi, Kurucu: isFounder, Guncelleme: updateCh, GuncellemeDenetim: guncellemeYonetimi, Tema: themeCh,
 			Harici: tui.HariciBaglanti, WebGiris: webGiris, WebGirisSema: webGirisSema,

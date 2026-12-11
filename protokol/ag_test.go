@@ -21,6 +21,7 @@ func TestAgSabitleriDegismez(t *testing.T) {
 		"DosyaProtokolu":         {DosyaProtokolu, "/and/file/2.0.0"},
 		"AramaProtokolu":         {AramaProtokolu, "/and-arama-motoru/1.0.0"},
 		"EsDegisimProtokolu":     {EsDegisimProtokolu, "/and/pex/1.0.0"},
+		"EklentiP2PProtokolu":    {EklentiP2PProtokolu, "/and/app-p2p/1.0.0"},
 		"Rendezvous":             {Rendezvous, "and-community/1.0.0"},
 		"MDNSEtiketi":            {MDNSEtiketi, "and-community-mdns"},
 		"DeltaXOnEki":            {DeltaXOnEki, "AND-PROJEAG/"},
