@@ -244,3 +244,36 @@ func TestIskeletWasm_UctanUca(t *testing.T) {
 		t.Fatalf("WASM paketi beklenmedik: Wasm=%v Name=%s", p.Wasm, p.Manifest.Name)
 	}
 }
+
+func TestOlustur_CokluDilVeWebUI(t *testing.T) {
+	for _, tc := range []struct {
+		dil      string
+		dosyalar []string
+	}{
+		{"rust", []string{"Cargo.toml", "src/main.rs", "README.md", "assets/ui/index.html", "plugin.json"}},
+		{"ts", []string{"package.json", "assembly/index.ts", "README.md", "assets/ui/index.html", "plugin.json"}},
+		{"c", []string{"main.c", "Makefile", "README.md", "assets/ui/index.html", "plugin.json"}},
+	} {
+		hedef := filepath.Join(t.TempDir(), "app_"+tc.dil)
+		yazilan, err := Olustur(hedef, Secenekler{Ad: "app_" + tc.dil, Dil: tc.dil, WebUI: true})
+		if err != nil {
+			t.Fatalf("%s Olustur = %v", tc.dil, err)
+		}
+		if len(yazilan) != len(tc.dosyalar) {
+			t.Fatalf("%s yazılan = %v, beklenen %v", tc.dil, yazilan, tc.dosyalar)
+		}
+		for _, f := range tc.dosyalar {
+			if _, err := os.Stat(filepath.Join(hedef, filepath.FromSlash(f))); err != nil {
+				t.Errorf("%s eksik dosya %s: %v", tc.dil, f, err)
+			}
+		}
+		var m pluginapi.Manifest
+		raw, _ := os.ReadFile(filepath.Join(hedef, "plugin.json"))
+		if err := json.Unmarshal(raw, &m); err != nil || m.WebUI != "index.html" || m.UI != 3 {
+			t.Fatalf("%s manifest = %+v (%v)", tc.dil, m, err)
+		}
+	}
+	if _, err := Olustur(filepath.Join(t.TempDir(), "bad"), Secenekler{Ad: "bad", Dil: "cobol"}); err == nil {
+		t.Fatal("bilinmeyen dil reddedilmeliydi")
+	}
+}

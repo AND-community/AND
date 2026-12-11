@@ -42,8 +42,10 @@ import (
 	"github.com/lucian95511/and/internal/storage"
 	"github.com/lucian95511/and/internal/tui"
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/vitrin"
 	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
+	"github.com/lucian95511/and/protokol"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/multiformats/go-multiaddr"
@@ -412,6 +414,19 @@ func run() error {
 	}
 	arka.Git("profil", func() { profileStore.Run(ctx) })
 
+	vitrinTopic, err := network.JoinTopic(ps, node.Host, protokol.VitrinKonusu)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "vitrin topic:", err)
+		vitrinTopic = nil
+	} else {
+		defer zamanliKapat("vitrin konusu", 500*time.Millisecond, func() error { vitrinTopic.Close(); return nil })
+	}
+	vitrinMagaza, err := vitrin.Yeni(id, vitrinTopic, node.Host, forumStore.DB())
+	if err != nil {
+		return fmt.Errorf("init vitrin: %w", err)
+	}
+	arka.Git("vitrin", func() { vitrinMagaza.Calistir(ctx) })
+
 	// Kendi profilimizi (varsa) her başlangıçta bir kez yeniden yayınla —
 	// profil güncellemelerinin forum konuları gibi bir sync protokolü yoktur,
 	// bu yüzden yeni bağlanan bir peer'ın bunu görebilmesi ancak canlı bir
@@ -732,7 +747,7 @@ func run() error {
 
 	if masaustu != nil {
 		err = masaustu.Calistir(ctx, masaustuCekirdegi{
-			Kimlik: id, Dugum: node, Forum: forumStore, Profil: profileStore,
+			Kimlik: id, Dugum: node, Forum: forumStore, Profil: profileStore, Vitrin: vitrinMagaza,
 			Bildirim:   bildirimMerkezi,
 			Eklentiler: plugins, APIAdresi: apiAddr, EklentiAnahtari: eklentiAnahtari, EklentiKapsami: apiSrv.EklentiKapsamiAyarla,
 			Senkron: senkron.Status, OkunmamisDM: dmBroker.OkunmamisSayisi,

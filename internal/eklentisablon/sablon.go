@@ -33,7 +33,7 @@ const GoSurumu = "1.26.4"
 // ANDModulu, AND'ın Go modül yoludur.
 const ANDModulu = "github.com/lucian95511/and"
 
-//go:embed sablon sablon_wasm
+//go:embed sablon sablon_wasm sablon_rust sablon_ts sablon_c sablon_webui
 var sablonlar embed.FS
 
 // dosyalar, iskeletin dosyalarıdır: şablon adı → oluşturulacak dosya.
@@ -58,6 +58,24 @@ var wasmDosyalar = []struct{ sablon, hedef string }{
 	{"gitignore.tmpl", ".gitignore"},
 }
 
+var rustDosyalar = []struct{ sablon, hedef string }{
+	{"Cargo.toml.tmpl", "Cargo.toml"},
+	{"src/main.rs.tmpl", "src/main.rs"},
+	{"README.md.tmpl", "README.md"},
+}
+
+var tsDosyalar = []struct{ sablon, hedef string }{
+	{"package.json.tmpl", "package.json"},
+	{"assembly/index.ts.tmpl", "assembly/index.ts"},
+	{"README.md.tmpl", "README.md"},
+}
+
+var cDosyalar = []struct{ sablon, hedef string }{
+	{"main.c.tmpl", "main.c"},
+	{"Makefile.tmpl", "Makefile"},
+	{"README.md.tmpl", "README.md"},
+}
+
 // Secenekler, oluşturulacak eklentinin bilgileridir.
 type Secenekler struct {
 	// Ad, manifest'teki name ve programın adıdır (and-plugin-<Ad>).
@@ -74,6 +92,11 @@ type Secenekler struct {
 	// Wasm, tüm platformlarda (Windows, Linux, macOS, Android) çalışan
 	// taşınabilir .and WebAssembly eklenti iskeleti oluşturur.
 	Wasm bool
+	// Dil, eklenti programlama dilidir: "go" (varsayılan), "rust", "ts", "c".
+	// Go dışındaki diller doğrudan taşınabilir .and (WASI) paketi hedefler.
+	Dil string
+	// WebUI, pakette izole assets/ui/index.html başlangıç arayüzü oluşturur.
+	WebUI bool
 }
 
 var modulDeseni = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~/-]*[A-Za-z0-9]$|^[A-Za-z0-9]$`)
@@ -101,6 +124,20 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 		s.ANDKaynak = filepath.ToSlash(mutlak)
 	}
 
+	dilKodu := strings.ToLower(strings.TrimSpace(s.Dil))
+	if dilKodu == "" {
+		dilKodu = "go"
+	}
+	switch dilKodu {
+	case "go", "rust", "ts", "c":
+	default:
+		return nil, errors.New(dil.F("desteklenmeyen eklenti dili %q (go, rust, ts, c)", s.Dil))
+	}
+	if dilKodu != "go" {
+		s.Wasm = true
+	}
+	s.Dil = dilKodu
+
 	if girdiler, err := os.ReadDir(hedef); err == nil && len(girdiler) > 0 {
 		return nil, errors.New(dil.F("%s boş değil; yeni eklenti boş ya da olmayan bir klasöre oluşturulur", hedef))
 	}
@@ -115,7 +152,17 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 
 	kokKlasor := "sablon"
 	secilenDosyalar := dosyalar
-	if s.Wasm {
+	switch {
+	case s.Dil == "rust":
+		kokKlasor = "sablon_rust"
+		secilenDosyalar = rustDosyalar
+	case s.Dil == "ts":
+		kokKlasor = "sablon_ts"
+		secilenDosyalar = tsDosyalar
+	case s.Dil == "c":
+		kokKlasor = "sablon_c"
+		secilenDosyalar = cDosyalar
+	case s.Wasm:
 		kokKlasor = "sablon_wasm"
 		secilenDosyalar = wasmDosyalar
 	}
@@ -126,7 +173,11 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 		if err != nil {
 			return yazilan, err
 		}
-		if err := os.WriteFile(filepath.Join(hedef, d.hedef), icerik, 0o644); err != nil {
+		tam := filepath.Join(hedef, filepath.FromSlash(d.hedef))
+		if err := os.MkdirAll(filepath.Dir(tam), 0o755); err != nil {
+			return yazilan, err
+		}
+		if err := os.WriteFile(tam, icerik, 0o644); err != nil {
 			return yazilan, err
 		}
 		yazilan = append(yazilan, d.hedef)
@@ -136,6 +187,23 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 	if s.Wasm {
 		uiSurum = 1
 	}
+	webUIYol := ""
+	if s.WebUI {
+		uiSurum = 3
+		webUIYol = "index.html"
+		icerik, err := isleKlasor("sablon_webui", "index.html.tmpl", veri)
+		if err != nil {
+			return yazilan, err
+		}
+		uiTam := filepath.Join(hedef, "assets", "ui", "index.html")
+		if err := os.MkdirAll(filepath.Dir(uiTam), 0o755); err != nil {
+			return yazilan, err
+		}
+		if err := os.WriteFile(uiTam, icerik, 0o644); err != nil {
+			return yazilan, err
+		}
+		yazilan = append(yazilan, "assets/ui/index.html")
+	}
 	manifest, err := json.MarshalIndent(struct {
 		pluginapi.Manifest
 		// Permissions boşken de yazılsın: yazar nereye ekleyeceğini görsün.
@@ -144,6 +212,7 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 		Manifest: pluginapi.Manifest{
 			Name: s.Ad, Label: s.Etiket, Version: "0.1.0", Author: s.Yazar, MinAPI: pluginapi.APIVersion,
 			UI:          uiSurum,
+			WebUI:       webUIYol,
 			Category:    pluginapi.KategoriArac,
 			Description: dil.T("Kimliğini, bağlı AND düğümlerini ve genel sohbeti gösteren bir AND eklentisi."),
 		},

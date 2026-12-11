@@ -1,0 +1,56 @@
+// [[.Etiket]] — Rust ile yazılmış taşınabilir (.and / WASI) AND eklentisi.
+use std::io::{self, BufRead, Write};
+
+#[cfg(target_arch = "wasm32")]
+#[link(wasm_import_module = "and")]
+extern "C" {
+    fn api_cagir(req_ptr: u32, req_len: u32) -> i32;
+    fn api_oku(buf_ptr: u32, buf_len: u32) -> i32;
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+unsafe fn api_cagir(_req_ptr: u32, _req_len: u32) -> i32 { -1 }
+
+#[cfg(not(target_arch = "wasm32"))]
+unsafe fn api_oku(_buf_ptr: u32, _buf_len: u32) -> i32 { -1 }
+
+fn gonder(satir: &str) {
+    let mut out = io::stdout().lock();
+    let _ = out.write_all(satir.as_bytes());
+    let _ = out.write_all(b"\n");
+    let _ = out.flush();
+}
+
+fn kimlik_ozeti() -> String {
+    let req = br#"{"method":"GET","path":"/api/v1/identity","body":""}"#;
+    let n = unsafe { api_cagir(req.as_ptr() as u32, req.len() as u32) };
+    if n <= 0 {
+        return "AND API yanıtı alınamadı".to_string();
+    }
+    let mut buf = vec![0u8; n as usize];
+    let ok = unsafe { api_oku(buf.as_mut_ptr() as u32, buf.len() as u32) };
+    if ok <= 0 {
+        return "AND API okunamadı".to_string();
+    }
+    String::from_utf8_lossy(&buf[..ok as usize]).to_string()
+}
+
+fn ekrani_ciz() {
+    let bilgi = kimlik_ozeti().replace('"', "\\\"");
+    gonder(&format!(
+        r#"{{"tur":"ekran","ekran":{{"baslik":{},"altBaslik":"Rust WASI .and eklentisi","araclar":[{{"tur":"dugme","id":"yenile","metin":"Yenile","varyant":"birincil"}}],"govde":{{"tur":"kart","cocuklar":[{{"tur":"metin","metin":"{}"}}]}}}}}}"#,
+        [[printf "%q" .Etiket]],
+        bilgi
+    ));
+}
+
+fn main() {
+    let stdin = io::stdin();
+    for line in stdin.lock().lines().map_while(Result::ok) {
+        if line.contains(r#""tur":"merhaba""#) || line.contains(r#""yenile""#) {
+            ekrani_ciz();
+        } else if line.contains(r#""tur":"webMesaj""#) {
+            gonder(r#"{"tur":"webMesaj","veri":{"durum":"ok","kaynak":"rust"}}"#);
+        }
+    }
+}

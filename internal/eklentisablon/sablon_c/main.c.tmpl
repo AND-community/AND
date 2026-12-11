@@ -1,0 +1,47 @@
+/* [[.Etiket]] — C99 WASI .and eklentisi */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef __wasm__
+__attribute__((import_module("and"), import_name("api_cagir")))
+extern int32_t and_api_cagir(uint32_t req_ptr, uint32_t req_len);
+
+__attribute__((import_module("and"), import_name("api_oku")))
+extern int32_t and_api_oku(uint32_t buf_ptr, uint32_t buf_len);
+#else
+static int32_t and_api_cagir(uint32_t a, uint32_t b) { (void)a; (void)b; return -1; }
+static int32_t and_api_oku(uint32_t a, uint32_t b) { (void)a; (void)b; return -1; }
+#endif
+
+static void ekrani_ciz(void) {
+    const char *req = "{\"method\":\"GET\",\"path\":\"/api/v1/identity\",\"body\":\"\"}";
+    int32_t n = and_api_cagir((uint32_t)(uintptr_t)req, (uint32_t)strlen(req));
+    if (n > 0) {
+        char *buf = (char *)malloc((size_t)n + 1);
+        if (buf) {
+            int32_t ok = and_api_oku((uint32_t)(uintptr_t)buf, (uint32_t)n);
+            if (ok > 0) {
+                buf[ok] = '\0';
+            }
+            free(buf);
+        }
+    }
+    printf("{\"tur\":\"ekran\",\"ekran\":{\"baslik\":%s,\"altBaslik\":\"C WASI .and\",\"araclar\":[{\"tur\":\"dugme\",\"id\":\"yenile\",\"metin\":\"Yenile\",\"varyant\":\"birincil\"}],\"govde\":{\"tur\":\"metin\",\"metin\":\"C WebAssembly eklentisi calisiyor.\"}}}\n",
+           [[printf "%q" .Etiket]]);
+    fflush(stdout);
+}
+
+int main(void) {
+    char satir[8192];
+    while (fgets(satir, sizeof(satir), stdin) != NULL) {
+        if (strstr(satir, "\"merhaba\"") != NULL || strstr(satir, "\"yenile\"") != NULL) {
+            ekrani_ciz();
+        } else if (strstr(satir, "\"webMesaj\"") != NULL) {
+            printf("{\"tur\":\"webMesaj\",\"veri\":{\"durum\":\"ok\",\"kaynak\":\"c\"}}\n");
+            fflush(stdout);
+        }
+    }
+    return 0;
+}

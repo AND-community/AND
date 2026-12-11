@@ -1,0 +1,2 @@
+plugin.wasm: main.c
+	clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c

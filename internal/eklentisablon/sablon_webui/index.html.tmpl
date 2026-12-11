@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>[[.Etiket]]</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--zemin, #0f1115);
+      color: var(--yazi, #e6e9ef);
+    }
+    .kart {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 18px;
+      border-radius: 12px;
+      background: var(--yuzey-1, #171a21);
+      border: 1px solid var(--cizgi, #2a2f3a);
+    }
+    h1 { margin: 0 0 6px; font-size: 18px; }
+    p { margin: 0 0 14px; color: var(--yazi-2, #9aa4b2); font-size: 14px; }
+    .satir { display: flex; gap: 10px; flex-wrap: wrap; }
+    button {
+      padding: 9px 14px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--vurgu, #5865f2);
+      color: var(--vurgu-yazi, #ffffff);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    pre {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--yuzey-2, #111318);
+      overflow-x: auto;
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="kart">
+    <h1>[[.Etiket]]</h1>
+    <p>Bu arayüz sandbox="allow-scripts" altında izole çalışır ve plugin.wasm ile yalnızca window.AND köprüsü üzerinden haberleşir.</p>
+    <div class="satir">
+      <button id="ping">Eklentiye Ping Gönder</button>
+      <button id="dosya">Dosya Seç (AND Aracılı)</button>
+    </div>
+    <pre id="cikti">Hazır…</pre>
+  </div>
+  <script src="_and/sdk.js"></script>
+  <script>
+    const cikti = document.getElementById("cikti");
+    window.AND.onMessage((msg) => {
+      cikti.textContent = JSON.stringify(msg, null, 2);
+    });
+    document.getElementById("ping").addEventListener("click", () => {
+      window.AND.send({ olay: "ping", zaman: Date.now() });
+    });
+    document.getElementById("dosya").addEventListener("click", async () => {
+      const f = await window.AND.openFile({ title: "Bir dosya seç", accept: ".txt,.json,.md" });
+      if (!f || f.iptal) {
+        window.AND.notify("Dosya seçimi iptal edildi.", "bilgi");
+        return;
+      }
+      cikti.textContent = "Seçilen: " + f.ad + " (" + f.boyut + " bayt)";
+    });
+  </script>
+</body>
+</html>

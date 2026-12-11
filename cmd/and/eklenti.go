@@ -37,6 +37,7 @@ type eklentiBayraklari struct {
 	konum           []string
 	evet            bool
 	wasm            bool
+	webui           bool
 	veri            bool
 	anahtarDegisimi bool
 	cikti           string
@@ -46,6 +47,7 @@ type eklentiBayraklari struct {
 	and             string
 	yazar           string
 	etiket          string
+	dil             string
 }
 
 // eklentiArgumanlari, bayrakları konumlu argümanlardan ayırır; bayraklar
@@ -55,6 +57,7 @@ func eklentiArgumanlari(args []string) (eklentiBayraklari, error) {
 	degerli := map[string]*string{
 		"--sha256": &b.sha256, "--modul": &b.modul, "--module": &b.modul,
 		"--and": &b.and, "--yazar": &b.yazar, "--author": &b.yazar, "--etiket": &b.etiket, "--label": &b.etiket,
+		"--dil": &b.dil, "--lang": &b.dil,
 		"-o": &b.cikti, "--cikti": &b.cikti, "--çıktı": &b.cikti, "--out": &b.cikti,
 		"--imzala": &b.imzala, "--sign": &b.imzala,
 	}
@@ -74,6 +77,10 @@ func eklentiArgumanlari(args []string) (eklentiBayraklari, error) {
 			b.evet = true
 			continue
 		case "--wasm":
+			b.wasm = true
+			continue
+		case "--webui":
+			b.webui = true
 			b.wasm = true
 			continue
 		case "--veri", "--data":
@@ -209,6 +216,8 @@ func eklentiYardimi() string {
 		satir(k("dogrula", kaynakYeri()), dil.T("bir paketi kurmadan denetler")),
 		satir(k("yeni", yer(dil.T("ad")), "["+dil.T("klasör")+"]"), dil.T("yeni bir eklenti projesi oluşturur")),
 		satir("    --wasm", dil.T("tüm işletim sistemlerinde ve mobilde çalışan .and iskeleti kurar")),
+		satir("    --dil, --lang go|rust|ts|c", dil.T("eklenti dilini seçer (Go dışındakiler .and/WASI üretir)")),
+		satir("    --webui", dil.T("assets/ui/index.html korumalı Web UI başlangıç şablonu ekler")),
 		satir("    --modul "+yer(dil.T("yol")), dil.F("Go modül yolu (varsayılan %s)", "example.com/"+yer(dil.T("ad")))),
 		satir("    --and "+yer(dil.T("klasör")), dil.T("AND'ın yerel bir kopyasına karşı geliştir")),
 		satir("    --yazar "+yer(dil.T("ad"))+", --etiket "+yer(dil.T("ad")), dil.T("manifest'teki yazar ve menüde görünen ad")),
@@ -489,7 +498,7 @@ func eklentiYeni(b eklentiBayraklari, out io.Writer) error {
 		}
 	}
 	yazilan, err := eklentisablon.Olustur(hedef, eklentisablon.Secenekler{
-		Ad: ad, Etiket: b.etiket, Modul: b.modul, Yazar: b.yazar, ANDKaynak: b.and, Wasm: b.wasm,
+		Ad: ad, Etiket: b.etiket, Modul: b.modul, Yazar: b.yazar, ANDKaynak: b.and, Wasm: b.wasm, Dil: b.dil, WebUI: b.webui,
 	})
 	if err != nil {
 		return err
@@ -497,6 +506,40 @@ func eklentiYeni(b eklentiBayraklari, out io.Writer) error {
 	fmt.Fprintln(out, "✓ "+dil.F("%s eklentisi oluşturuldu: %s (%d dosya)", ad, hedef, len(yazilan)))
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, dil.T("Sonraki adımlar:"))
+	dilKodu := strings.ToLower(strings.TrimSpace(b.dil))
+	switch dilKodu {
+	case "rust":
+		for _, s := range []string{
+			"cd " + hedef,
+			"cargo build --target wasm32-wasip1 --release",
+			"cp target/wasm32-wasip1/release/plugin.wasm ./plugin.wasm",
+			pluginmgr.Komut("paketle", ".") + "        # " + ad + pluginmgr.PaketUzantisi + " " + dil.T("üretir"),
+			pluginmgr.Komut("kur", ad+pluginmgr.PaketUzantisi) + "   # " + dil.T("AND'a kur"),
+		} {
+			fmt.Fprintln(out, "  "+s)
+		}
+		return nil
+	case "ts":
+		for _, s := range []string{
+			"cd " + hedef,
+			"npm install && npm run build",
+			pluginmgr.Komut("paketle", ".") + "        # " + ad + pluginmgr.PaketUzantisi + " " + dil.T("üretir"),
+			pluginmgr.Komut("kur", ad+pluginmgr.PaketUzantisi) + "   # " + dil.T("AND'a kur"),
+		} {
+			fmt.Fprintln(out, "  "+s)
+		}
+		return nil
+	case "c":
+		for _, s := range []string{
+			"cd " + hedef,
+			"clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c",
+			pluginmgr.Komut("paketle", ".") + "        # " + ad + pluginmgr.PaketUzantisi + " " + dil.T("üretir"),
+			pluginmgr.Komut("kur", ad+pluginmgr.PaketUzantisi) + "   # " + dil.T("AND'a kur"),
+		} {
+			fmt.Fprintln(out, "  "+s)
+		}
+		return nil
+	}
 	if b.wasm {
 		for _, s := range []string{
 			"cd " + hedef,

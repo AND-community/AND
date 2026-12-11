@@ -19,6 +19,7 @@ import (
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/profile"
 	"github.com/lucian95511/and/internal/tui"
+	pkgvitrin "github.com/lucian95511/and/internal/vitrin"
 	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/ui"
@@ -31,6 +32,7 @@ type Cekirdek struct {
 	Dugum      *network.Node
 	Forum      *forum.Forum
 	Profil     *profile.Store
+	Vitrin     *pkgvitrin.Magaza
 	Bildirim   *bildirim.Merkez
 	Eklentiler []pluginmgr.Plugin
 	// APIAdresi, eklenti API'sinin adresidir; boşsa eklentiler açılamaz.
@@ -115,6 +117,7 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 		silinenler      <-chan string
 		silinenYanitlar <-chan *forum.Reply
 		bildirimler     <-chan bildirim.Olay
+		vitrinDegisti   <-chan struct{}
 	)
 	if d.Forum != nil {
 		konular, yanitlar, silinenler = d.Forum.NewPosts(), d.Forum.NewReplies(), d.Forum.DeletedPosts()
@@ -124,6 +127,9 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 		var birak func()
 		bildirimler, birak = d.Bildirim.Abone()
 		defer birak()
+	}
+	if d.Vitrin != nil {
+		vitrinDegisti = d.Vitrin.Degisti()
 	}
 	tik := time.NewTicker(5 * time.Second)
 	defer tik.Stop()
@@ -215,6 +221,12 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 				SelFG: t.SelFG, Muted: t.Muted, Name: t.Name, Badge: t.Badge})
 			tui.SaveTheme(u.dir, tema)
 			u.yayin.gonder("tema", temaRenkleri(tema))
+		case _, ok := <-vitrinDegisti:
+			if !ok {
+				vitrinDegisti = nil
+				continue
+			}
+			u.yayin.gonder("vitrin", true)
 		case <-tik.C:
 			u.yayin.gonder("durum", u.durumOzeti(d))
 		}

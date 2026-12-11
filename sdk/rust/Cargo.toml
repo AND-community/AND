@@ -1,0 +1,10 @@
+[package]
+name = "and_sdk"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency WebAssembly (WASI) SDK for portable .and AND plugins"
+license = "MIT"
+
+[lib]
+name = "and_sdk"
+path = "src/lib.rs"

@@ -55,6 +55,7 @@ import (
 	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/internal/tui"
 	"github.com/lucian95511/and/internal/updater"
+	"github.com/lucian95511/and/internal/vitrin"
 	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/protokol"
@@ -463,6 +464,18 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		return err
 	}
 	arka.Git("profil", func() { profileStore.Run(d.ctx) })
+
+	vitrinTopic, err := network.JoinTopic(ps, node.Host, protokol.VitrinKonusu)
+	if err != nil {
+		vitrinTopic = nil
+	} else {
+		defer vitrinTopic.Close()
+	}
+	vitrinMagaza, err := vitrin.Yeni(id, vitrinTopic, node.Host, forumStore.DB())
+	if err != nil {
+		return err
+	}
+	arka.Git("vitrin", func() { vitrinMagaza.Calistir(d.ctx) })
 	arka.Git("profil yayını", func() {
 		select {
 		case <-d.ctx.Done():
@@ -623,6 +636,7 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		Dugum:             node,
 		Forum:             forumStore,
 		Profil:            profileStore,
+		Vitrin:            vitrinMagaza,
 		Bildirim:          bildirimMerkezi,
 		Eklentiler:        eklentiler,
 		ResmiGomulu:       katalog,

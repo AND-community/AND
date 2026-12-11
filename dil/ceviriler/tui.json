@@ -7677,5 +7677,208 @@
     "es": "No se pudo guardar el archivo.",
     "fr": "Impossible d'enregistrer le fichier.",
     "ru": "Не удалось сохранить файл."
+  },
+  "eklenti etiketi ve sürümü zorunludur": {
+    "en": "plugin label and version are required",
+    "de": "Plugin-Bezeichnung und Version sind erforderlich",
+    "es": "la etiqueta y la versión del complemento son obligatorias",
+    "fr": "le libellé et la version de l'extension sont requis",
+    "ru": "название и версия плагина обязательны"
+  },
+  "indirme adresi çok uzun": {
+    "en": "download URL is too long",
+    "de": "Download-URL ist zu lang",
+    "es": "la URL de descarga es demasiado larga",
+    "fr": "l'URL de téléchargement est trop longue",
+    "ru": "URL загрузки слишком длинный"
+  },
+  "vitrin paketi için geçerli bir https:// adresi gerekir": {
+    "en": "a valid https:// URL is required for the showcase package",
+    "de": "für das Showcase-Paket ist eine gültige https://-URL erforderlich",
+    "es": "se requiere una dirección https:// válida para el paquete del escaparate",
+    "fr": "une adresse https:// valide est requise pour le paquet de la vitrine",
+    "ru": "для пакета витрины требуется корректный адрес https://"
+  },
+  "Vitrin hizmeti henüz hazır değil.": {
+    "en": "Showcase service is not ready yet.",
+    "de": "Der Showcase-Dienst ist noch nicht bereit.",
+    "es": "El servicio de escaparate aún no está listo.",
+    "fr": "Le service vitrine n'est pas encore prêt.",
+    "ru": "Сервис витрины ещё не готов."
+  },
+  "%s vitrinde yayımlandı.": {
+    "en": "%s published to the showcase.",
+    "de": "%s im Showcase veröffentlicht.",
+    "es": "%s publicado en el escaparate.",
+    "fr": "%s publié dans la vitrine.",
+    "ru": "%s опубликовано на витрине."
+  },
+  "%s vitrinden kaldırıldı.": {
+    "en": "%s removed from the showcase.",
+    "de": "%s aus dem Showcase entfernt.",
+    "es": "%s eliminado del escaparate.",
+    "fr": "%s retiré de la vitrine.",
+    "ru": "%s удалено с витрины."
+  },
+  "Vitrin kaydı bulunamadı.": {
+    "en": "Showcase listing not found.",
+    "de": "Showcase-Eintrag nicht gefunden.",
+    "es": "Entrada del escaparate no encontrada.",
+    "fr": "Entrée de vitrine introuvable.",
+    "ru": "Запись на витрине не найдена."
+  },
+  "desteklenmeyen eklenti dili %q (go, rust, ts, c)": {
+    "en": "unsupported plugin language %q (go, rust, ts, c)",
+    "de": "nicht unterstützte Plugin-Sprache %q (go, rust, ts, c)",
+    "es": "idioma de complemento no compatible %q (go, rust, ts, c)",
+    "fr": "langage d'extension non pris en charge %q (go, rust, ts, c)",
+    "ru": "неподдерживаемый язык плагина %q (go, rust, ts, c)"
+  },
+  "eklenti dilini seçer (Go dışındakiler .and/WASI üretir)": {
+    "en": "selects the plugin language (non-Go targets .and/WASI)",
+    "de": "wählt die Plugin-Sprache (Nicht-Go erzeugt .and/WASI)",
+    "es": "selecciona el idioma del complemento (no-Go genera .and/WASI)",
+    "fr": "sélectionne le langage de l'extension (hors Go cible .and/WASI)",
+    "ru": "выбирает язык плагина (кроме Go собирает .and/WASI)"
+  },
+  "assets/ui/index.html korumalı Web UI başlangıç şablonu ekler": {
+    "en": "adds a sandboxed assets/ui/index.html Web UI starter template",
+    "de": "fügt eine isolierte assets/ui/index.html Web-UI-Vorlage hinzu",
+    "es": "agrega una plantilla inicial Web UI aislada en assets/ui/index.html",
+    "fr": "ajoute un modèle de démarrage Web UI isolé assets/ui/index.html",
+    "ru": "добавляет шаблон изолированного веб-интерфейса assets/ui/index.html"
+  },
+  "Topluluk vitrini yükleniyor…": {
+    "en": "Loading community showcase…",
+    "de": "Community-Showcase wird geladen…",
+    "es": "Cargando el escaparate de la comunidad…",
+    "fr": "Chargement de la vitrine communautaire…",
+    "ru": "Загрузка витрины сообщества…"
+  },
+  "Vitrinde ara…": {
+    "en": "Search showcase…",
+    "de": "Im Showcase suchen…",
+    "es": "Buscar en el escaparate…",
+    "fr": "Rechercher dans la vitrine…",
+    "ru": "Поиск по витрине…"
+  },
+  "İncele ve kur": {
+    "en": "Inspect & install",
+    "de": "Prüfen & installieren",
+    "es": "Inspeccionar e instalar",
+    "fr": "Examiner et installer",
+    "ru": "Проверить и установить"
+  },
+  "Vitrinden kaldır": {
+    "en": "Remove from showcase",
+    "de": "Aus Showcase entfernen",
+    "es": "Quitar del escaparate",
+    "fr": "Retirer de la vitrine",
+    "ru": "Убрать с витрины"
+  },
+  "%s vitrinden kaldırılsın mı?": {
+    "en": "Remove %s from showcase?",
+    "de": "%s aus dem Showcase entfernen?",
+    "es": "¿Quitar %s del escaparate?",
+    "fr": "Retirer %s de la vitrine ?",
+    "ru": "Убрать %s с витрины?"
+  },
+  "Diğer eşlere imzalı kaldırma bildirimi gönderilir.": {
+    "en": "A signed removal notice will be broadcast to other peers.",
+    "de": "Eine signierte Entfernungsmitteilung wird an andere Peers gesendet.",
+    "es": "Se enviará un aviso de eliminación firmado a otros pares.",
+    "fr": "Un avis de retrait signé sera diffusé aux autres pairs.",
+    "ru": "Другим пирам будет отправлено подписанное уведомление об удалении."
+  },
+  "Vitrinde henüz uygulama yok.": {
+    "en": "No apps in the showcase yet.",
+    "de": "Noch keine Apps im Showcase.",
+    "es": "Aún no hay aplicaciones en el escaparate.",
+    "fr": "Aucune application dans la vitrine pour le moment.",
+    "ru": "На витрине пока нет приложений."
+  },
+  "Kısa açıklama": {
+    "en": "Short description",
+    "de": "Kurze Beschreibung",
+    "es": "Descripción breve",
+    "fr": "Courte description",
+    "ru": "Краткое описание"
+  },
+  "64 karakter SHA-256 özeti": {
+    "en": "64-character SHA-256 digest",
+    "de": "64-stelliger SHA-256-Hash",
+    "es": "Resumen SHA-256 de 64 caracteres",
+    "fr": "Empreinte SHA-256 de 64 caractères",
+    "ru": "64-символьная контрольная сумма SHA-256"
+  },
+  "Vitrinde yayınla": {
+    "en": "Publish to showcase",
+    "de": "Im Showcase veröffentlichen",
+    "es": "Publicar en el escaparate",
+    "fr": "Publier dans la vitrine",
+    "ru": "Опубликовать на витрине"
+  },
+  "Uygulamayı P2P vitrinde yayınla": {
+    "en": "Publish app to P2P showcase",
+    "de": "App im P2P-Showcase veröffentlichen",
+    "es": "Publicar aplicación en el escaparate P2P",
+    "fr": "Publier l'application dans la vitrine P2P",
+    "ru": "Опубликовать приложение на P2P-витрине"
+  },
+  "Uygulaman AND kimliğinle imzalanır, bağlı eşlere dağıtılır ve indirenlerin cihazında SHA-256 ile doğrulanır.": {
+    "en": "Your app listing is signed with your AND identity, distributed to peers, and verified via SHA-256 on installers' devices.",
+    "de": "Dein App-Eintrag wird mit deiner AND-Identität signiert, an Peers verteilt und bei Installierenden per SHA-256 geprüft.",
+    "es": "Tu publicación se firma con tu identidad AND, se distribuye a los pares y se verifica con SHA-256 en el dispositivo de quien instala.",
+    "fr": "Votre fiche est signée avec votre identité AND, diffusée aux pairs et vérifiée via SHA-256 sur l'appareil des utilisateurs.",
+    "ru": "Запись подписывается вашей личностью AND, распространяется по пирам и проверяется по SHA-256 при установке."
+  },
+  "Eklenti adı": {
+    "en": "Plugin name",
+    "de": "Plugin-Name",
+    "es": "Nombre del complemento",
+    "fr": "Nom de l'extension",
+    "ru": "Имя плагина"
+  },
+  "Görünen başlık": {
+    "en": "Display title",
+    "de": "Anzeigetitel",
+    "es": "Título visible",
+    "fr": "Titre affiché",
+    "ru": "Отображаемое название"
+  },
+  "Açıklama": {
+    "en": "Description",
+    "de": "Beschreibung",
+    "es": "Descripción",
+    "fr": "Description",
+    "ru": "Описание"
+  },
+  "HTTPS indirme adresi (.and)": {
+    "en": "HTTPS download URL (.and)",
+    "de": "HTTPS-Download-URL (.and)",
+    "es": "URL de descarga HTTPS (.and)",
+    "fr": "URL de téléchargement HTTPS (.and)",
+    "ru": "HTTPS-ссылка для скачивания (.and)"
+  },
+  "Zengin Web UI içerir (assets/ui)": {
+    "en": "Includes rich Web UI (assets/ui)",
+    "de": "Enthält reichhaltige Web-UI (assets/ui)",
+    "es": "Incluye Web UI enriquecida (assets/ui)",
+    "fr": "Inclut une Web UI enrichie (assets/ui)",
+    "ru": "Содержит расширенный Web UI (assets/ui)"
+  },
+  "Topluluk Vitrini (P2P)": {
+    "en": "Community Showcase (P2P)",
+    "de": "Community-Showcase (P2P)",
+    "es": "Escaparate de la comunidad (P2P)",
+    "fr": "Vitrine communautaire (P2P)",
+    "ru": "Витрина сообщества (P2P)"
+  },
+  "Sunucusuz, eşten eşe yayımlanan topluluk .and eklentileri. Her kayıt yayıncısının Ed25519 imzasını ve SHA-256 doğrulamasını taşır.": {
+    "en": "Serverless, peer-to-peer community .and plugins. Every listing carries its publisher's Ed25519 signature and SHA-256 verification.",
+    "de": "Serverlose Peer-to-Peer-Community-.and-Plugins. Jeder Eintrag trägt die Ed25519-Signatur des Herausgebers und eine SHA-256-Prüfsumme.",
+    "es": "Complementos .and comunitarios sin servidor y entre pares. Cada entrada lleva la firma Ed25519 de su editor y verificación SHA-256.",
+    "fr": "Extensions .and communautaires pair-à-pair sans serveur. Chaque fiche inclut la signature Ed25519 de son éditeur et une vérification SHA-256.",
+    "ru": "Бессерверные P2P-плагины .and от сообщества. Каждая запись содержит подпись Ed25519 издателя и проверку SHA-256."
   }
 }

@@ -375,3 +375,16 @@ func TestEklentiKomutu_UpdateURL(t *testing.T) {
 		t.Fatalf("güncellenen sürüm = %+v", k)
 	}
 }
+
+func TestEklentiKomutu_CokluDilVeWebUI(t *testing.T) {
+	eklentiTestOrtami(t)
+	hedef := filepath.Join(t.TempDir(), "rust_web")
+	cikti, err := eklentiCalistir(t, "", "yeni", "rust_web", hedef, "--dil", "rust", "--webui")
+	if err != nil {
+		t.Fatalf("rust --webui: %v", err)
+	}
+	icermeli(t, cikti, "✓ rust_web eklentisi oluşturuldu", "cargo build --target wasm32-wasip1 --release", "and eklenti paketle .")
+	if _, err := os.Stat(filepath.Join(hedef, "assets", "ui", "index.html")); err != nil {
+		t.Fatalf("assets/ui/index.html eksik: %v", err)
+	}
+}

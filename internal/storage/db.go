@@ -298,6 +298,16 @@ var migrations = []migration{
 			PRIMARY KEY (author_key, slug)
 		);
 	`},
+	{version: 14, sql: `
+		CREATE TABLE IF NOT EXISTS vitrin_kayitlari (
+			anahtar     TEXT PRIMARY KEY,
+			yayinci     TEXT NOT NULL,
+			ad          TEXT NOT NULL,
+			guncellendi INTEGER NOT NULL,
+			veri_json   TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_vitrin_guncellendi ON vitrin_kayitlari(guncellendi DESC);
+	`},
 }
 
 type RawPost struct {
@@ -675,6 +685,37 @@ func (s *DB) DeleteSitePageWithTombstone(authorKey, slug, msgJSON string) error 
 
 func (s *DB) AllSiteTombstoneJSON() ([]string, error) {
 	rows, err := s.db.Query(`SELECT msg_json FROM site_tombstones`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var js string
+		if err := rows.Scan(&js); err != nil {
+			return nil, err
+		}
+		out = append(out, js)
+	}
+	return out, rows.Err()
+}
+
+func (s *DB) UpsertVitrin(anahtar, yayinci, ad string, guncellendi time.Time, veriJSON string) error {
+	_, err := s.db.Exec(
+		`INSERT INTO vitrin_kayitlari(anahtar,yayinci,ad,guncellendi,veri_json) VALUES(?,?,?,?,?)
+		 ON CONFLICT(anahtar) DO UPDATE SET
+			yayinci=excluded.yayinci,
+			ad=excluded.ad,
+			guncellendi=excluded.guncellendi,
+			veri_json=excluded.veri_json
+		 WHERE excluded.guncellendi > vitrin_kayitlari.guncellendi`,
+		anahtar, yayinci, ad, guncellendi.UnixNano(), veriJSON,
+	)
+	return err
+}
+
+func (s *DB) AllVitrin() ([]string, error) {
+	rows, err := s.db.Query(`SELECT veri_json FROM vitrin_kayitlari ORDER BY guncellendi DESC`)
 	if err != nil {
 		return nil, err
 	}

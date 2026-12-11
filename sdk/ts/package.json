@@ -1,0 +1,7 @@
+{
+  "name": "@and-community/wasm-sdk",
+  "version": "0.1.0",
+  "description": "Zero-dependency AssemblyScript / TypeScript WASI SDK for portable .and AND plugins",
+  "license": "MIT",
+  "main": "and-sdk.ts"
+}

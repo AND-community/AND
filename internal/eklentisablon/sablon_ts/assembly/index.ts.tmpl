@@ -1,0 +1,30 @@
+// [[.Etiket]] — TypeScript / AssemblyScript WASI .and eklentisi.
+
+// @ts-ignore AssemblyScript WASI import
+@external("and", "api_cagir")
+declare function apiCagir(reqPtr: u32, reqLen: u32): i32;
+
+// @ts-ignore AssemblyScript WASI import
+@external("and", "api_oku")
+declare function apiOku(bufPtr: u32, bufLen: u32): i32;
+
+function cagirAPI(method: string, path: string): string {
+  const req = '{"method":"' + method + '","path":"' + path + '","body":""}';
+  const buf = String.UTF8.encode(req);
+  const n = apiCagir(changetype<u32>(buf), <u32>buf.byteLength);
+  if (n <= 0) return "";
+  const out = new ArrayBuffer(n);
+  const ok = apiOku(changetype<u32>(out), <u32>n);
+  if (ok < 0) return "";
+  return String.UTF8.decode(out.slice(0, ok));
+}
+
+export function main(): void {
+  const kimlik = cagirAPI("GET", "/api/v1/identity");
+  process.stdout.write(
+    '{"tur":"ekran","ekran":{"baslik":' + [[printf "%q" .Etiket]] + ',"altBaslik":"TypeScript WASI .and","govde":{"tur":"metin","metin":"Merhaba AND!"}}}\n'
+  );
+  if (kimlik.length > 0) {
+    process.stdout.write('{"tur":"webMesaj","veri":{"hazir":true}}\n');
+  }
+}

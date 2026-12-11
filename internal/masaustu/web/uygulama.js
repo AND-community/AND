@@ -561,6 +561,9 @@
     // Çift tıklanan ya da telefondan açılan .and paketi kurulum onayı.
     k.addEventListener("eklenti-paket", (e) => AND.fn.eklentiPaketDiyalogu(JSON.parse(e.data)));
     k.addEventListener("eklenti-paket-hata", (e) => bildir(JSON.parse(e.data), "hata"));
+    k.addEventListener("vitrin", () => {
+      if (D.gorunum === "ayarlar" && D.ayarSekmesi === "eklentiler" && AND.fn.vitriniYenile) AND.fn.vitriniYenile();
+    });
   }
 
   let uygulamayaGeciyor = false;

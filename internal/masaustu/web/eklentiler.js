@@ -250,6 +250,144 @@
       el("p", { class: "paragraf soluk" }, t("Resmi olmayan topluluk eklentilerini .and dosyası veya HTTPS bağlantısı olarak yükle. Kurulumdan önce izinler ve dosya özeti gösterilir.")),
       el("div", { class: "kutu eklenti-yukle" }, surukleAlani, adresFormu));
 
+    const vitrinListesi = el("div", { class: "kutu kutu-ic soluk" }, t("Topluluk vitrini yükleniyor…"));
+    const vitrinArama = el("input", {
+      class: "girdi",
+      type: "search",
+      placeholder: t("Vitrinde ara…"),
+      "aria-label": t("Vitrinde ara…"),
+    });
+    let sonVitrinVeri = [];
+    const vitrinKart = (k) => {
+      const inceleDugmesi = el("button", { class: "dugme kucuk birincil", type: "button" }, ikon("indir"), t("İncele ve kur"));
+      inceleDugmesi.addEventListener("click", async () => {
+        inceleDugmesi.disabled = true;
+        bosalt(inceleDugmesi, ikon("indir"), t("İnceleniyor…"));
+        try {
+          const j = await api("/api/vitrin/incele", { yayinci: k.yayinci, ad: k.ad });
+          if (j && j.paket) eklentiPaketDiyalogu(j.paket);
+        } catch (err) {
+          bildir(err.message, "hata");
+        } finally {
+          inceleDugmesi.disabled = false;
+          bosalt(inceleDugmesi, ikon("indir"), t("İncele ve kur"));
+        }
+      });
+      const kaldirDugmesi = k.kendi
+        ? el("button", { class: "dugme kucuk tehlike", type: "button" }, t("Vitrinden kaldır"))
+        : null;
+      if (kaldirDugmesi) {
+        kaldirDugmesi.addEventListener("click", async () => {
+          const evet = await onayla(
+            tf("%s vitrinden kaldırılsın mı?", k.etiket),
+            t("Diğer eşlere imzalı kaldırma bildirimi gönderilir."),
+            t("Vitrinden kaldır"),
+            true,
+          );
+          if (!evet) return;
+          kaldirDugmesi.disabled = true;
+          try {
+            const s = await api("/api/vitrin/kaldir", { ad: k.ad });
+            if (s && s.mesaj) bildir(s.mesaj, "iyi");
+            await vitriniYukle();
+          } catch (err) {
+            kaldirDugmesi.disabled = false;
+            bildir(err.message, "hata");
+          }
+        });
+      }
+      return el("div", { class: "eklenti-karti" },
+        el("div", { class: "eklenti-simgesi" }, ikon(kategoriIkonu(k.kategoriKodu))),
+        el("div", { class: "bilgi" },
+          el("div", { class: "ad" },
+            k.etiket,
+            el("span", { class: "rozet iyi" }, ".and"),
+            k.webUI ? el("span", { class: "rozet kategori" }, "Web UI") : null,
+            k.kurulu ? el("span", { class: "rozet iyi" }, t("Kurulu")) : null),
+          el("div", { class: "ust-bilgi" }, [k.surum && "v" + k.surum, k.yazar, k.parmakIzi, k.sha256 ? "sha256:" + k.sha256.slice(0, 12) + "…" : ""].filter(Boolean).join(" · ")),
+          k.aciklama ? el("p", { class: "aciklama" }, k.aciklama) : null,
+          k.izinler && k.izinler.length ? el("div", { class: "izinler" }, k.izinler.map((iz) => el("span", { class: "rozet kategori", title: iz.aciklama }, iz.baslik))) : null),
+        el("div", { class: "islemler" }, inceleDugmesi, kaldirDugmesi));
+    };
+    const vitriniCiz = () => {
+      if (!vitrinListesi.isConnected) return;
+      const q = vitrinArama.value.trim().toLocaleLowerCase(AND.DIL);
+      const suzulen = (sonVitrinVeri || []).filter((k) =>
+        !q || (k.ad + " " + k.etiket + " " + (k.aciklama || "") + " " + (k.yazar || "")).toLocaleLowerCase(AND.DIL).includes(q));
+      bosalt(vitrinListesi, suzulen.length
+        ? suzulen.map(vitrinKart)
+        : el("div", { class: "kutu-ic soluk" }, q ? t("Sonuç yok") : t("Vitrinde henüz uygulama yok.")));
+    };
+    vitrinArama.addEventListener("input", vitriniCiz);
+    const vitriniYukle = async () => {
+      try {
+        const vr = await api("/api/vitrin");
+        if (!vitrinListesi.isConnected) return;
+        sonVitrinVeri = vr.kayitlar || [];
+        vitriniCiz();
+      } catch (err) {
+        if (!vitrinListesi.isConnected) return;
+        bosalt(vitrinListesi, el("div", { class: "kutu-ic soluk" }, err.message));
+      }
+    };
+    vitrinYenileIslev = vitriniYukle;
+
+    const vitrinYayinlaAc = () => {
+      const adG = el("input", { class: "girdi", placeholder: "ornek_eklenti", required: true });
+      const etiketG = el("input", { class: "girdi", placeholder: "Örnek Eklenti", required: true });
+      const surumG = el("input", { class: "girdi", value: "1.0.0", required: true });
+      const aciklamaG = el("input", { class: "girdi", placeholder: t("Kısa açıklama") });
+      const adresG = el("input", { class: "girdi", type: "url", placeholder: "https://.../eklenti.and", required: true });
+      const shaG = el("input", { class: "girdi es-aralikli", placeholder: t("64 karakter SHA-256 özeti"), required: true });
+      const webUIG = el("input", { type: "checkbox" });
+      const vazgec = el("button", { type: "button", class: "dugme" }, tb("vazgeç"));
+      const gonder = el("button", { type: "button", class: "dugme birincil" }, t("Vitrinde yayınla"));
+      const kapat = pencereAc({
+        baslik: t("Uygulamayı P2P vitrinde yayınla"),
+        genis: true,
+        govde: el("div", { class: "a-yigin a-aralik-kucuk" },
+          el("p", { class: "paragraf soluk" }, t("Uygulaman AND kimliğinle imzalanır, bağlı eşlere dağıtılır ve indirenlerin cihazında SHA-256 ile doğrulanır.")),
+          el("label", { class: "alan-etiket" }, t("Eklenti adı"), adG),
+          el("label", { class: "alan-etiket" }, t("Görünen başlık"), etiketG),
+          el("label", { class: "alan-etiket" }, t("Sürüm"), surumG),
+          el("label", { class: "alan-etiket" }, t("Açıklama"), aciklamaG),
+          el("label", { class: "alan-etiket" }, t("HTTPS indirme adresi (.and)"), adresG),
+          el("label", { class: "alan-etiket" }, "SHA-256", shaG),
+          el("label", { class: "webgiris-secim" }, webUIG, el("span", null, t("Zengin Web UI içerir (assets/ui)")))),
+        dugmeler: [vazgec, gonder],
+      });
+      vazgec.addEventListener("click", kapat);
+      gonder.addEventListener("click", async () => {
+        gonder.disabled = true;
+        try {
+          const s = await api("/api/vitrin/yayinla", {
+            ad: adG.value.trim(),
+            etiket: etiketG.value.trim(),
+            surum: surumG.value.trim(),
+            aciklama: aciklamaG.value.trim(),
+            indirmeURL: adresG.value.trim(),
+            sha256: shaG.value.trim(),
+            webUI: !!webUIG.checked,
+          });
+          kapat();
+          if (s && s.mesaj) bildir(s.mesaj, "iyi");
+          await vitriniYukle();
+        } catch (err) {
+          gonder.disabled = false;
+          bildir(err.message, "hata");
+        }
+      });
+    };
+
+    const yayinlaDugmesi = el("button", { type: "button", class: "dugme kucuk birincil", on: { click: vitrinYayinlaAc } }, ikon("ekle"), t("Vitrinde yayınla"));
+    const vitrinBolumu = el("div", { class: "bolum" },
+      el("div", { class: "a-bolum-ust" },
+        el("div", null,
+          el("h3", null, t("Topluluk Vitrini (P2P)")),
+          el("p", { class: "paragraf soluk" }, t("Sunucusuz, eşten eşe yayımlanan topluluk .and eklentileri. Her kayıt yayıncısının Ed25519 imzasını ve SHA-256 doğrulamasını taşır."))),
+        yayinlaDugmesi),
+      el("div", { class: "a-yigin a-aralik-kucuk" }, vitrinArama, vitrinListesi));
+
     // Resmi eklentiler AND'la gelmez; kullanıcı istediğini buradan kurar.
     // Liste GitHub'dan geldiği için sekme beklemeden çizilir, liste sonra dolar.
     const resmiKart = (e) => {
@@ -291,7 +429,9 @@
           el("div", { class: "kutu" }, g.ogeler.map(kart)))))
         : bosDurum("eklenti", t("Eklenti yok"), t("Aşağıdaki resmi eklentilerden istediğini kurabilirsin."))),
       toplulukBolumu,
+      vitrinBolumu,
       resmiBolumu);
+    vitriniYukle();
     let rr;
     try {
       rr = await api("/api/eklentiler/resmi");
@@ -306,6 +446,10 @@
   }
 
   let aktifPaketDiyalogKapat = null;
+  let vitrinYenileIslev = null;
+  function vitriniYenile() {
+    if (vitrinYenileIslev) vitrinYenileIslev();
+  }
   function paketBoyutuYaz(n) {
     if (!n || n < 1024) return (n || 0) + " B";
     if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
@@ -1835,7 +1979,7 @@
 
   Object.assign(AND.fn, {
     eklentilerSekmesi, eklentiPaketDiyalogu, eklentiBilgisi, calisiyor,
-    terminalTemalariniGuncelle, webUITemalariniGuncelle, eklentiGoster,
+    terminalTemalariniGuncelle, webUITemalariniGuncelle, vitriniYenile, eklentiGoster,
     eklentiMenusuAc, eklentiMenusu, eklentiCiz, arayuzuAt, eklentiCalisiyor,
     arayuzGorunumDegisti, arayuzCiz, arayuzTusu, oturumlariYukle,
   });
