@@ -139,6 +139,9 @@ const eklentiWebSDKJS = `(function(){
         durum: String(durum || "bilgi")
       }, "*");
     },
+    copy: function(metin) {
+      window.parent.postMessage({ andBridge: 1, tur: "kopyala", metin: String(metin == null ? "" : metin) }, "*");
+    },
     lang: function() { return currentLang; }
   });
 

@@ -13,7 +13,9 @@ package masaustu
 // ONIZLEME_VITRIN=1 bütün arayüz bileşenlerini gösteren sahte bir arayüz
 // eklentisini ("Vitrin", Araçlar) başlatır. ONIZLEME_ARAYUZ=<exe> gerçek bir
 // arayüz eklentisini (ör. DeltaX) sahte bir AND API'siyle "DeltaX" olarak
-// başlatır. AND ile Giriş: ONIZLEME_WEBGIRIS=1 örnek bir giriş isteği getirir;
+// başlatır (manifest'inde web_ui varsa sayfası da bağlanır;
+// ONIZLEME_ARAYUZ_VERI eklentinin veri klasörüdür). AND ile Giriş:
+// ONIZLEME_WEBGIRIS=1 örnek bir giriş isteği getirir;
 // ONIZLEME_WEBGIRIS_PORTLAR=standart köprüyü gerçek AND'ın portlarında
 // (47391-47393) dinletir (tarayıcıdaki düğme bulsun diye; giris/e2e);
 // ONIZLEME_SAAT_KAYMASI=-5m AND'ın saatini kaydırır. ONIZLEME_ESLE=1 örnek
@@ -197,12 +199,18 @@ func TestOnizleme(t *testing.T) {
 	}
 	// Arayüz eklentileri de gerçek AND'daki gibi açılıştan biraz sonra
 	// başlar (bkz. eklentileriBaslat).
-	arayuzBaslat := func(ad, etiket string, cmd *exec.Cmd) {
+	// pl verilirse (nil olabilir) manifest'indeki Web UI gerçek AND'daki gibi
+	// bağlanır (bkz. webUIHazirla).
+	arayuzBaslat := func(ad, etiket string, cmd *exec.Cmd, pl *pluginmgr.Plugin) {
 		go func() {
 			time.Sleep(2 * time.Second)
-			if _, err := u.arayuz.baslat(ad, etiket, cmd, nil); err != nil {
+			o, err := u.arayuz.baslat(ad, etiket, cmd, nil)
+			if err != nil {
 				t.Error(err)
 				return
+			}
+			if pl != nil {
+				u.webUIHazirla(o, *pl)
 			}
 			u.yayin.gonder("terminaller", true)
 		}()
@@ -211,7 +219,7 @@ func TestOnizleme(t *testing.T) {
 	if os.Getenv("ONIZLEME_VITRIN") != "" {
 		cmd := exec.Command(os.Args[0])
 		cmd.Env = append(os.Environ(), sahteArayuzDegiskeni+"=vitrin")
-		arayuzBaslat("vitrin", "Vitrin", cmd)
+		arayuzBaslat("vitrin", "Vitrin", cmd, nil)
 	}
 	if arayuzProgrami != "" {
 		sahte := pluginapitest.Yeni().Ornek()
@@ -262,7 +270,20 @@ func TestOnizleme(t *testing.T) {
 		cmd.Dir = filepath.Dir(arayuzProgrami)
 		cmd.Env = append(append(os.Environ(), sn.Ortam()...), dil.OrtamDegiskeni+"="+dil.Etkin(),
 			ui.GomuluOrtamDegiskeni+"=1", arayuz.OrtamDegiskeni+"=1")
-		arayuzBaslat(arayuzAdi, arayuzEtiketi, cmd)
+		// ONIZLEME_ARAYUZ_VERI, eklentinin veri klasörüdür (ör. önceden
+		// hazırlanmış örnek projeler); yoksa geçici bir klasör.
+		if v := os.Getenv("ONIZLEME_ARAYUZ_VERI"); v != "" {
+			cmd.Env = append(cmd.Env, "AND_DATA_DIR="+v)
+		}
+		// Eklentinin manifest'i (--manifest): web_ui varsa sayfası bağlanır.
+		var pl *pluginmgr.Plugin
+		if b, err := exec.Command(arayuzProgrami, "--manifest").Output(); err == nil {
+			var m pluginapi.Manifest
+			if json.Unmarshal(b, &m) == nil && m.WebUI != "" {
+				pl = &pluginmgr.Plugin{Manifest: m, ExePath: arayuzProgrami, Enabled: true}
+			}
+		}
+		arayuzBaslat(arayuzAdi, arayuzEtiketi, cmd, pl)
 	}
 	if os.Getenv("ONIZLEME_ASAMA") == "" {
 		merkez := bildirim.Yeni(dir)

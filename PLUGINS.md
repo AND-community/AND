@@ -259,7 +259,9 @@ lowest version the plugin needs: a plugin that uses version 2 optionally still w
 - Version 4: while `Ekran.WebGizle` is set, that screen's body is drawn with components instead of the
   Web UI (so the Web UI shows only on the screens you choose; the screen's `Diyalog` also opens over the
   Web UI). If `assets/ui` is missing when the session starts (for example the plugin extracts its
-  embedded page on launch), AND looks for it again on the plugin's next screen.
+  embedded page on launch), AND looks for it again on the plugin's next screen. The sandboxed page has no
+  clipboard access: `AND.copy(text)` has AND write to the clipboard (only right after a user click, at
+  most 64 KiB; AND shows the notification).
 
 **Testing:** `arayuz/arayuztest` drives the model without AND (`s.Git(target)`, `s.Menu()`, `s.Web(data)`, `s.WebMesajlari()`):
 

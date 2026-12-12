@@ -252,7 +252,8 @@ eklentinin gereksindiği en düşük sürümdür: sürüm 2'yi isteğe bağlı k
 - Sürüm 4: `Ekran.WebGizle` iken o ekranın gövdesi Web UI yerine bileşenlerle çizilir (Web UI yalnızca
   seçtiğin ekranlarda görünür; ekranın `Diyalog`'u Web UI'nin üstünde de açılır). `assets/ui` oturum
   başlarken yoksa (ör. eklenti gömülü sayfasını açılışta kendisi çıkarıyor) AND onu eklentinin sonraki
-  ekranında yeniden arar.
+  ekranında yeniden arar. Korumalı sayfanın pano izni yoktur: `AND.copy(metin)` ile panoya AND yazar
+  (yalnızca bir kullanıcı tıklamasının hemen ardından, en çok 64 KiB; bildirimi AND gösterir).
 
 **Test:** `arayuz/arayuztest` modeli AND olmadan sürer (`s.Git(hedef)`, `s.Menu()`, `s.Web(veri)`, `s.WebMesajlari()`):
 

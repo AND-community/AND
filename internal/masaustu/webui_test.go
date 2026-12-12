@@ -88,6 +88,13 @@ func TestWebUISunucuGuvenlikVeKopru(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "window.AND") {
 		t.Fatalf("_and/sdk.js = %d", w.Code)
 	}
+	// Sayfa panoya AND üzerinden yazar (korumalı sayfanın pano izni yoktur).
+	if sdk := w.Body.String(); !strings.Contains(sdk, "copy: function") || !strings.Contains(sdk, `tur: "kopyala"`) {
+		t.Error("SDK'da AND.copy yok")
+	}
+	if js, err := webDosyalari.ReadFile("web/eklentiler.js"); err != nil || !strings.Contains(string(js), `d.tur === "kopyala"`) {
+		t.Errorf("masaüstü AND.copy isteğini işlemiyor (%v)", err)
+	}
 
 	// Dizin dışına çıkma (path traversal) ve geçersiz token reddedilir.
 	kotuYol := strings.TrimSuffix(yol, "index.html") + "../secret.txt"

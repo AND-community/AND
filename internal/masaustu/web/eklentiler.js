@@ -1312,9 +1312,19 @@
     if (d.tur === "bildirim") {
       const durum = ["bilgi", "iyi", "uyari", "hata"].includes(d.durum) ? d.durum : "bilgi";
       if (d.metin) bildir(String(d.metin).slice(0, 512), durum);
+      return;
+    }
+    if (d.tur === "kopyala") {
+      // Korumalı sayfanın pano izni yoktur: panoya AND yazar. Yalnızca bir
+      // kullanıcı tıklamasının hemen ardından (çerçevedeki etkileşim üst
+      // belgeye de geçer): sayfa panoyu kendiliğinden değiştiremez.
+      const etkin = !navigator.userActivation || navigator.userActivation.isActive;
+      if (etkin && typeof d.metin === "string" && d.metin && d.metin.length <= WEB_KOPYA_SINIRI) kopyala(d.metin);
     }
   });
 
+  // WEB_KOPYA_SINIRI, Web UI'nin AND.copy ile panoya yazdırabileceği en uzun metindir.
+  const WEB_KOPYA_SINIRI = 64 * 1024;
   const eklentiCalisiyor = (ad) => calisiyor(ad) || !!(A[ad] && A[ad].oturum && !A[ad].bitti);
   const arayuzGosteriliyor = (s) => D.gorunum === "eklenti" && D.eklentiAd === s.ad;
   // webGoster: eklentinin Web UI'si var ve şimdiki ekranı onu gizlemiyor
