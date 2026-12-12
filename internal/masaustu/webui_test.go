@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWebUISunucuGuvenlikVeKopru(t *testing.T) {
@@ -158,5 +159,56 @@ func TestWebUISunucuGuvenlikVeKopru(t *testing.T) {
 	d.u.arayuz.uiTokenSil(o)
 	if w := d.istek(httptest.NewRequest("GET", yol, nil)); w.Code != http.StatusNotFound {
 		t.Errorf("iptal edilen token = %d, 404 beklendi", w.Code)
+	}
+}
+
+// Manifest'inde web_ui olan eklentinin dosyaları oturum başlarken yoksa
+// (eklenti gömülü sayfasını açılışta çıkarıyor) AND onları eklentinin sonraki
+// ekranında bulup bağlar ve ekran yayınında adresi bildirir (sürüm 4).
+func TestWebUIGecBaglanir(t *testing.T) {
+	d := yeniDeneme(t)
+	kok := t.TempDir()
+	uiDir := filepath.Join(kok, "assets", "ui")
+	aranma := 0
+	o := &arayuzOturumu{id: "gecweb1", ad: "gecweb", etiket: "Geç Web", bittiC: make(chan struct{})}
+	o.webUIBul = func() (string, string, bool) {
+		aranma++
+		if _, err := os.Stat(filepath.Join(uiDir, "index.html")); err != nil {
+			return "", "", false
+		}
+		return uiDir, "index.html", true
+	}
+	d.u.arayuz.mu.Lock()
+	d.u.arayuz.liste[o.id] = o
+	d.u.arayuz.mu.Unlock()
+
+	d.u.arayuz.ekranGeldi(o, json.RawMessage(`{"baslik":"bir"}`))
+	if o.webUIAdresi() != "" {
+		t.Fatal("dosyalar yokken Web UI bağlanmamalıydı")
+	}
+	if err := os.MkdirAll(uiDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(uiDir, "index.html"), []byte(`<!doctype html>`), 0o600)
+	time.Sleep(yayinAraligi + 10*time.Millisecond)
+	d.u.arayuz.ekranGeldi(o, json.RawMessage(`{"baslik":"iki"}`))
+	yol := o.webUIAdresi()
+	if !strings.HasPrefix(yol, "/eklenti-ui/") || !strings.HasSuffix(yol, "/index.html") {
+		t.Fatalf("dosyalar oluşunca Web UI bağlanmalıydı: %q", yol)
+	}
+	if w := d.istek(httptest.NewRequest("GET", yol, nil)); w.Code != http.StatusOK {
+		t.Fatalf("geç bağlanan index.html = %d", w.Code)
+	}
+	var g struct {
+		WebUI string `json:"webUI"`
+	}
+	if err := json.Unmarshal(d.al("/api/arayuz/ekran?id="+o.id).Body.Bytes(), &g); err != nil || g.WebUI != yol {
+		t.Fatalf("ekran yanıtındaki webUI = %q (%v), %q beklendi", g.WebUI, err, yol)
+	}
+	// Bağlandıktan sonra bir daha aranmaz.
+	once := aranma
+	d.u.arayuz.ekranGeldi(o, json.RawMessage(`{"baslik":"üç"}`))
+	if aranma != once {
+		t.Fatalf("bağlı Web UI yeniden arandı (%d → %d)", once, aranma)
 	}
 }

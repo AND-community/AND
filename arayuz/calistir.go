@@ -34,6 +34,26 @@ func Menu(ogeler []MenuOgesi) tea.Cmd {
 	return func() tea.Msg { return MenuIstegi{Ogeler: ogeler} }
 }
 
+// WebMesajIstegi, WebGonder'in ürettiği mesajdır; Calistir onu modele vermez,
+// AND'a webMesaj olarak yazar (yalnızca AND sürüm 3 ve üstüyse).
+type WebMesajIstegi struct {
+	Veri json.RawMessage
+}
+
+// WebGonder (sürüm 3), eklentinin sandboxed Web UI penceresine (manifest
+// web_ui) JSON veri gönderen komuttur; sayfa onu AND.onMessage ile alır.
+// Veri JSON'a çevrilemezse ya da WebMesajSiniri'ni aşarsa komut hiçbir şey
+// üretmez (büyük veriyi parçala); AND sürüm 3'ten eskiyse hiçbir şey yazılmaz.
+func WebGonder(veri any) tea.Cmd {
+	return func() tea.Msg {
+		b, err := json.Marshal(veri)
+		if err != nil || len(b) > WebMesajSiniri {
+			return nil
+		}
+		return WebMesajIstegi{Veri: b}
+	}
+}
+
 // Bildir, AND'ın köşe bildirimini gösteren komuttur (durum: bilgi, iyi,
 // uyari, hata). Bildirim modele iletilmez.
 func Bildir(metin, durum string) tea.Cmd {
@@ -159,6 +179,14 @@ func (s *sarmal) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				Tur    string      `json:"tur"`
 				Ogeler []MenuOgesi `json:"ogeler"`
 			}{TurMenu, ogeler})
+		}
+		return s, nil
+	case WebMesajIstegi:
+		if s.surum >= 3 && len(m.Veri) > 0 {
+			s.yaz.satir(struct {
+				Tur  string          `json:"tur"`
+				Veri json.RawMessage `json:"veri"`
+			}{TurWebMesaj, m.Veri})
 		}
 		return s, nil
 	case Merhaba:

@@ -33,6 +33,8 @@ type Surucu struct {
 	// (gerçek AND gibi yalnızca sürüm 2 ve üstünde tutulur).
 	surum int
 	menu  []arayuz.MenuOgesi
+	// web, eklentinin Web UI'ye gönderdiği mesajlardır (sürüm 3 ve üstü).
+	web []json.RawMessage
 }
 
 // Yeni, m için bir sürücü kurar.
@@ -48,6 +50,11 @@ func (s *Surucu) Gonder(msg tea.Msg) tea.Cmd {
 			if s.menu == nil {
 				s.menu = []arayuz.MenuOgesi{}
 			}
+		}
+		return nil
+	case arayuz.WebMesajIstegi:
+		if s.surum >= 3 && len(m.Veri) > 0 {
+			s.web = append(s.web, m.Veri)
 		}
 		return nil
 	case arayuz.Merhaba:
@@ -94,6 +101,23 @@ func (s *Surucu) Git(hedef string) tea.Cmd { return s.Gonder(arayuz.Git{Hedef: h
 // Menu, eklentinin AND'a bildirdiği son menüdür; hiç bildirmediyse ya da
 // Merhaba sürümü 2'den küçükse nil.
 func (s *Surucu) Menu() []arayuz.MenuOgesi { return s.menu }
+
+// Web, Web UI'den gelen bir mesajı (sayfanın AND.send'i) modele verir.
+func (s *Surucu) Web(veri any) tea.Cmd {
+	b, err := json.Marshal(veri)
+	if err != nil {
+		return nil
+	}
+	return s.Gonder(arayuz.WebMesaj{Veri: b})
+}
+
+// WebMesajlari, eklentinin Web UI'ye gönderdiği mesajları (arayuz.WebGonder)
+// döner ve listeyi boşaltır; Merhaba sürümü 3'ten küçükse hep boştur.
+func (s *Surucu) WebMesajlari() []json.RawMessage {
+	out := s.web
+	s.web = nil
+	return out
+}
 
 func (s *Surucu) DiyalogKapat() tea.Cmd {
 	return s.Olay(arayuz.Olay{Olay: arayuz.OlayDiyalogKapat})

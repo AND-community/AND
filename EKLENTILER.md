@@ -229,7 +229,7 @@ sıklıkta gönderebilirsin (aynı ekran yeniden yazılmaz, AND pencereye en ço
 gösterilmez (eklentinin ekranında hata çıkar); büyük listeleri sayfala, büyük farkları kısalt. Metinler
 AND'da temizlenir (kaçış dizileri, yön değiştiren karakterler).
 
-**Protokol sürüm 2** (`arayuz.Surum`; AND bunu `Merhaba.Surum`'da bildirir). Manifest'teki `ui`,
+**Protokol sürüm 4** (`arayuz.Surum`; AND bunu `Merhaba.Surum`'da bildirir). Manifest'teki `ui`,
 eklentinin gereksindiği en düşük sürümdür: sürüm 2'yi isteğe bağlı kullanan eklenti yine `1` yazar ve
 `Merhaba.Surum`'a bakar. AND tanımadığı mesaj türünü yok sayar (oturum sürer).
 
@@ -244,8 +244,17 @@ eklentinin gereksindiği en düşük sürümdür: sürüm 2'yi isteğe bağlı k
   gönder; sürüm 1 AND'a hiç yazılmaz.
 - `arayuz.Git{Hedef}` mesajı: kullanıcı bir menü öğesine tıkladı ya da AND bir bağlantıyı eklentiye
   yönlendirdi. `Hedef` menü öğesinin `ID`'sidir; tanımadığın hedefi yok say.
+- Sürüm 3 — Web UI: manifest'teki `web_ui` (ör. `"index.html"`), eklenti dosyasının yanındaki
+  `assets/ui/` klasöründen izole bir sayfa açar; masaüstünde gövdenin yerine çizilir (araç çubuğu eklentinin
+  ekranından gelir). Sayfa `_and/sdk.js`'i yükler ve `AND.send`/`AND.onMessage` ile konuşur; eklenti
+  sayfanın mesajını `arayuz.WebMesaj` olarak alır, sayfaya `arayuz.WebGonder(veri)` komutuyla yazar
+  (mesaj ≤ 1 MiB).
+- Sürüm 4: `Ekran.WebGizle` iken o ekranın gövdesi Web UI yerine bileşenlerle çizilir (Web UI yalnızca
+  seçtiğin ekranlarda görünür; ekranın `Diyalog`'u Web UI'nin üstünde de açılır). `assets/ui` oturum
+  başlarken yoksa (ör. eklenti gömülü sayfasını açılışta kendisi çıkarıyor) AND onu eklentinin sonraki
+  ekranında yeniden arar.
 
-**Test:** `arayuz/arayuztest` modeli AND olmadan sürer (`s.Git(hedef)`, `s.Menu()`):
+**Test:** `arayuz/arayuztest` modeli AND olmadan sürer (`s.Git(hedef)`, `s.Menu()`, `s.Web(veri)`, `s.WebMesajlari()`):
 
 ```go
 s := arayuztest.Yeni(yeniModel())

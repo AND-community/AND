@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,6 +39,10 @@ func (s sayac) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, tea.Quit
 		case "menu":
 			return s, Menu([]MenuOgesi{{ID: "kategori:Genel", Etiket: "Genel", Ikon: "forum", Sayi: 2}})
+		case "web":
+			return s, WebGonder(map[string]any{"tur": "selam", "n": s.n})
+		case "webBuyuk":
+			return s, WebGonder(strings.Repeat("x", WebMesajSiniri))
 		}
 	case Git:
 		s.hedef = m.Hedef
@@ -260,4 +265,29 @@ func TestCalistir_MenuSurum2deYazilir(t *testing.T) {
 	if m["tur"] != "menu" || len(ogeler) != 1 || ogeler[0].(map[string]any)["id"] != "kategori:Genel" {
 		t.Fatalf("menü satırı = %v", m)
 	}
+}
+
+func TestCalistir_WebGonderSurum3teYazilir(t *testing.T) {
+	d := protokolBaslat(t)
+	d.ekran()
+	d.yaz(`{"tur":"merhaba","surum":3,"dil":"tr"}`)
+	d.ekran()
+	d.yaz(`{"tur":"olay","olay":"tikla","id":"web"}`)
+	m := d.oku()
+	veri, _ := m["veri"].(map[string]any)
+	if m["tur"] != TurWebMesaj || veri["tur"] != "selam" || veri["n"] != float64(0) {
+		t.Fatalf("webMesaj satırı = %v", m)
+	}
+	// Sınırı aşan veri hiç yazılmaz (bozuk ya da AND'ın reddedeceği satır yok).
+	d.yaz(`{"tur":"olay","olay":"tikla","id":"webBuyuk"}`)
+	d.sessiz(300 * time.Millisecond)
+}
+
+func TestCalistir_WebGonderSurum2deYazilmaz(t *testing.T) {
+	d := protokolBaslat(t)
+	d.ekran()
+	d.yaz(`{"tur":"merhaba","surum":2,"dil":"tr"}`)
+	d.ekran()
+	d.yaz(`{"tur":"olay","olay":"tikla","id":"web"}`)
+	d.sessiz(300 * time.Millisecond)
 }

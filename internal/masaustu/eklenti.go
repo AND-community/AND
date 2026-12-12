@@ -389,6 +389,24 @@ type oturumOzeti struct {
 // arayuzKipinde, eklentinin bu AND'da arayüz kipinde (terminal yerine AND'ın
 // bileşenleriyle) açılıp açılmayacağıdır: manifest'teki sürüm 1 ile AND'ın
 // konuştuğu sürüm arasındaysa.
+// webUIHazirla, eklentinin Web UI'sini (manifest web_ui) oturuma bağlar.
+// Manifest'te web_ui olup dosyaları henüz yoksa (eklenti gömülü sayfasını
+// açılışta kendisi çıkarabilir) eklentinin sonraki ekranlarında yeniden arar.
+func (u *Uygulama) webUIHazirla(o *arayuzOturumu, pl pluginmgr.Plugin) {
+	if dizin, giris, ok := pl.WebUIDizini(); ok {
+		u.arayuz.webUIBagla(o, dizin, giris)
+		return
+	}
+	if pl.Manifest.WebUI == "" {
+		return
+	}
+	o.mu.Lock()
+	if !o.bitti {
+		o.webUIBul = pl.WebUIDizini
+	}
+	o.mu.Unlock()
+}
+
 func arayuzKipinde(pl pluginmgr.Plugin) bool {
 	return pl.Manifest.UI >= 1 && pl.Manifest.UI <= arayuz.Surum
 }
@@ -565,9 +583,7 @@ func (u *Uygulama) icerideBaslat(d *cekirdek, pl pluginmgr.Plugin, sutun, satir 
 			geriAl()
 			return oturumOzeti{}, err
 		}
-		if dizin, giris, ok := pl.WebUIDizini(); ok {
-			u.arayuz.webUIBagla(o, dizin, giris)
-		}
+		u.webUIHazirla(o, pl)
 		return oturumOzeti{o.id, oturumArayuz}, nil
 	}
 	if arayuzKipinde(pl) {
@@ -578,9 +594,7 @@ func (u *Uygulama) icerideBaslat(d *cekirdek, pl pluginmgr.Plugin, sutun, satir 
 			geriAl()
 			return oturumOzeti{}, err
 		}
-		if dizin, giris, ok := pl.WebUIDizini(); ok {
-			u.arayuz.webUIBagla(o, dizin, giris)
-		}
+		u.webUIHazirla(o, pl)
 		return oturumOzeti{o.id, oturumArayuz}, nil
 	}
 	cmd := pl.Launch(d.APIAdresi, anahtar, u.dir, ui.GomuluOrtamDegiskeni+"=1")

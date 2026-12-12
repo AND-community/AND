@@ -75,6 +75,10 @@ type arayuzOturumu struct {
 	bilinmeyenGunlendi bool
 
 	webUIDizin, webUIGiris, webUIToken string
+	// webUIBul (nil olabilir), manifest'inde web_ui olan ama dosyaları oturum
+	// başlarken henüz bulunmayan eklentinin Web UI'sini arar (eklenti
+	// dosyalarını açılışta kendisi çıkarabilir); bulununca ekranGeldi bağlar.
+	webUIBul func() (dizin, giris string, ok bool)
 }
 
 type arayuzler struct {
@@ -323,6 +327,7 @@ func (y *arayuzler) hata(o *arayuzOturumu, err error) {
 // ekranGeldi, eklentinin yeni ekranını saklar ve pencereye en çok
 // yayinAraligi'nda bir iletir; arada gelenlerden sonuncusu gider.
 func (y *arayuzler) ekranGeldi(o *arayuzOturumu, ekran json.RawMessage) {
+	y.webUIGecBagla(o)
 	o.mu.Lock()
 	o.ekran = ekran
 	o.surum++
@@ -348,6 +353,9 @@ func (y *arayuzler) ekraniYayinla(o *arayuzOturumu) {
 	o.mu.Lock()
 	o.sonYayin = time.Now()
 	veri := map[string]any{"id": o.id, "surum": o.surum, "ekran": o.ekran}
+	if o.webUIToken != "" && o.webUIGiris != "" {
+		veri["webUI"] = "/eklenti-ui/" + o.webUIToken + "/" + o.webUIGiris
+	}
 	o.mu.Unlock()
 	y.yayin.gonder("ekran", veri)
 }
@@ -493,6 +501,27 @@ func (y *arayuzler) webUIBagla(o *arayuzOturumu, dizin, giris string) {
 	}
 	y.uiTokenlar[tok] = o
 	y.mu.Unlock()
+}
+
+// webUIGecBagla, Web UI'si oturum başlarken bulunamayan eklentinin dosyaları
+// sonradan oluştuysa (ör. eklenti gömülü sayfasını açılışta çıkardı) onları
+// bağlar. Bağlanınca ya da oturum bitince bir daha aramaz.
+func (y *arayuzler) webUIGecBagla(o *arayuzOturumu) {
+	o.mu.Lock()
+	bul := o.webUIBul
+	if o.webUIToken != "" || o.bitti {
+		bul, o.webUIBul = nil, nil
+	}
+	o.mu.Unlock()
+	if bul == nil {
+		return
+	}
+	if dizin, giris, ok := bul(); ok {
+		o.mu.Lock()
+		o.webUIBul = nil
+		o.mu.Unlock()
+		y.webUIBagla(o, dizin, giris)
+	}
 }
 
 func (y *arayuzler) uiTokenBul(tok string) *arayuzOturumu {

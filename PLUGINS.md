@@ -236,7 +236,7 @@ screens as often as you like (an identical screen is not rewritten, and AND forw
 shown (the plugin's screen shows an error); paginate large lists and shorten large diffs. AND sanitizes
 all text (escape sequences, direction-changing characters).
 
-**Protocol version 2** (`arayuz.Surum`; AND reports it in `Merhaba.Surum`). The manifest's `ui` is the
+**Protocol version 4** (`arayuz.Surum`; AND reports it in `Merhaba.Surum`). The manifest's `ui` is the
 lowest version the plugin needs: a plugin that uses version 2 optionally still writes `1` and checks
 `Merhaba.Surum`. AND ignores message types it does not know (the session keeps running).
 
@@ -251,8 +251,17 @@ lowest version the plugin needs: a plugin that uses version 2 optionally still w
   `Merhaba` has arrived; nothing is written to a version 1 AND.
 - The `arayuz.Git{Hedef}` message: the user clicked a menu item or AND routed a link to the plugin.
   `Hedef` is the menu item's `ID`; ignore targets you do not know.
+- Version 3 — Web UI: `web_ui` in the manifest (for example `"index.html"`) opens an isolated page from
+  the `assets/ui/` folder next to the plugin file; on the desktop it is drawn in place of the body (the
+  toolbar comes from the plugin's screen). The page loads `_and/sdk.js` and talks through
+  `AND.send`/`AND.onMessage`; the plugin receives the page's messages as `arayuz.WebMesaj` and writes to
+  the page with the `arayuz.WebGonder(data)` command (messages ≤ 1 MiB).
+- Version 4: while `Ekran.WebGizle` is set, that screen's body is drawn with components instead of the
+  Web UI (so the Web UI shows only on the screens you choose; the screen's `Diyalog` also opens over the
+  Web UI). If `assets/ui` is missing when the session starts (for example the plugin extracts its
+  embedded page on launch), AND looks for it again on the plugin's next screen.
 
-**Testing:** `arayuz/arayuztest` drives the model without AND (`s.Git(target)`, `s.Menu()`):
+**Testing:** `arayuz/arayuztest` drives the model without AND (`s.Git(target)`, `s.Menu()`, `s.Web(data)`, `s.WebMesajlari()`):
 
 ```go
 s := arayuztest.Yeni(newModel())

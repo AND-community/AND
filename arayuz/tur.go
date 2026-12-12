@@ -6,8 +6,10 @@ package arayuz
 // açar). Sürüm 3: webMesaj (Web UI ile çift yönlü JSON mesajı), dosyaAc (AND
 // aracılı güvenli dosya seçme isteği), dosyaKaydet (güvenli indirme) ve
 // dosyaSecildi (seçilen tek dosyanın eklentiye dönmesi) mesajları; AND
-// tanımadığı mesaj türünü yok sayar.
-const Surum = 3
+// tanımadığı mesaj türünü yok sayar. Sürüm 4: Ekran.WebGizle (Web UI'si olan
+// eklenti bazı ekranlarını bileşenlerle çizdirir) ve Web UI dosyaları oturum
+// başladıktan sonra oluşursa ilk yeni ekranla bağlanması.
+const Surum = 4
 
 // OrtamDegiskeni, AND'ın eklentiyi arayüz kipinde başlattığını bildiren ortam
 // değişkenidir; değeri AND'ın konuştuğu en yüksek protokol sürümüdür.
@@ -64,6 +66,11 @@ type Ekran struct {
 	Durum string `json:"durum,omitempty"`
 	// Mesgul iken ekranın üstünde ince bir ilerleme çizgisi görünür.
 	Mesgul bool `json:"mesgul,omitempty"`
+	// WebGizle (sürüm 4): eklentinin Web UI'si (manifest web_ui) olsa bile bu
+	// ekranın gövdesi AND bileşenleriyle çizilir; böylece Web UI yalnızca
+	// eklentinin seçtiği ekranlarda görünür. Web UI'si olmayan eklentide ve
+	// Web UI çizmeyen AND'larda (terminal, mobil) etkisizdir.
+	WebGizle bool `json:"webGizle,omitempty"`
 }
 
 // Kirinti, araç çubuğundaki konum izinin bir parçasıdır; ID'si olan

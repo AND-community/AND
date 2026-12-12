@@ -1317,6 +1317,9 @@
 
   const eklentiCalisiyor = (ad) => calisiyor(ad) || !!(A[ad] && A[ad].oturum && !A[ad].bitti);
   const arayuzGosteriliyor = (s) => D.gorunum === "eklenti" && D.eklentiAd === s.ad;
+  // webGoster: eklentinin Web UI'si var ve şimdiki ekranı onu gizlemiyor
+  // (sürüm 4: ekran.webGizle iken gövde bileşenlerle çizilir).
+  const webGoster = (s) => !!s.webUI && !(s.ekran && s.ekran.webGizle);
 
   function arayuzAkisiniAc() {
     if (arayuzAkisi) return;
@@ -1330,6 +1333,11 @@
       const o = oku(e);
       const s = bul(o.id);
       if (!s || o.surum <= s.surum) return;
+      if (typeof o.webUI === "string" && o.webUI !== s.webUI) {
+        s.webUI = o.webUI;
+        s.webCerceve = null;
+        s.webHazir = false;
+      }
       ekranAl(s, o.ekran, o.surum);
     });
     arayuzAkisi.addEventListener("menu", (e) => {
@@ -1527,9 +1535,10 @@
         el("div", { class: "bosluk" }), araclarKap, kapatDugmesi)
       : ustCubuk(e.ikon || kategoriIkonu(bilgi.kategoriKodu), baslik, e.altBaslik || bilgi.kategori, araclarKap, kapatDugmesi);
 
-    if (!s.bitti && !s.vazgecildi && s.webUI) {
+    if (!s.bitti && !s.vazgecildi && webGoster(s)) {
       if (s.webCerceve && s.webCerceve.parentNode === alan) {
         if (alan.firstChild) alan.replaceChild(ust, alan.firstChild);
+        arayuzDiyalogu(s, e.diyalog);
         return;
       }
       s.webHazir = false;
@@ -1543,8 +1552,12 @@
         });
       }
       bosalt(alan, ust, s.webCerceve);
+      arayuzDiyalogu(s, e.diyalog);
       return;
     }
+    // Web UI bu ekranda gizli: çerçeve alandan çıkar; dönünce yeniden yüklenir
+    // ve hazır olana dek eklentinin mesajları kuyrukta bekler.
+    if (s.webCerceve) s.webHazir = false;
 
     let govde;
     if (s.bitti) {
@@ -2049,7 +2062,7 @@
       return true;
     }
     const yaziyor = ev.target && ((ev.target.matches && ev.target.matches("input, textarea, select")) || ev.target.isContentEditable);
-    if (!kendiDiyalogu && !s.webUI && (ad === "escape" || ad === "alt+left") && !yaziyor) {
+    if (!kendiDiyalogu && !webGoster(s) && (ad === "escape" || ad === "alt+left") && !yaziyor) {
       ev.preventDefault();
       // Geri, ekrandaki formun o anki değerlerini taşır: eklenti
       // kaydedilmemiş bir değişiklik varsa çıkmadan önce sorabilir.
