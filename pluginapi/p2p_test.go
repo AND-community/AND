@@ -111,3 +111,55 @@ func TestAppP2P_IzinVeAdAlaniYalitimi(t *testing.T) {
 		t.Fatalf("boyutu aşan yük 400 dönmeli, gelen: %v", err)
 	}
 }
+
+// TestAppP2P_IstemciYontemleri: Go istemcisinin P2P yöntemleri uç noktalarla
+// konuşur; ikili yük bozulmadan gider ve geri okunur.
+func TestAppP2P_IstemciYontemleri(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	ikili := []byte{0x1f, 0x8b, 0x00, 0xff, 'a'}
+	arka := &sahteP2PBackend{
+		mesajlar: map[string][]AppP2PMessage{
+			"yerel/DeltaX": {{Seq: 7, ID: "m7", Channel: "katalog", PayloadB64: "H4sA/2E=", SentAt: time.Now()}},
+		},
+	}
+	srv.EklentiP2PAyarla(arka)
+	addr, _, err := srv.Start(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, g, _ := srv.EklentiAnahtari("DeltaX", []string{IzinP2PKanal})
+	defer g()
+	c := NewClient(addr, tok)
+
+	if err := c.P2PJoin("katalog"); err != nil {
+		t.Fatalf("P2PJoin: %v", err)
+	}
+	if err := c.P2PPublish("katalog", ikili); err != nil {
+		t.Fatalf("P2PPublish: %v", err)
+	}
+	if err := c.P2PSend("12D3KooWTest", "katalog", ikili); err != nil {
+		t.Fatalf("P2PSend: %v", err)
+	}
+	if len(arka.yayinlar) != 1 || arka.yayinlar[0][2] != string(ikili) || len(arka.gonderiler) != 1 || arka.gonderiler[0][3] != string(ikili) {
+		t.Fatalf("ikili yük bozuldu: %q %q", arka.yayinlar, arka.gonderiler)
+	}
+	msgs, imlec, err := c.P2PPoll(0)
+	if err != nil || imlec != 7 || len(msgs) != 1 || string(msgs[0].Veri()) != string(ikili) {
+		t.Fatalf("P2PPoll: %+v %d %v", msgs, imlec, err)
+	}
+	if err := c.P2PLeave("katalog"); err != nil {
+		t.Fatalf("P2PLeave: %v", err)
+	}
+	if (AppP2PMessage{Payload: "düz"}).Veri() == nil || string((AppP2PMessage{Payload: "düz"}).Veri()) != "düz" {
+		t.Fatal("Veri, PayloadB64 yokken Payload'ı dönmeli")
+	}
+
+	izinsiz, g2, _ := srv.EklentiAnahtari("DeltaX", nil)
+	defer g2()
+	if err := NewClient(addr, izinsiz).P2PJoin("katalog"); !IsForbidden(err) {
+		t.Fatalf("izinsiz P2PJoin 403 dönmeli: %v", err)
+	}
+}

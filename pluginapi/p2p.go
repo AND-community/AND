@@ -267,3 +267,48 @@ func (s *Server) getP2PChannels(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, P2PChannelsResp{Channels: kanallar})
 }
+
+// Veri, iletinin yüküdür: PayloadB64 varsa onun çözülmüşü (ikili veri bozulmadan
+// gelir), yoksa Payload.
+func (m AppP2PMessage) Veri() []byte {
+	if m.PayloadB64 != "" {
+		if veri, err := base64.StdEncoding.DecodeString(m.PayloadB64); err == nil {
+			return veri
+		}
+	}
+	return []byte(m.Payload)
+}
+
+// P2PJoin, eklentinin kendi P2P ad alanındaki bir kanala abone olur ("p2p"
+// izni gerekir; AND eskiyse ya da kanal kapalıysa hata döner).
+func (c *Client) P2PJoin(channel string) error {
+	var bos any
+	return c.postJSON("/api/v1/p2p/join", P2PChannelReq{Channel: channel}, &bos)
+}
+
+// P2PLeave, eklentinin P2P kanalından ayrılır.
+func (c *Client) P2PLeave(channel string) error {
+	var bos any
+	return c.postJSON("/api/v1/p2p/leave", P2PChannelReq{Channel: channel}, &bos)
+}
+
+// P2PPublish, eklentinin kanalına imzalı bir ileti yayınlar. Yük ikili
+// olabilir (base64 ile taşınır); en fazla 48 KiB.
+func (c *Client) P2PPublish(channel string, payload []byte) error {
+	var bos any
+	return c.postJSON("/api/v1/p2p/publish", P2PPublishReq{Channel: channel, PayloadB64: base64.StdEncoding.EncodeToString(payload)}, &bos)
+}
+
+// P2PSend, bir eşteki aynı eklentiye doğrudan imzalı ileti yollar (bkz.
+// P2PPublish).
+func (c *Client) P2PSend(peerID, channel string, payload []byte) error {
+	var bos any
+	return c.postJSON("/api/v1/p2p/send", P2PSendReq{PeerID: peerID, Channel: channel, PayloadB64: base64.StdEncoding.EncodeToString(payload)}, &bos)
+}
+
+// P2PPoll, since imlecinden sonra gelen iletileri ve yeni imleci döner.
+func (c *Client) P2PPoll(since uint64) ([]AppP2PMessage, uint64, error) {
+	var out P2PPollResp
+	err := c.get("/api/v1/p2p/poll?since="+strconv.FormatUint(since, 10), &out)
+	return out.Messages, out.Cursor, err
+}
