@@ -170,23 +170,24 @@ jobs:
             exit 1
           fi
           echo "apksigner: ${APKSIGNER} ($("${APKSIGNER}" version 2>&1 || true))"
+          # Çıktı yalnızca genel bilgiler içerir (sertifika adı, özetler, şemalar);
+          # özeti hata notuna da yazılır ki günlük indirmeden görülsün.
           if ! CIKTI="$("${APKSIGNER}" verify --verbose --print-certs "${APK}" 2>&1)"; then
             printf '%s\n' "${CIKTI}" | grep -v '^WARNING:' | head -n 40
-            echo "::error::apksigner APK'yı doğrulayamadı (çıktı yukarıda)."
+            echo "::error::apksigner APK'yı doğrulayamadı: $(printf '%s\n' "${CIKTI}" | grep -v '^WARNING:' | head -n 12 | tr '\n' '|' | cut -c1-900)"
             exit 1
           fi
-          # Çıktı yalnızca genel bilgiler içerir (sertifika adı, özetler, şemalar).
           printf '%s\n' "${CIKTI}" | grep -v '^WARNING:' | head -n 40
           GERCEK="$(printf '%s\n' "${CIKTI}" | grep -i 'certificate SHA-256 digest' | awk '{print tolower($NF)}' | sort -u | paste -sd ' ' -)"
           if [ -z "${GERCEK}" ]; then
-            echo "::error::apksigner çıktısında sertifika SHA-256 özeti yok (çıktı yukarıda)."
+            echo "::error::apksigner çıktısında sertifika SHA-256 özeti yok: $(printf '%s\n' "${CIKTI}" | grep -v '^WARNING:' | head -n 12 | tr '\n' '|' | cut -c1-900)"
             exit 1
           fi
           if [ "${GERCEK}" != "${BEKLENEN}" ]; then
             echo "::error::APK beklenmeyen bir anahtarla imzalandı (${GERCEK}); .github/android-cert-sha256.txt ile ANDROID_KEYSTORE_BASE64 sırrı uyuşmuyor."
             exit 1
           fi
-          echo "APK imza sertifikası doğru: ${GERCEK}"
+          echo "::notice::APK imza sertifikası doğru: ${GERCEK}"
 
       - name: APK ve SHA-256 özeti hazırla
         env:
