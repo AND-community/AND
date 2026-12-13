@@ -189,6 +189,12 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
   `SHA256SUMS.txt.sig` dosyasını bu anahtarla kendin de doğrulayabilirsin. Anahtar değişirse bu
   satır ve `.github/update-signing-pubkey.hex` birlikte değişir; biri değişip öteki değişmediyse
   güvenme.
+- Android APK'sı hep aynı kalıcı anahtarla imzalanır (sırlar: `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`); Android bir güncellemeyi
+  ancak aynı anahtarla imzalıysa kurar. Resmî depoda bu sırlar yoksa APK yayınlanmaz ve iş akışı
+  imzayı `.github/android-cert-sha256.txt`'deki parmak iziyle karşılaştırır. İmza sertifikası
+  (SHA-256): `bfe9dfff3394eec91ed1a22f579cf37b63756f61763da7b345ae79c076c4a3fe`. İndirdiğin APK'yı
+  `apksigner verify --print-certs AND-android.apk` ile kendin de denetleyebilirsin.
 
 ### Masaüstü arayüzünün yerel sunucusu
 

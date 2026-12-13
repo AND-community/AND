@@ -118,7 +118,7 @@ jobs:
             exit "$rc"
           fi
 
-      - name: Yayın imza anahtarını hazırla (varsa)
+      - name: Yayın imza anahtarını hazırla
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -134,6 +134,11 @@ jobs:
             echo "AND_RELEASE_KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> "$GITHUB_ENV"
             echo "AND_RELEASE_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
             echo "Kalıcı Android release imzası etkin."
+          elif [ "${GITHUB_REPOSITORY}" = "AND-community/AND" ]; then
+            # Resmî APK telefonlara güncelleme olarak gider: geliştirme anahtarıyla
+            # imzalanan bir APK, kurulu sürümün üzerine kurulamaz.
+            echo "::error::ANDROID_KEYSTORE_BASE64 ve ANDROID_KEY_ALIAS sırları tanımlı değil; resmî APK kalıcı anahtar olmadan yayınlanmaz."
+            exit 1
           else
             echo "::notice::ANDROID_KEYSTORE_BASE64 sırrı tanımlı değil; önbelleklenen geliştirme anahtarıyla imzalı release APK üretiliyor."
           fi
@@ -149,6 +154,24 @@ jobs:
             tail -n 30 /tmp/gradle.log | while IFS= read -r line; do echo "::error::${line}"; done
             exit "$rc"
           fi
+
+      - name: APK imza sertifikasını doğrula
+        if: github.repository == 'AND-community/AND'
+        run: |
+          # Yanlış bir anahtar sırrı, telefonların güncelleyemeyeceği bir APK
+          # yayınlardı; sertifika depodaki parmak iziyle tutmalı.
+          BEKLENEN="$(tr -d ' \r\n' < .github/android-cert-sha256.txt)"
+          APKSIGNER="$(ls -d "${ANDROID_HOME}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "${APKSIGNER}" ]; then
+            echo "::error::apksigner bulunamadı"
+            exit 1
+          fi
+          GERCEK="$("${APKSIGNER}" verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          if [ "${GERCEK}" != "${BEKLENEN}" ]; then
+            echo "::error::APK beklenmeyen bir anahtarla imzalandı (${GERCEK:-yok}); .github/android-cert-sha256.txt ile ANDROID_KEYSTORE_BASE64 sırrı uyuşmuyor."
+            exit 1
+          fi
+          echo "APK imza sertifikası doğru: ${GERCEK}"
 
       - name: APK ve SHA-256 özeti hazırla
         env:
