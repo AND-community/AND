@@ -81,7 +81,13 @@ type bilinenDosya struct {
 // sonraki kayıt üzerine yazmasın) ve boş listeyle başlanır: liste yalnızca
 // bir hızlandırmadır, kaybı keşfi durdurmaz.
 func BilinenAc(yol string) *BilinenEsler {
-	b := &BilinenEsler{yol: yol, simdi: time.Now, esler: map[peer.ID]*bilinenKayit{}}
+	return bilinenAc(yol, time.Now)
+}
+
+// bilinenAc, BilinenAc'tır; süresi dolanları yüklerken atmak için de saat'i
+// kullanır (testler sabit bir saatle yükleyebilsin).
+func bilinenAc(yol string, saat func() time.Time) *BilinenEsler {
+	b := &BilinenEsler{yol: yol, simdi: saat, esler: map[peer.ID]*bilinenKayit{}}
 	if yol == "" {
 		return b
 	}

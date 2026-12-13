@@ -157,18 +157,33 @@ jobs:
 
       - name: APK imza sertifikasını doğrula
         if: github.repository == 'AND-community/AND'
+        shell: bash
         run: |
           # Yanlış bir anahtar sırrı, telefonların güncelleyemeyeceği bir APK
           # yayınlardı; sertifika depodaki parmak iziyle tutmalı.
+          set -o pipefail
           BEKLENEN="$(tr -d ' \r\n' < .github/android-cert-sha256.txt)"
+          APK=mobile/android/app/build/outputs/apk/release/app-release.apk
           APKSIGNER="$(ls -d "${ANDROID_HOME}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
           if [ -z "${APKSIGNER}" ]; then
             echo "::error::apksigner bulunamadı"
             exit 1
           fi
-          GERCEK="$("${APKSIGNER}" verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          echo "apksigner: ${APKSIGNER} ($("${APKSIGNER}" version 2>&1 || true))"
+          if ! CIKTI="$("${APKSIGNER}" verify --verbose --print-certs "${APK}" 2>&1)"; then
+            printf '%s\n' "${CIKTI}" | grep -v '^WARNING:' | head -n 40
+            echo "::error::apksigner APK'yı doğrulayamadı (çıktı yukarıda)."
+            exit 1
+          fi
+          # Çıktı yalnızca genel bilgiler içerir (sertifika adı, özetler, şemalar).
+          printf '%s\n' "${CIKTI}" | grep -v '^WARNING:' | head -n 40
+          GERCEK="$(printf '%s\n' "${CIKTI}" | grep -i 'certificate SHA-256 digest' | awk '{print tolower($NF)}' | sort -u | paste -sd ' ' -)"
+          if [ -z "${GERCEK}" ]; then
+            echo "::error::apksigner çıktısında sertifika SHA-256 özeti yok (çıktı yukarıda)."
+            exit 1
+          fi
           if [ "${GERCEK}" != "${BEKLENEN}" ]; then
-            echo "::error::APK beklenmeyen bir anahtarla imzalandı (${GERCEK:-yok}); .github/android-cert-sha256.txt ile ANDROID_KEYSTORE_BASE64 sırrı uyuşmuyor."
+            echo "::error::APK beklenmeyen bir anahtarla imzalandı (${GERCEK}); .github/android-cert-sha256.txt ile ANDROID_KEYSTORE_BASE64 sırrı uyuşmuyor."
             exit 1
           fi
           echo "APK imza sertifikası doğru: ${GERCEK}"

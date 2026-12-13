@@ -81,8 +81,9 @@ func TestBilinen_KaydetVeYukle(t *testing.T) {
 		t.Fatalf("dosya: %v\n%s", err, veri)
 	}
 
-	c := BilinenAc(yol)
-	c.simdi = func() time.Time { return an }
+	// Saat yüklemeden önce verilir: süresi dolanları atarken de sabit saat
+	// kullanılmalı (gerçek saatle bu kayıtlar 30 gün sonra atılırdı).
+	c := bilinenAc(yol, func() time.Time { return an })
 	adaylar := c.Adaylar(10, nil)
 	if len(adaylar) != 2 || adaylar[0].ID != yeni || adaylar[1].ID != eski {
 		t.Fatalf("adaylar en son görülenden başlamalı: %+v", adaylar)
