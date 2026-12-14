@@ -114,6 +114,9 @@ func Baslat(veriDizini string, bildirimDinleyici BildirimDinleyici, durumDinleyi
 	if err := os.MkdirAll(veriDizini, 0o700); err != nil {
 		return nil, fmt.Errorf("mobile: veri dizini oluşturulamadı: %w", err)
 	}
+	if runtime.GOOS == "android" {
+		androidKlasorleriniKur(veriDizini)
+	}
 	dosya.ArtiklariTemizle(veriDizini)
 	dil.Baslat(veriDizini)
 
@@ -142,6 +145,28 @@ func Baslat(veriDizini string, bildirimDinleyici BildirimDinleyici, durumDinleyi
 
 	go d.calistir()
 	return d, nil
+}
+
+// androidKlasorleriniKur, Go'nun ev ve geçici klasörlerini uygulamanın kendi
+// alanına çeker. Android uygulamaya HOME vermez (Go ev klasörünü /sdcard
+// sayar) ve TMPDIR yokken os.TempDir /data/local/tmp'dir (uygulama oraya
+// yazamaz). Eklenti API'si yalnızca ev klasöründeki ve AND veri dizini
+// dışındaki dosyaların gönderilmesine izin verir (bkz. pluginapi
+// forbiddenSendPath): ev uygulamanın files klasörü (veri dizininin üstü,
+// AndService: files/and_veri), geçici klasör onun and_gecici'si olunca
+// süreç-içi eklentilerin geçici dosyaları (ör. DeltaX'in paketleri) yazılır
+// ve gönderilebilir; veri dizini (kimlik dahil) yine gönderilemez.
+func androidKlasorleriniKur(veriDizini string) {
+	veri := filepath.Clean(veriDizini)
+	ev := filepath.Dir(veri)
+	if !filepath.IsAbs(veri) || ev == veri || ev == string(filepath.Separator) {
+		return
+	}
+	_ = os.Setenv("HOME", ev)
+	gecici := filepath.Join(ev, "and_gecici")
+	if err := os.MkdirAll(gecici, 0o700); err == nil {
+		_ = os.Setenv("TMPDIR", gecici)
+	}
 }
 
 // DnsAyarla, Android ConnectivityManager'dan alınan aktif DNS sunucularını

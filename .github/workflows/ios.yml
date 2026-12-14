@@ -40,8 +40,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # DeltaX ayrı bir depodur; telefonda AND'ın sürecinde çalışan resmi
+      # eklentilere "deltax" etiketiyle katılır (bkz. mobile/eklentiler_deltax.go).
+      # Alınamazsa derleme durur: DeltaX'siz bir uygulama, kurulu DeltaX'i
+      # sessizce kaybettirirdi.
+      - name: Ayrı depolardaki eklentileri al
+        run: git clone --depth 1 "https://github.com/${{ github.repository_owner }}/DeltaX.git" Eklentiler/DeltaX
+
       - name: Mobil paket testleri
-        run: go test -count=1 ./mobile/...
+        run: go test -count=1 -tags deltax ./mobile/...
 
       - name: XcodeGen kur
         run: |
@@ -87,7 +94,7 @@ jobs:
             echo "AND_IOS_BUILD=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
           fi
 
-          gomobile bind -v -target=ios/arm64 -ldflags="${LDFLAGS}" -o mobile/ios/Frameworks/AndMobile.xcframework ./mobile
+          gomobile bind -v -tags deltax -target=ios/arm64 -ldflags="${LDFLAGS}" -o mobile/ios/Frameworks/AndMobile.xcframework ./mobile
 
       - name: Uygulama simgesi ve Xcode projesi üret
         run: |

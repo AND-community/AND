@@ -700,6 +700,12 @@ eklenti açılışta `dil.OrtamdanAyarla()` çağırır. Her eklentinin kendi ka
 | `ceviri.go` | Kataloğu `//go:embed` ile gömer ve `init`'te `dil.Ekle` ile katar |
 | `ceviri_test.go` | `diltest.Kapsam(t, "ceviri.json", ceviriVerisi, diltest.Tara(t, "."))` — eksik ya da kullanılmayan çeviriyi, biçim fiili ve baş/son boşluk farkını yakalar |
 
+`dil.Ekle` bütün sürecin paylaştığı kataloğa katar. AND'ın kendi sürecinde de (telefonda) çalışan
+bir eklenti kataloğunu bunun yerine `dil.YeniSozluk` ile yükler ve sözlüğün `T`/`F`/`N`'siyle çevirir;
+böylece iki eklentinin (ya da AND'ın) aynı Türkçe metni farklı çevirmesi birbirininkini değiştirmez,
+sözlükte olmayan metinler yine AND'ın kataloğundan gelir. DeltaX bunu `dil.T` çağrılarını değiştirmeyen
+`internal/dil` paketiyle yapar.
+
 Eklentilerin ekran testleri de `diltest.HerDilde` ve `diltest.YeniDenetci` ile her dilde çizilip
 çevrilmemiş metin aranarak yapılır. Ağa giden değerler (kategori, dal adı, protokol alanları) ve
 `switch` içinde karşılaştırılan menü kimlikleri Türkçe kalır; bunlar `dil.K` ile işaretlenir ve

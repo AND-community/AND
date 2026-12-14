@@ -173,6 +173,55 @@ func TestTarih(t *testing.T) {
 	}
 }
 
+// Sözlük, ortak kataloğa karışmadan kendi çevirisini verir; sözlükte
+// olmayan metin ortak katalogdan, hiçbir yerde olmayan metin Türkçe kalır.
+func TestSozlukOrtakKataloguEzmez(t *testing.T) {
+	ekleTest(t, `{"test: Gönder": {"en": "Send"}, "test: vazgeç": {"en": "cancel"}}`)
+	s, err := YeniSozluk([]byte(`{
+		"test: Gönder": {"en": "Push", "ru": ""},
+		"test: %d kayıt": {"en": "%d commit|%d commits", "ru": "%d коммит|%d коммита|%d коммитов"}}`))
+	if err != nil {
+		t.Fatalf("YeniSozluk: %v", err)
+	}
+	if got := s.T("test: Gönder"); got != "test: Gönder" {
+		t.Errorf("Türkçede sözlük T = %q", got)
+	}
+	dilde(t, "en")
+	if got := s.T("test: Gönder"); got != "Push" {
+		t.Errorf("sözlük T = %q; Push beklenirdi", got)
+	}
+	if got := T("test: Gönder"); got != "Send" {
+		t.Errorf("ortak T = %q; sözlük ortak kataloğu ezmemeliydi", got)
+	}
+	if got := s.T("test: vazgeç"); got != "cancel" {
+		t.Errorf("sözlükte olmayan metin ortak katalogdan gelmeli: %q", got)
+	}
+	if got := s.T("test: hiç yok"); got != "test: hiç yok" {
+		t.Errorf("çevirisiz metin = %q", got)
+	}
+	if got := s.F("test: %d kayıt", 3); got != "3 commits" {
+		t.Errorf("sözlük F = %q", got)
+	}
+	if got := s.N(1, "test: %d kayıt"); got != "1 commit" {
+		t.Errorf("sözlük N = %q", got)
+	}
+	Ayarla("ru")
+	if got := s.T("test: Gönder"); got != "test: Gönder" {
+		t.Errorf("boş çeviri yok sayılmalı: %q", got)
+	}
+	if got := s.F("test: %d kayıt", 5); got != "5 коммитов" {
+		t.Errorf("ru sözlük F = %q", got)
+	}
+	var bos *Sozluk
+	Ayarla("en")
+	if got := bos.T("test: Gönder"); got != "Send" {
+		t.Errorf("boş sözlük ortak kataloğu kullanmalı: %q", got)
+	}
+	if _, err := YeniSozluk([]byte(`{"x": "dil haritası değil"}`)); err == nil {
+		t.Error("bozuk sözlük kabul edildi")
+	}
+}
+
 func TestEkleBozukVeri(t *testing.T) {
 	if err := Ekle([]byte(`{"x": "dil haritası değil"}`)); err == nil {
 		t.Error("bozuk çeviri dosyası kabul edildi")

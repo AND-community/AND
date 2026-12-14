@@ -719,6 +719,12 @@ folder:
 | `ceviri.go` | Embeds the catalog with `//go:embed` and merges it with `dil.Ekle` in `init` |
 | `ceviri_test.go` | `diltest.Kapsam(t, "ceviri.json", ceviriVerisi, diltest.Tara(t, "."))` — catches missing or unused translations and differences in format verbs and in leading/trailing spaces |
 
+`dil.Ekle` merges into the catalog the whole process shares. A plugin that also runs inside AND's own
+process (on the phone) loads its catalog with `dil.YeniSozluk` instead and translates with the
+dictionary's `T`/`F`/`N`, so that the same Turkish text translated differently by two plugins (or by
+AND) doesn't change the other's; texts missing from the dictionary still come from AND's catalog.
+DeltaX does this through its `internal/dil` package, which keeps the `dil.T` calls unchanged.
+
 The plugins' screen tests also draw every screen in every language with `diltest.HerDilde` and
 `diltest.YeniDenetci` and look for untranslated text. Values that are sent over the network
 (categories, branch names, protocol fields) and menu identifiers compared in `switch` statements

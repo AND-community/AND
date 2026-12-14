@@ -43,8 +43,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # DeltaX ayrı bir depodur; telefonda AND'ın sürecinde çalışan resmi
+      # eklentilere "deltax" etiketiyle katılır (bkz. mobile/eklentiler_deltax.go).
+      # Alınamazsa derleme durur: DeltaX'siz bir uygulama, kurulu DeltaX'i
+      # sessizce kaybettirirdi.
+      - name: Ayrı depolardaki eklentileri al
+        run: git clone --depth 1 "https://github.com/${{ github.repository_owner }}/DeltaX.git" Eklentiler/DeltaX
+
       - name: Mobil paket testleri
-        run: go test -count=1 ./mobile/... ./internal/bildirim/... ./arayuz/...
+        run: go test -count=1 -tags deltax ./mobile/... ./internal/bildirim/... ./arayuz/...
 
       - name: JDK 17 kur
         uses: actions/setup-java@v5
@@ -110,7 +117,7 @@ jobs:
           fi
 
           set +e
-          gomobile bind -v -target=android/arm64,android/arm -androidapi 26 -ldflags="${LDFLAGS}" -o mobile/android/app/libs/andmobile.aar ./mobile 2>&1 | tee /tmp/gomobile.log
+          gomobile bind -v -tags deltax -target=android/arm64,android/arm -androidapi 26 -ldflags="${LDFLAGS}" -o mobile/android/app/libs/andmobile.aar ./mobile 2>&1 | tee /tmp/gomobile.log
           rc=${PIPESTATUS[0]}
           set -e
           if [ "$rc" -ne 0 ]; then

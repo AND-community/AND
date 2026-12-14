@@ -407,6 +407,34 @@ func (u *Uygulama) webUIHazirla(o *arayuzOturumu, pl pluginmgr.Plugin) {
 	o.mu.Unlock()
 }
 
+// webUIBulan, zengin sayfasını kendisi çıkaran süreç-içi bir eklentidir (ör.
+// mobilde DeltaX): sayfanın klasörünü söyler; dosyalar henüz yoksa ok=false.
+// Süreç-içi eklentinin exe'si olmadığından sayfa manifest'teki web_ui'den
+// bulunamaz.
+type webUIBulan interface {
+	WebUIDizini() (dizin, giris string, ok bool)
+}
+
+// icWebUIHazirla, süreç-içi eklentinin Web UI'sini oturuma bağlar: dosyalar
+// hazırsa hemen, değilse eklentinin sonraki ekranlarında (bkz. webUIGecBagla).
+// Sayfa her zamanki gibi yalnızca o klasörden (os.OpenRoot) ve korumalı
+// alanda sunulur.
+func (u *Uygulama) icWebUIHazirla(o *arayuzOturumu, m arayuz.Model) {
+	b, ok := m.(webUIBulan)
+	if !ok {
+		return
+	}
+	if dizin, giris, ok := b.WebUIDizini(); ok {
+		u.arayuz.webUIBagla(o, dizin, giris)
+		return
+	}
+	o.mu.Lock()
+	if !o.bitti {
+		o.webUIBul = b.WebUIDizini
+	}
+	o.mu.Unlock()
+}
+
 func arayuzKipinde(pl pluginmgr.Plugin) bool {
 	return pl.Manifest.UI >= 1 && pl.Manifest.UI <= arayuz.Surum
 }
@@ -562,11 +590,13 @@ func (u *Uygulama) icerideBaslat(d *cekirdek, pl pluginmgr.Plugin, sutun, satir 
 			if d.APIAdresi != "" {
 				istemci = pluginapi.NewClient(d.APIAdresi, anahtar)
 			}
-			o, err := u.arayuz.icBaslat(pl.Name(), etiketi(pl), fabrika(istemci, u.dir), geriAl)
+			m := fabrika(istemci, u.dir)
+			o, err := u.arayuz.icBaslat(pl.Name(), etiketi(pl), m, geriAl)
 			if err != nil {
 				geriAl()
 				return oturumOzeti{}, err
 			}
+			u.icWebUIHazirla(o, m)
 			return oturumOzeti{o.id, oturumArayuz}, nil
 		}
 	}

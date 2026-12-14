@@ -17,6 +17,11 @@ if ! command -v gomobile >/dev/null 2>&1; then
   exit 1
 fi
 
+# DeltaX (ayrı depo) Eklentiler/DeltaX'e klonluysa telefondaki resmi
+# eklentilere katılır (bkz. mobile/eklentiler_deltax.go).
+ETIKETLER=""
+if [ -d "$KOK/Eklentiler/DeltaX/eklenti" ]; then ETIKETLER="deltax"; fi
+
 echo "[1/2] Go çekirdeği iOS AndMobile.xcframework kütüphanesine derleniyor..."
 IOS_TARGET="${IOS_TARGET:-ios}"
 LDFLAGS="${AND_IOS_LDFLAGS:--s -w -checklinkname=0}"
@@ -24,7 +29,7 @@ LDFLAGS="${AND_IOS_LDFLAGS:--s -w -checklinkname=0}"
   cd "$KOK"
   go get -tool golang.org/x/mobile/cmd/gobind
   go get golang.org/x/mobile/bind
-  gomobile bind -target="${IOS_TARGET}" -ldflags="${LDFLAGS}" -o "$HEDEF/AndMobile.xcframework" ./mobile
+  gomobile bind -tags "$ETIKETLER" -target="${IOS_TARGET}" -ldflags="${LDFLAGS}" -o "$HEDEF/AndMobile.xcframework" ./mobile
 )
 
 echo "[2/2] AndMobile.xcframework oluşturuldu: $HEDEF/AndMobile.xcframework"

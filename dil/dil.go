@@ -13,7 +13,8 @@
 // Paket internal dışında durur ve yalnızca standart kütüphaneyi kullanır:
 // AND, eklentileri ve AND'ı yeniden gerçekleyen araçlar (arama motoru) aynı
 // dilleri ve kataloğu paylaşır. Eklentiler kendi kataloglarını Ekle ile
-// ekleyebilir.
+// ekleyebilir; AND'la aynı süreçte de çalışabilen bir eklenti (mobil)
+// çevirilerini ortak kataloğa değil kendi sözlüğüne (Sozluk) koyar.
 package dil
 
 import (
@@ -137,8 +138,10 @@ func K(kaynak string) string { return kaynak }
 // F, biçim metnini çevirip fmt.Sprintf ile doldurur. Çeviride biçim fiilleri
 // yer değiştirebilir (ör. "%[2]s … %[1]d"). Çeviri "|" ile ayrılmış tekil/
 // çoğul biçimler içeriyorsa ilk tamsayı argümana göre biri seçilir (bkz. N).
-func F(bicim string, args ...any) string {
-	t := T(bicim)
+func F(bicim string, args ...any) string { return doldur(T(bicim), args) }
+
+// doldur, çevrilmiş biçim metnini F'nin kuralıyla doldurur.
+func doldur(t string, args []any) string {
 	if strings.Contains(t, "|") {
 		n, _ := ilkTamsayi(args)
 		t = cogulSec(t, n)
@@ -151,11 +154,14 @@ func F(bicim string, args ...any) string {
 // değilse (ör. binlik ayırıcıyla yazılmış bir metin) kullanılır; args
 // verilmezse n kullanılır. Türkçede sayıdan sonra ad tekil kaldığı için
 // kaynakta tek biçim vardır.
-func N(n int, bicim string, args ...any) string {
+func N(n int, bicim string, args ...any) string { return sayiyla(T(bicim), n, args) }
+
+// sayiyla, çevrilmiş biçim metnini N'nin kuralıyla doldurur.
+func sayiyla(t string, n int, args []any) string {
 	if len(args) == 0 {
 		args = []any{n}
 	}
-	return fmt.Sprintf(cogulSec(T(bicim), n), args...)
+	return fmt.Sprintf(cogulSec(t, n), args...)
 }
 
 func cogulSec(t string, n int) string {
@@ -331,6 +337,60 @@ func ekle(veri []byte) error {
 		}
 	}
 	return nil
+}
+
+// ─── Eklentinin kendi sözlüğü ─────────────────────────────────────────────────
+
+// Sozluk, bir eklentinin ortak kataloğa katılmayan kendi çevirileridir.
+// Mobilde eklentiler AND'la aynı süreçte çalışır: Ekle ile katılan bir
+// çeviri (DeltaX'te "Gönder" → "Push") AND'ın ve öbür eklentilerin aynı
+// metnini de değiştirirdi. Sözlükte olmayan metin ortak katalogdan çevrilir
+// (ör. AND'ın "vazgeç"i). Boş (nil) sözlük ortak kataloğu kullanır.
+type Sozluk struct {
+	katalog map[string]map[string]string // dil kodu → kaynak metin → çeviri
+}
+
+// YeniSozluk, Ekle'nin biçimindeki bir çeviri dosyasından sözlük kurar.
+func YeniSozluk(veri []byte) (*Sozluk, error) {
+	var k kayitlar
+	if err := json.Unmarshal(veri, &k); err != nil {
+		return nil, fmt.Errorf("dil: çeviri dosyası okunamadı: %w", err)
+	}
+	s := &Sozluk{katalog: map[string]map[string]string{}}
+	for kaynak, ceviriler := range k {
+		for kod, c := range ceviriler {
+			if c == "" {
+				continue
+			}
+			if s.katalog[kod] == nil {
+				s.katalog[kod] = map[string]string{}
+			}
+			s.katalog[kod][kaynak] = c
+		}
+	}
+	return s, nil
+}
+
+// T, dil.T'nin bu sözlükle çalışan eşidir.
+func (s *Sozluk) T(kaynak string) string {
+	k := Etkin()
+	if k == Kaynak {
+		return kaynak
+	}
+	if s != nil {
+		if c, ok := s.katalog[k][kaynak]; ok {
+			return c
+		}
+	}
+	return T(kaynak)
+}
+
+// F, dil.F'nin bu sözlükle çalışan eşidir.
+func (s *Sozluk) F(bicim string, args ...any) string { return doldur(s.T(bicim), args) }
+
+// N, dil.N'nin bu sözlükle çalışan eşidir.
+func (s *Sozluk) N(n int, bicim string, args ...any) string {
+	return sayiyla(s.T(bicim), n, args)
 }
 
 // ─── Seçimin saklanması ───────────────────────────────────────────────────────

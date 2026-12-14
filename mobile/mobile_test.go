@@ -71,8 +71,15 @@ func TestGomuluMobilEklentilerTanimli(t *testing.T) {
 	if len(eklentiler) != 0 {
 		t.Fatalf("eklenti kurulmadan gömülü kurulu listesi boş olmalı, gelen: %+v", eklentiler)
 	}
-	if len(katalog) != 4 || len(fabrikalar) != 4 {
-		t.Fatalf("mobil resmi katalog ve fabrika sayısı 4 olmalı, gelen: %d / %d", len(katalog), len(fabrikalar))
+	// DeltaX ayrı depodadır; yalnızca "deltax" etiketiyle derlenince katılır
+	// (bkz. eklentiler_deltax.go).
+	if len(katalog) != len(mobilGomuluListesi) || len(fabrikalar) != len(mobilGomuluListesi) {
+		t.Fatalf("mobil resmi katalog ve fabrika sayısı %d olmalı, gelen: %d / %d", len(mobilGomuluListesi), len(katalog), len(fabrikalar))
+	}
+	for _, ad := range []string{"admin", "gazetez", "ozel_chat", "site"} {
+		if fabrikalar[ad] == nil {
+			t.Errorf("%s mobil katalogda yok", ad)
+		}
 	}
 }
 
