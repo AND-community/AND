@@ -88,21 +88,25 @@ func merhabaYaz(c net.Conn, m merhaba) error {
 	return cerceveYaz(c, veri)
 }
 
-func merhabaOku(c net.Conn) (merhaba, error) {
+func merhabaOku(c net.Conn) (merhaba, error) { return merhabaOkuP(c, Protokol) }
+
+// merhabaOkuP, p protokolünün el sıkışma mesajını okur; başka bir protokolün
+// mesajı reddedilir.
+func merhabaOkuP(c net.Conn, p string) (merhaba, error) {
 	var m merhaba
 	veri, err := cerceveOku(c, azamiMerhaba)
 	if err != nil {
 		return m, err
 	}
-	if json.Unmarshal(veri, &m) != nil || m.P != Protokol {
+	if json.Unmarshal(veri, &m) != nil || m.P != p {
 		return m, fmt.Errorf("%w: tanınmayan el sıkışma", ErrProtokol)
 	}
 	return m, nil
 }
 
-func taahhut(pub, nonce []byte) []byte {
+func taahhut(p string, pub, nonce []byte) []byte {
 	h := sha256.New()
-	h.Write([]byte(Protokol + " taahhut"))
+	h.Write([]byte(p + " taahhut"))
 	h.Write(pub)
 	h.Write(nonce)
 	return h.Sum(nil)
@@ -115,23 +119,24 @@ func rastgele(n int) []byte {
 }
 
 // turet, ortak sırdan iki yönün anahtarlarını, kanalın bağlam değerini ve
-// kodu türetir.
-func turet(paylasilan, istemciPub, sunucuPub, na, nb []byte) (istemciAnahtar, sunucuAnahtar, bag []byte, kod string, err error) {
+// kodu türetir. Tüm türetmeler p protokol adına bağlıdır: aynı ortak sır
+// başka bir protokolde başka anahtarlar verir.
+func turet(p string, paylasilan, istemciPub, sunucuPub, na, nb []byte) (istemciAnahtar, sunucuAnahtar, bag []byte, kod string, err error) {
 	h := sha256.New()
-	for _, p := range [][]byte{[]byte(Protokol), istemciPub, sunucuPub, na, nb} {
-		h.Write(p)
+	for _, parca := range [][]byte{[]byte(p), istemciPub, sunucuPub, na, nb} {
+		h.Write(parca)
 	}
 	tuz := h.Sum(nil)
-	if istemciAnahtar, err = hkdf.Key(sha256.New, paylasilan, tuz, Protokol+" istemci", 32); err != nil {
+	if istemciAnahtar, err = hkdf.Key(sha256.New, paylasilan, tuz, p+" istemci", 32); err != nil {
 		return
 	}
-	if sunucuAnahtar, err = hkdf.Key(sha256.New, paylasilan, tuz, Protokol+" sunucu", 32); err != nil {
+	if sunucuAnahtar, err = hkdf.Key(sha256.New, paylasilan, tuz, p+" sunucu", 32); err != nil {
 		return
 	}
-	if bag, err = hkdf.Key(sha256.New, paylasilan, tuz, Protokol+" bag", 32); err != nil {
+	if bag, err = hkdf.Key(sha256.New, paylasilan, tuz, p+" bag", 32); err != nil {
 		return
 	}
-	kb, err := hkdf.Key(sha256.New, paylasilan, tuz, Protokol+" kod", 8)
+	kb, err := hkdf.Key(sha256.New, paylasilan, tuz, p+" kod", 8)
 	if err != nil {
 		return
 	}
@@ -184,29 +189,52 @@ func (k *kanal) yaz(v any) error {
 }
 
 func (k *kanal) oku(v any) error {
-	veri, err := cerceveOku(k.c, azamiCerceve)
+	acik, err := k.okuHam()
 	if err != nil {
 		return err
-	}
-	k.aSayac++
-	acik, err := k.al.Open(nil, sayacNonce(k.aSayac), veri, nil)
-	if err != nil {
-		return fmt.Errorf("%w: çerçeve çözülemedi", ErrProtokol)
 	}
 	return json.Unmarshal(acik, v)
 }
 
-// istemciEl, yeni cihaz tarafının el sıkışmasıdır.
-func istemciEl(c net.Conn) (*kanal, string, error) {
+// yazHam, veriyi JSON'a çevirmeden tek bir şifreli çerçevede gönderir; veri
+// en çok AzamiHamVeri bayttır.
+func (k *kanal) yazHam(veri []byte) error {
+	if len(veri) > AzamiHamVeri {
+		return fmt.Errorf("%w: çerçeve çok büyük", ErrProtokol)
+	}
+	k.gSayac++
+	return cerceveYaz(k.c, k.gonder.Seal(nil, sayacNonce(k.gSayac), veri, nil))
+}
+
+// okuHam, sıradaki şifreli çerçeveyi çözer. Sayaç her çerçevede ilerler:
+// çerçevelerin sırası değişir, biri atlanır ya da tekrarlanırsa çözülemez.
+func (k *kanal) okuHam() ([]byte, error) {
+	veri, err := cerceveOku(k.c, azamiCerceve)
+	if err != nil {
+		return nil, err
+	}
+	k.aSayac++
+	acik, err := k.al.Open(nil, sayacNonce(k.aSayac), veri, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w: çerçeve çözülemedi", ErrProtokol)
+	}
+	return acik, nil
+}
+
+// istemciEl, yeni cihaz tarafının and-esle-v1 el sıkışmasıdır.
+func istemciEl(c net.Conn) (*kanal, string, error) { return istemciElP(c, Protokol) }
+
+// istemciElP, istemci tarafının p protokol adıyla el sıkışmasıdır.
+func istemciElP(c net.Conn, p string) (*kanal, string, error) {
 	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, "", err
 	}
 	pub, na := priv.PublicKey().Bytes(), rastgele(nonceBoyu)
-	if err := merhabaYaz(c, merhaba{P: Protokol, Taahhut: taahhut(pub, na)}); err != nil {
+	if err := merhabaYaz(c, merhaba{P: p, Taahhut: taahhut(p, pub, na)}); err != nil {
 		return nil, "", err
 	}
-	m, err := merhabaOku(c)
+	m, err := merhabaOkuP(c, p)
 	if err != nil {
 		return nil, "", err
 	}
@@ -226,14 +254,14 @@ func istemciEl(c net.Conn) (*kanal, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: geçersiz anahtar", ErrProtokol)
 	}
-	if err := merhabaYaz(c, merhaba{P: Protokol, Pub: pub, Nonce: na}); err != nil {
+	if err := merhabaYaz(c, merhaba{P: p, Pub: pub, Nonce: na}); err != nil {
 		return nil, "", err
 	}
 	ortak, err := priv.ECDH(karsi)
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %v", ErrProtokol, err)
 	}
-	ia, sa, bag, kod, err := turet(ortak, pub, m.Pub, na, m.Nonce)
+	ia, sa, bag, kod, err := turet(p, ortak, pub, m.Pub, na, m.Nonce)
 	if err != nil {
 		return nil, "", err
 	}
@@ -241,9 +269,12 @@ func istemciEl(c net.Conn) (*kanal, string, error) {
 	return k, kod, err
 }
 
-// sunucuEl, hesabı veren tarafın el sıkışmasıdır; ilk mesaj (taahhüt)
-// çağıran tarafından okunmuştur.
-func sunucuEl(c net.Conn, ilk merhaba) (*kanal, string, error) {
+// sunucuEl, hesabı veren tarafın and-esle-v1 el sıkışmasıdır; ilk mesaj
+// (taahhüt) çağıran tarafından okunmuştur.
+func sunucuEl(c net.Conn, ilk merhaba) (*kanal, string, error) { return sunucuElP(c, ilk, Protokol) }
+
+// sunucuElP, sunucu tarafının p protokol adıyla el sıkışmasıdır.
+func sunucuElP(c net.Conn, ilk merhaba, p string) (*kanal, string, error) {
 	if len(ilk.Taahhut) != sha256.Size {
 		return nil, "", fmt.Errorf("%w: taahhüt yok", ErrProtokol)
 	}
@@ -252,14 +283,14 @@ func sunucuEl(c net.Conn, ilk merhaba) (*kanal, string, error) {
 		return nil, "", err
 	}
 	pub, nb := priv.PublicKey().Bytes(), rastgele(nonceBoyu)
-	if err := merhabaYaz(c, merhaba{P: Protokol, Pub: pub, Nonce: nb}); err != nil {
+	if err := merhabaYaz(c, merhaba{P: p, Pub: pub, Nonce: nb}); err != nil {
 		return nil, "", err
 	}
-	acilim, err := merhabaOku(c)
+	acilim, err := merhabaOkuP(c, p)
 	if err != nil {
 		return nil, "", err
 	}
-	if len(acilim.Nonce) != nonceBoyu || !bytes.Equal(taahhut(acilim.Pub, acilim.Nonce), ilk.Taahhut) {
+	if len(acilim.Nonce) != nonceBoyu || !bytes.Equal(taahhut(p, acilim.Pub, acilim.Nonce), ilk.Taahhut) {
 		return nil, "", fmt.Errorf("%w: anahtar taahhütle tutmuyor", ErrProtokol)
 	}
 	karsi, err := ecdh.X25519().NewPublicKey(acilim.Pub)
@@ -270,7 +301,7 @@ func sunucuEl(c net.Conn, ilk merhaba) (*kanal, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %v", ErrProtokol, err)
 	}
-	ia, sa, bag, kod, err := turet(ortak, acilim.Pub, pub, acilim.Nonce, nb)
+	ia, sa, bag, kod, err := turet(p, ortak, acilim.Pub, pub, acilim.Nonce, nb)
 	if err != nil {
 		return nil, "", err
 	}

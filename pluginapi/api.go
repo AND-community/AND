@@ -646,6 +646,8 @@ type Server struct {
 	bildirim NotificationBackend
 	// p2p, uygulamaya özel izole P2P kanalı arka ucudur (bkz. p2p.go).
 	p2p AppP2PBackend
+	// kendiCihaz, /api/v1/devices* uçlarının arka ucudur (bkz. kendicihaz.go).
+	kendiCihaz OwnDeviceBackend
 	// kapsamlar, eklenti başına yayıncı P2P alanı ve izinli HTTPS alan adlarıdır.
 	kapsamMu  sync.RWMutex
 	kapsamlar map[string]eklentiKapsam
@@ -800,6 +802,10 @@ func (s *Server) routeTable() []route {
 		{pattern: "/api/v1/p2p/send", handler: onlyMethod(http.MethodPost, rateLimited(s.p2pLimiter, s.postP2PSend)), allowExternal: false, izin: IzinP2PKanal},
 		{pattern: "/api/v1/p2p/poll", handler: onlyMethod(http.MethodGet, s.getP2PPoll), allowExternal: false, izin: IzinP2PKanal},
 		{pattern: "/api/v1/p2p/channels", handler: onlyMethod(http.MethodGet, s.getP2PChannels), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/devices", handler: onlyMethod(http.MethodGet, s.getOwnDevices), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/devices/send", handler: onlyMethod(http.MethodPost, rateLimited(s.p2pLimiter, s.postOwnDeviceSend)), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/devices/file", handler: onlyMethod(http.MethodPost, rateLimited(s.fileLimiter, s.postOwnDeviceFile)), allowExternal: false, izin: IzinDosya},
+		{pattern: "/api/v1/devices/poll", handler: onlyMethod(http.MethodGet, s.getOwnDevicePoll), allowExternal: false, izin: IzinP2PKanal},
 		{pattern: "/api/v1/net/fetch", handler: onlyMethod(http.MethodPost, rateLimited(s.netLimiter, s.postNetFetch)), allowExternal: false, izin: IzinAg},
 	}
 }

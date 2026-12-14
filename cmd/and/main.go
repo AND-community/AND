@@ -373,6 +373,12 @@ func run() error {
 	} else {
 		defer esCihaz.Close()
 	}
+	// Kendi cihazlar kanalı (and-cihaz-v1): aynı hesabın yerel ağdaki öbür
+	// cihazlarındaki eklentilerle kimlik kanıtlı, şifreli aktarım.
+	kendiCihaz, kcPort, kcGor := kendiCihazBaslat(id.PrivateKey(), dir)
+	if kendiCihaz != nil {
+		defer kendiCihaz.Kapat()
+	}
 	yerelKesif, yerelErr := network.YerelKesifBaslat(ctx, network.YerelKesifAyar{
 		Host:        node.Host,
 		EsCihazPort: esCihaz.Port(),
@@ -382,6 +388,8 @@ func run() error {
 		OnEsCihaz: func(adres, cihazID string) {
 			esCihaz.EsCihazGor(ctx, adres, cihazID)
 		},
+		KendiCihazPort: kcPort,
+		OnKendiCihaz:   kcGor,
 	})
 	if yerelErr != nil {
 		log.Printf("ağ: yerel UDP keşfi başlatılamadı: %v", yerelErr)
@@ -571,6 +579,9 @@ func run() error {
 	eklentiP2P := eklentip2p.Yeni(ctx, node.Host, ps, id)
 	defer zamanliKapat("eklenti p2p", 500*time.Millisecond, func() error { eklentiP2P.Close(); return nil })
 	apiSrv.EklentiP2PAyarla(eklentiP2P)
+	if kendiCihaz != nil {
+		apiSrv.KendiCihazAyarla(kendiCihaz)
+	}
 	// Start'ın döndürdüğü tam yetkili ana anahtar eklentilere verilmez: her
 	// eklenti başlatılırken yalnızca kullanıcının onayladığı izinleri taşıyan
 	// kendi anahtarını alır (bkz. tui.EklentiAnahtari).

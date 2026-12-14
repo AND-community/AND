@@ -1,7 +1,9 @@
 package network
 
 import (
+	"encoding/json"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,7 +38,7 @@ func TestYerelKesif_IlanYonlendirme(t *testing.T) {
 	defer pc.Close()
 
 	var bulunanPeer peer.AddrInfo
-	var esAdres, esCihaz string
+	var esAdres, esCihaz, kendiAdres string
 	y := &YerelKesif{
 		host:    nA.Host,
 		cihaz:   "cihaz-a",
@@ -48,6 +50,7 @@ func TestYerelKesif_IlanYonlendirme(t *testing.T) {
 		onEsCihaz: func(adres, cihazID string) {
 			esAdres, esCihaz = adres, cihazID
 		},
+		onKendi: func(adres string) { kendiAdres = adres },
 	}
 
 	kaynak := &net.UDPAddr{IP: net.ParseIP("192.168.1.42"), Port: YerelKesifPortu}
@@ -77,5 +80,41 @@ func TestYerelKesif_IlanYonlendirme(t *testing.T) {
 	})
 	if esAdres != "192.168.1.42:5003" || esCihaz != "cihaz-tel" {
 		t.Fatalf("beklenen eş cihaz 192.168.1.42:5003/cihaz-tel, gelen %q/%q", esAdres, esCihaz)
+	}
+	if kendiAdres != "" {
+		t.Fatalf("kc'siz (eski sürüm) ilan kendi cihaz kanalına gitmemeli: %q", kendiAdres)
+	}
+
+	// 4. Aynı Peer ID + kc → kendi cihaz kanalına adres; başka Peer ID'nin kc'si yok sayılır.
+	y.ilanIsle(kaynak.IP.To4(), kaynak, yerelIlan{
+		V: 1, Peer: nB.Host.ID().String(), Cihaz: "cihaz-b2", P2P: 4002, KC: 6001,
+	})
+	if kendiAdres != "" {
+		t.Fatalf("başka kimliğin kc'si yok sayılmalı: %q", kendiAdres)
+	}
+	y.ilanIsle(kaynak.IP.To4(), kaynak, yerelIlan{
+		V: 1, Peer: nA.Host.ID().String(), Cihaz: "cihaz-tel2", KC: 6002,
+	})
+	if kendiAdres != "192.168.1.42:6002" {
+		t.Fatalf("beklenen kendi cihaz adresi 192.168.1.42:6002, gelen %q", kendiAdres)
+	}
+}
+
+// Yeni ilan alanı eski sürümlerin okuyabileceği biçimdedir: kc yalnızca
+// doluyken yazılır, bilinmeyen alan olarak yok sayılır.
+func TestYerelIlan_KCGeriyeUyumlu(t *testing.T) {
+	eski, _ := json.Marshal(yerelIlan{V: 1, Peer: "p", Cihaz: "c", Es: 5})
+	if strings.Contains(string(eski), "kc") {
+		t.Fatalf("kc boşken yazılmamalı: %s", eski)
+	}
+	yeni, _ := json.Marshal(yerelIlan{V: 1, Peer: "p", Cihaz: "c", Es: 5, KC: 7})
+	var eskiOkur struct {
+		V     int    `json:"v"`
+		Peer  string `json:"peer"`
+		Cihaz string `json:"cihaz"`
+		Es    int    `json:"es"`
+	}
+	if err := json.Unmarshal(yeni, &eskiOkur); err != nil || eskiOkur.Es != 5 || eskiOkur.V != 1 {
+		t.Fatalf("eski okuyucu yeni ilanı okuyabilmeli: %+v %v", eskiOkur, err)
 	}
 }

@@ -484,6 +484,13 @@ one where DeltaX is open. A device that was off when the message was sent does n
 only the forum is synced between your devices (on the same network), not private messages. An
 older AND sends to only one of your devices, usually the one that connected most recently.
 
+**Plugin data between your own devices:** plugins can pass their own data to the same plugin on
+your other devices on the same network (plugin API 6, `/api/v1/devices*`). AND's own-device
+channel (and-cihaz-v1) listens on a random TCP port announced in the local discovery (UDP 41739).
+Before anything is sent, both devices prove they hold the same account key with Ed25519
+signatures bound to a fresh X25519 + AES-256-GCM channel and to their role; an announcement alone
+never puts a device on the list. Each plugin only reaches the same plugin on the other device.
+
 ### Account security
 
 - **Strong passwords:** a new password (registration, a new password when restoring, password

@@ -478,6 +478,13 @@ kapalı olan cihaz onu sonradan almaz: cihazların arasında (aynı ağda) yaln�
 özel mesajlar eşitlenmez. Eski bir AND cihazlarından yalnızca birine, genellikle en son bağlanana
 gönderir.
 
+**Eklenti verisi kendi cihazların arasında:** eklentiler kendi verilerini aynı ağdaki öbür
+cihazlarındaki aynı eklentiye aktarabilir (eklenti API 6, `/api/v1/devices*`). AND'ın kendi cihaz
+kanalı (and-cihaz-v1) yerel keşifte (UDP 41739) duyurulan rastgele bir TCP portunu dinler. Hiçbir
+şey gönderilmeden önce iki cihaz, her bağlantıda yeniden kurulan X25519 + AES-256-GCM kanalına ve
+rollerine bağlı Ed25519 imzalarıyla aynı hesap anahtarını taşıdıklarını kanıtlar; bir ilan tek
+başına hiçbir cihazı listeye sokmaz. Her eklenti yalnızca öbür cihazdaki aynı eklentiye ulaşır.
+
 ### Hesap güvenliği
 
 - **Güçlü şifre:** yeni bir şifre (kayıt, geri yüklemede yeni şifre, şifre değiştirme, Cihaz ekle'de

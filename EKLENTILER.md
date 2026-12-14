@@ -281,11 +281,12 @@ okunabilir. Verilmemiş bir izni gerektiren istek `403` döner (`pluginapi.IsFor
 | `theme` | AND'ın temasını değiştirmek (`POST /api/v1/theme`) |
 | `sign` | Eklentinin kendi verisini kullanıcının AND kimliğiyle imzalatmak (`POST /api/v1/sign`); bkz. İmza |
 | `notify` | AND'ın bildirim merkezine bildirim göndermek ve kendi bildirimlerini yönetmek (`POST /api/v1/notify`, `/notifications/*`) |
+| `p2p` | Öbür eşlerdeki aynı eklentiyle imzalı ileti ve oda yayını (`/api/v1/p2p/*`), kullanıcının kendi öbür cihazlarındaki aynı eklentiye ileti (`/api/v1/devices*`); bkz. Kendi cihazlar |
 
 Yalnızca gerçekten kullandığın izinleri iste; kullanıcı her birini onay ekranında görür. Bir
 güncellemede yeni bir izin istersen AND kullanıcıya yeniden sorar.
 
-`pluginapi.APIVersion` eklenti API'sinin sürümüdür (şu an 4; 4 `notify` iznini ve bildirim uç noktalarını, 3 `sign` iznini ve `POST /api/v1/sign`'ı ekledi). API yalnızca geriye dönük uyumlu biçimde
+`pluginapi.APIVersion` eklenti API'sinin sürümüdür (şu an 6; 6 kendi cihazları (`/api/v1/devices*`), 5 `p2p`, `network` ve `background` izinlerini ve yalıtılmış anahtar-değer deposunu, 4 `notify` iznini ve bildirim uç noktalarını, 3 `sign` iznini ve `POST /api/v1/sign`'ı ekledi). API yalnızca geriye dönük uyumlu biçimde
 büyür; yeni bir uç noktaya dayanıyorsan `min_api` yaz. Bağlı AND'ın sürümü `client.APIVersion()` ile
 okunur; eski bir AND'da olmayan bir uç nokta `404` döner (`pluginapi.IsNotFound(err)`).
 
@@ -335,10 +336,32 @@ yöntemi vardır.
 | `POST /api/v1/theme` | `theme` | `SetTheme` |
 | `POST /api/v1/sign` | `sign` | `Sign(veri)` → `ImzaYaniti{Imza, PeerID, AcikAnahtar}` |
 | `POST /api/v1/notify`; `GET /notifications`; `POST /notifications/read`, `/notifications/dismiss` | `notify` | `Notify`, `Notifications`, `MarkNotificationRead`, `DismissNotification` |
+| `GET /api/v1/devices`, `/devices/poll?since=`; `POST /devices/send` | `p2p` | `OwnDevices`, `OwnDevicePoll`, `OwnDeviceSend` |
+| `POST /api/v1/devices/file?device=&channel=&name=` (gövde dosyanın kendisi) | `file` | `OwnDeviceSendFile(cihaz, kanal, yerelYol)` |
 
 `poll` uçları 5 saniyeye kadar bekleyen uzun yoklamalardır ve yalnızca istek açıkken geleni verir;
 kaçırmamak için `dm/history?from=<son kimlik>` kullan. İçerik yayımlayan uçlar yerel olarak hız
 sınırlıdır (`pluginapi/ratelimit.go`); insan temposunda hiç görülmez.
+
+### Kendi cihazlar
+
+Bir AND kimliği ağda tek eştir: kullanıcının bilgisayarı ve telefonu aynı Peer ID'yi taşır ve libp2p
+kendine bağlanmaz; bu yüzden `p2p/send` kullanıcının öbür cihazına ulaşamaz. `/api/v1/devices*` uçları
+(API sürüm 6) ulaşır. AND'ın kendi cihaz kanalı (`and-cihaz-v1`) yerel ağda çalışır: iki cihaz, her
+bağlantıda yeniden kurulan X25519 + AES-256-GCM kanalı üzerinden aynı kimlik anahtarını kanıtlamadan
+hiçbir şey gönderilmez; bir cihaz listeye ancak kanıtladıktan sonra girer. Ad alanı `p2p`'ninkiyle
+aynıdır: bir eklenti yalnızca öbür cihazdaki aynı eklentiyle konuşur.
+
+- `OwnDevices()` bu cihazı ve kullanıcının öbür cihazlarını döner (kalıcı `ID`, `Name`, `Platform`,
+  `Online`).
+- `OwnDeviceSend(cihaz, kanal, yük)` en çok 48 KiB gönderir; boş `cihaz` çevrimiçi tüm cihazlar demektir.
+  Öbür AND iletiyi kutusuna aldığında döner; çevrimiçi cihaz yoksa `pluginapi.IsNoOwnDevice(err)` doğrudur.
+- `OwnDeviceSendFile(cihaz, kanal, yerelYol)` en çok 1 GiB'lık bir dosya gönderir. Dosyayı eklentinin
+  kendi süreci okur ve isteğin gövdesi olarak gönderir; AND bir eklenti adına hiçbir yolu okumaz.
+- `OwnDevicePoll(since)` imleçten sonra geleni döner. Dosyada `File` bu cihazdaki yoludur: taşı ya da
+  sil. Kimsenin almadığı dosyaları AND kutudan düşünce (eklenti başına 500 kayıt, toplam 32 MiB ileti) ve bir sonraki açılışta siler.
+
+Geleni her girdi gibi denetle; yalnızca aynı kullanıcının cihazları gönderebilse de.
 
 ### İmza
 

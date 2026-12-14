@@ -46,6 +46,8 @@ import (
 	"github.com/lucian95511/and/internal/filemgr"
 	"github.com/lucian95511/and/internal/forum"
 	"github.com/lucian95511/and/internal/guvenli"
+	"github.com/lucian95511/and/internal/hesap"
+	"github.com/lucian95511/and/internal/kendicihaz"
 	"github.com/lucian95511/and/internal/masaustu"
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
@@ -435,9 +437,21 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	} else {
 		defer esCihaz.Close()
 	}
+	// Kendi cihazlar kanalı (and-cihaz-v1; bkz. internal/kendicihaz).
+	var kcPort int
+	var kcGor func(string)
+	kendiCihaz, kcErr := kendicihaz.VeriKlasorundeBaslat(id.PrivateKey(), d.dir, hesap.CihazAdi())
+	if kcErr != nil {
+		log.Printf("mobile: kendi cihazlar kanalı başlatılamadı: %v", kcErr)
+	} else {
+		defer kendiCihaz.Kapat()
+		kcPort, kcGor = kendiCihaz.Port(), kendiCihaz.Goruldu
+	}
 	yerelKesif, yerelErr := network.YerelKesifBaslat(d.ctx, network.YerelKesifAyar{
-		Host:        node.Host,
-		EsCihazPort: esCihaz.Port(),
+		Host:           node.Host,
+		EsCihazPort:    esCihaz.Port(),
+		KendiCihazPort: kcPort,
+		OnKendiCihaz:   kcGor,
 		OnPeer: func(pi peer.AddrInfo) {
 			d.kesifMu.Lock()
 			k := d.kesif
@@ -628,6 +642,9 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	eklentiP2P := eklentip2p.Yeni(d.ctx, node.Host, ps, id)
 	defer eklentiP2P.Close()
 	apiSrv.EklentiP2PAyarla(eklentiP2P)
+	if kendiCihaz != nil {
+		apiSrv.KendiCihazAyarla(kendiCihaz)
+	}
 	kurulumlar := pluginmgr.Kurulumlar(d.dir)
 	for _, p := range eklentiler {
 		yayinci := "resmi"

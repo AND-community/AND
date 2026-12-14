@@ -290,11 +290,12 @@ every plugin without a permission. A request that needs a permission the plugin 
 | `theme` | Changing AND's theme (`POST /api/v1/theme`) |
 | `sign` | Having the plugin's own data signed with the user's AND identity (`POST /api/v1/sign`); see Signing |
 | `notify` | Sending notifications to AND's notification center and managing the plugin's own notifications (`POST /api/v1/notify`, `/notifications/*`) |
+| `p2p` | Signed messages and room broadcasts with the same plugin on other peers (`/api/v1/p2p/*`), and messages to the same plugin on the user's own other devices (`/api/v1/devices*`); see Own devices |
 
 Ask only for what you use; the user sees every permission on the consent screen. If an update asks for a
 new permission, AND asks the user again.
 
-`pluginapi.APIVersion` is the plugin API's version (currently 4; 4 added the `notify` permission and notification endpoints, 3 added the `sign` permission and `POST /api/v1/sign`). The API only grows in backward
+`pluginapi.APIVersion` is the plugin API's version (currently 6; 6 added own devices (`/api/v1/devices*`), 5 the `p2p`, `network` and `background` permissions and the isolated key-value store, 4 the `notify` permission and notification endpoints, 3 the `sign` permission and `POST /api/v1/sign`). The API only grows in backward
 compatible ways; if you depend on a newer endpoint, set `min_api`. `client.APIVersion()` reads the
 connected AND's version; an endpoint that an older AND lacks returns `404` (`pluginapi.IsNotFound(err)`).
 
@@ -344,10 +345,35 @@ every endpoint has a `Client` method.
 | `POST /api/v1/theme` | `theme` | `SetTheme` |
 | `POST /api/v1/sign` | `sign` | `Sign(data)` → `ImzaYaniti{Imza, PeerID, AcikAnahtar}` |
 | `POST /api/v1/notify`; `GET /notifications`; `POST /notifications/read`, `/notifications/dismiss` | `notify` | `Notify`, `Notifications`, `MarkNotificationRead`, `DismissNotification` |
+| `GET /api/v1/devices`, `/devices/poll?since=`; `POST /devices/send` | `p2p` | `OwnDevices`, `OwnDevicePoll`, `OwnDeviceSend` |
+| `POST /api/v1/devices/file?device=&channel=&name=` (the body is the file) | `file` | `OwnDeviceSendFile(device, channel, localPath)` |
 
 The `poll` endpoints are long polls that wait up to 5 seconds and only return what arrives while the
 request is open; use `dm/history?from=<last id>` so nothing is missed. Endpoints that publish content are
 rate limited locally (`pluginapi/ratelimit.go`); at human pace you never notice.
+
+### Own devices
+
+An AND identity is one peer on the network: the user's computer and phone share the same Peer ID, and
+libp2p does not connect to itself, so `p2p/send` cannot reach the user's other device. The
+`/api/v1/devices*` endpoints (API version 6) can. AND's own-device channel (`and-cihaz-v1`) runs on the
+local network: both devices prove the same identity key over a fresh X25519 + AES-256-GCM channel before
+anything is sent, and a device enters the list only after it has proved it. The namespace is the same as
+for `p2p`: a plugin only talks to the same plugin on the other device.
+
+- `OwnDevices()` returns this device and the user's other devices (stable `ID`, `Name`, `Platform`,
+  `Online`).
+- `OwnDeviceSend(device, channel, payload)` sends up to 48 KiB; an empty `device` means every online
+  device. It returns once the other AND has queued it; with no device online,
+  `pluginapi.IsNoOwnDevice(err)` is true.
+- `OwnDeviceSendFile(device, channel, localPath)` sends a file of up to 1 GiB. The plugin's own process
+  reads the file and sends it as the request body; AND never reads a path on a plugin's behalf.
+- `OwnDevicePoll(since)` returns what arrived after the cursor. For a file, `File` is its path on this
+  device: move or delete it. AND deletes files nobody collected when they drop out of the buffer (500
+  entries per plugin, 32 MiB of messages in all) and at the next start.
+
+Treat what arrives like any other input: validate it, even though only the same user's devices can
+send it.
 
 ### Signing
 

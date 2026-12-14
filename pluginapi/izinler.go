@@ -24,7 +24,9 @@ import (
 //	4: bildirim izni ve /api/v1/notify, /api/v1/notifications* (bkz. bildirim.go)
 //	5: izole KV (/api/v1/kv/*), uygulama P2P kanalı (/api/v1/p2p/*),
 //	   alan adı izinli HTTPS vekili (/api/v1/net/fetch) ve arka plan zamanlayıcısı
-const APIVersion = 5
+//	6: kendi cihazlar (/api/v1/devices*): aynı kimliğin yerel ağdaki öbür
+//	   cihazlarındaki aynı eklentiye ileti ve dosya (bkz. kendicihaz.go)
+const APIVersion = 6
 
 // Eklenti izinleri. Her uç nokta routeTable'da bunlardan birini taşır.
 // IzinTemel herkese açık okumalardır (kimlik, eşler, forum ve site içeriği,

@@ -9,7 +9,10 @@ package network
 //   - Farklı Peer ID'li AND düğümlerini (ör. telefon ↔ bilgisayar) yerel Wi-Fi
 //     üzerinde saniyeler içinde birbirine bağlar.
 //   - Aynı kimliği (aynı Peer ID) kullanan kullanıcının kendi cihazlarını
-//     (ör. kendi telefonu ↔ kendi bilgisayarı) eş cihaz senkronu için bulur.
+//     (ör. kendi telefonu ↔ kendi bilgisayarı) eş cihaz senkronu ve kendi
+//     cihazlar kanalı (internal/kendicihaz, ilandaki "kc" portu) için bulur.
+//     İlan şifresiz ve sahtelenebilir: iki kanal da karşı tarafın kimliğini
+//     ayrıca kanıtlatır.
 
 import (
 	"context"
@@ -45,6 +48,9 @@ type yerelIlan struct {
 	Cihaz string `json:"cihaz"`
 	P2P   int    `json:"p2p,omitempty"`
 	Es    int    `json:"es,omitempty"`
+	// KC, kendi cihazlar kanalının (and-cihaz-v1) TCP portudur; eski sürümler
+	// bu alanı göndermez ve yok sayar.
+	KC int `json:"kc,omitempty"`
 }
 
 // YerelKesifAyar, yerel ağ keşfi başlatma seçenekleridir.
@@ -54,6 +60,10 @@ type YerelKesifAyar struct {
 	EsCihazPort int // aynı kimlikli cihaz senkron TCP portu (0 ise kapalı)
 	OnPeer      func(pi peer.AddrInfo)
 	OnEsCihaz   func(adres, cihazID string)
+	// KendiCihazPort, kendi cihazlar kanalının TCP portudur (0 ise kapalı);
+	// OnKendiCihaz, aynı kimliğin "kc" portlu bir ilanı görülünce çağrılır.
+	KendiCihazPort int
+	OnKendiCihaz   func(adres string)
 }
 
 // YerelKesif, aynı yerel ağdaki AND düğümlerini ve kullanıcının kendi diğer
@@ -65,6 +75,8 @@ type YerelKesif struct {
 	cihaz       string
 	onPeer      func(peer.AddrInfo)
 	onEsCihaz   func(adres, cihazID string)
+	kcPort      int
+	onKendi     func(adres string)
 
 	conn  net.PacketConn
 	durt  chan struct{}
@@ -100,6 +112,8 @@ func YerelKesifBaslat(ctx context.Context, ayar YerelKesifAyar) (*YerelKesif, er
 		cihaz:       hex.EncodeToString(rastgele[:]),
 		onPeer:      ayar.OnPeer,
 		onEsCihaz:   ayar.OnEsCihaz,
+		kcPort:      ayar.KendiCihazPort,
+		onKendi:     ayar.OnKendiCihaz,
 		conn:        conn,
 		durt:        make(chan struct{}, 1),
 		gorulen:     make(map[string]time.Time),
@@ -163,6 +177,7 @@ func (y *YerelKesif) paketOlustur() []byte {
 		Cihaz: y.cihaz,
 		P2P:   hostTCPPort(y.host),
 		Es:    y.esCihazPort,
+		KC:    y.kcPort,
 	}
 	b, _ := json.Marshal(ilan)
 	return b
@@ -323,6 +338,9 @@ func (y *YerelKesif) ilanIsle(srcIP net.IP, srcAddr *net.UDPAddr, ilan yerelIlan
 		// Kullanıcının aynı kimlikle çalışan kendi diğer cihazı!
 		if ilan.Es > 0 && ilan.Es <= 65535 && y.onEsCihaz != nil {
 			y.onEsCihaz(net.JoinHostPort(srcIP.String(), strconv.Itoa(ilan.Es)), ilan.Cihaz)
+		}
+		if ilan.KC > 0 && ilan.KC <= 65535 && y.onKendi != nil {
+			y.onKendi(net.JoinHostPort(srcIP.String(), strconv.Itoa(ilan.KC)))
 		}
 		return
 	}
