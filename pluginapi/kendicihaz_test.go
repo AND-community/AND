@@ -198,3 +198,38 @@ func TestDosyaAdiTemizle(t *testing.T) {
 		}
 	}
 }
+
+// Kendi cihaz iletileri katalog/P2P yayınının dakikalık bütçesini paylaşmaz:
+// p2p/publish sınırı dolmuşken bile eşitleme iletileri gider.
+func TestKendiCihazAPI_P2PButcesindenAyri(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv.KendiCihazAyarla(&sahteKendiCihaz{})
+	srv.EklentiKapsamiAyarla("DeltaX", "resmi", nil)
+	addr, _, err := srv.Start(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, g, _ := srv.EklentiAnahtari("DeltaX", []string{IzinP2PKanal, IzinDosya})
+	defer g()
+	for srv.p2pLimiter.allow() {
+	}
+	for srv.fileLimiter.allow() {
+	}
+	c := NewClient(addr, tok)
+	for i := range 40 {
+		if err := c.OwnDeviceSend("bb", "deltax-cihaz", []byte{byte(i)}); err != nil {
+			t.Fatalf("%d. kendi cihaz iletisi P2P sınırına takıldı: %v", i+1, err)
+		}
+	}
+	dosya := filepath.Join(t.TempDir(), "p.pack")
+	if err := os.WriteFile(dosya, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 40 {
+		if err := c.OwnDeviceSendFile("bb", "deltax-cihaz", dosya); err != nil {
+			t.Fatalf("%d. kendi cihaz dosyası file/send sınırına takıldı: %v", i+1, err)
+		}
+	}
+}

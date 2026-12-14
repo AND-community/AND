@@ -361,6 +361,9 @@ aynıdır: bir eklenti yalnızca öbür cihazdaki aynı eklentiyle konuşur.
 - `OwnDevicePoll(since)` imleçten sonra geleni döner. Dosyada `File` bu cihazdaki yoludur: taşı ya da
   sil. Kimsenin almadığı dosyaları AND kutudan düşünce (eklenti başına 500 kayıt, toplam 32 MiB ileti) ve bir sonraki açılışta siler.
 
+Kendi cihaz iletileri (dakikada 120) ve dosyaları (dakikada 60) `p2p/*` ve `file/send`'den ayrı hız
+sınırına sahiptir; 429 alırsan bir sonraki turda yeniden dene.
+
 Geleni her girdi gibi denetle; yalnızca aynı kullanıcının cihazları gönderebilse de.
 
 ### İmza

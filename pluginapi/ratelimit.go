@@ -65,13 +65,15 @@ func (l *localActionLimiter) allow() bool {
 // eklenti) kendi bütçesini tüketmesi, site sayfası yayınlamak isteyen
 // İLGİSİZ bir eklentiyi hiç etkilememelidir.
 const (
-	contentActionLimit  = 20  // forum post/yanıt VE site yayın/silme (ayrı ayrı) — dakikada (toplu bir kullanım deseni yok)
-	chatActionLimit     = 60  // genel sohbet gönderimi — dakikada
-	dmActionLimit       = 120 // DM gönderimi — dakikada (DeltaX grup roster/davet yayını, tek eylemde çok alıcı)
-	fileActionLimit     = 30  // dosya gönderimi — dakikada (DeltaX "herkese gönder", tek eylemde çok alıcı)
-	notifyActionLimit   = 30  // bildirim gönderimi — dakikada
-	localActionsWindow  = time.Minute
-	rateLimitErrMessage = "çok hızlı gönderim — birkaç saniye bekleyip tekrar deneyin"
+	contentActionLimit    = 20  // forum post/yanıt VE site yayın/silme (ayrı ayrı) — dakikada (toplu bir kullanım deseni yok)
+	chatActionLimit       = 60  // genel sohbet gönderimi — dakikada
+	dmActionLimit         = 120 // DM gönderimi — dakikada (DeltaX grup roster/davet yayını, tek eylemde çok alıcı)
+	fileActionLimit       = 30  // dosya gönderimi — dakikada (DeltaX "herkese gönder", tek eylemde çok alıcı)
+	notifyActionLimit     = 30  // bildirim gönderimi — dakikada
+	cihazActionLimit      = 120 // kendi cihazlar arası eşitleme iletisi — dakikada (özet sayfaları + istekler)
+	cihazDosyaActionLimit = 60  // kendi cihazlar arası eşitleme dosyası — dakikada (proje başına bir paket)
+	localActionsWindow    = time.Minute
+	rateLimitErrMessage   = "çok hızlı gönderim — birkaç saniye bekleyip tekrar deneyin"
 )
 
 func writeTooManyRequests(w http.ResponseWriter, msg string) {

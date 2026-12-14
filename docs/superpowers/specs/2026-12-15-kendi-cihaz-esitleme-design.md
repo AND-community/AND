@@ -142,6 +142,30 @@ DeltaX gruplar ekranında "Cihazlarım" satırı: "Telefon (Pixel 8) · çevrimi
 önce" ve **Şimdi eşitle**. Eşitleme kendiliğindendir (cihaz görünür görünmez); düğme yalnızca
 hızlandırır. Eski AND'da satır görünmez. Tüm metinler 5 dile çevrilir.
 
+### 5. Uygulamada netleşenler (DeltaX 2.16.0)
+
+Yukarıdaki taslaktan ayrılan ya da onu ayrıntılandıran kararlar:
+
+- **Çekme temelli.** Özet (`ozet`) yalnızca ne olduğunu söyler; alan taraf eksiğini `iste` ile
+  ister, gönderen grubu (`grup`, sığmazsa `dxg-*.json` dosyası) ve proje paketini
+  (`dxc-<grup>-<proje>-<zaman>.pack`, manifestinde proje kaydı) yollar. Özet sayfalıdır (40 KiB).
+- **Döngüsüz yanıt.** Özet, göndereninin hâlinin özetini (`iz`) ve karşıdan son aldığı özeti
+  (`bildigi`) taşır; alan yalnızca karşı taraf onun son hâlini bilmiyorsa kendi özetiyle yanıtlar.
+  Açılıştan 2 dakika önceki özet/istekler yok sayılır; gönderimler sıralıdır (eski hâl yenisini ezmez).
+- **Dallar uzak izleme dalı gibi.** Her cihaz için son görülen uçlar `Proje.CihazUclari`'nda
+  tutulur. Geride kalan dal ileri sarılır (etkin dalda çalışma klasörüyle birlikte; kaydedilmemiş
+  değişiklik, imza kuralı, dal koruması ya da süren işlem varsa sarılmaz); ayrışan ya da sarılamayan
+  uç `cihaz:<id>/<dal>` uzak dalı olur. Karşıda açılan dal burada açılır; burada silinen dal geri
+  gelmez (karşıda ilerlediyse uzak dal olarak görünür); karşıda silinen dal burada ilerlemediyse
+  silinir (etkin ya da korumalı dal hariç).
+- **Grup silme yayılır** (hedef-dışı nottan ayrılış): gruptan çıkış `silinen_gruplar.json`'a
+  180 gün tutulan bir silinme kaydı yazar. Silinme kaydı grubu yener; yalnızca kayıttan sonra
+  yeniden katılınan (`katildi`) grup kalır. Proje silme yayılmaz.
+- **Grup çatışması:** son değişen (`guncelleme`) kazanır; eşitlikte içerik özeti büyük olan.
+- **Hız sınırları:** `devices/send` dakikada 120, `devices/file` dakikada 60; `p2p/*` ve
+  `file/send` bütçelerinden ayrıdır. DeltaX 429/409'u geçici sayar, hata göstermez, sonraki turda
+  (10 sn) yeniden dener. 404/403/503'te özellik o oturumda kapanır.
+
 ## Güvenlik değerlendirmesi
 
 - **Ortadaki adam:** iki ayrı kanalın `bag` değerleri farklıdır; imzalar kanala bağlıdır, taşınamaz.

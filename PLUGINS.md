@@ -372,6 +372,9 @@ for `p2p`: a plugin only talks to the same plugin on the other device.
   device: move or delete it. AND deletes files nobody collected when they drop out of the buffer (500
   entries per plugin, 32 MiB of messages in all) and at the next start.
 
+Own-device messages (120 a minute) and files (60 a minute) have their own rate limits, separate from
+`p2p/*` and `file/send`; on 429 try again on your next round.
+
 Treat what arrives like any other input: validate it, even though only the same user's devices can
 send it.
 

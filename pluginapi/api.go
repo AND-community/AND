@@ -675,7 +675,13 @@ type Server struct {
 	fileLimiter   *localActionLimiter // file/send
 	notifyLimiter *localActionLimiter // notify
 	p2pLimiter    *localActionLimiter // p2p/publish, p2p/send
-	netLimiter    *localActionLimiter // net/fetch
+	// cihazLimiter/cihazDosyaLimiter kullanıcının KENDİ cihazları arasındaki
+	// eşitleme iletilerini/dosyalarını sınırlar (devices/send, devices/file);
+	// P2P yayını ya da file/send ile aynı bütçeyi paylaşsalardı biri ötekini
+	// 429'a düşürebilirdi.
+	cihazLimiter      *localActionLimiter
+	cihazDosyaLimiter *localActionLimiter
+	netLimiter        *localActionLimiter // net/fetch
 }
 
 // site may be nil (e.g. a minimal test server) — every site handler
@@ -683,14 +689,16 @@ type Server struct {
 func NewServer(id IdentityBackend, f ForumBackend, site SiteBackend, dm DMBackend, file FileBackend, chat ChatBackend, mb ModerationBackend, dataDir string, themeCh chan<- ThemeReq) *Server {
 	return &Server{
 		id: id, f: f, site: site, dm: dm, file: file, chat: chat, mb: mb, dataDir: dataDir, themeCh: themeCh,
-		forumLimiter:  newLocalActionLimiter(contentActionLimit, localActionsWindow),
-		siteLimiter:   newLocalActionLimiter(contentActionLimit, localActionsWindow),
-		chatLimiter:   newLocalActionLimiter(chatActionLimit, localActionsWindow),
-		dmLimiter:     newLocalActionLimiter(dmActionLimit, localActionsWindow),
-		fileLimiter:   newLocalActionLimiter(fileActionLimit, localActionsWindow),
-		notifyLimiter: newLocalActionLimiter(notifyActionLimit, localActionsWindow),
-		p2pLimiter:    newLocalActionLimiter(30, localActionsWindow),
-		netLimiter:    newLocalActionLimiter(30, localActionsWindow),
+		forumLimiter:      newLocalActionLimiter(contentActionLimit, localActionsWindow),
+		siteLimiter:       newLocalActionLimiter(contentActionLimit, localActionsWindow),
+		chatLimiter:       newLocalActionLimiter(chatActionLimit, localActionsWindow),
+		dmLimiter:         newLocalActionLimiter(dmActionLimit, localActionsWindow),
+		fileLimiter:       newLocalActionLimiter(fileActionLimit, localActionsWindow),
+		notifyLimiter:     newLocalActionLimiter(notifyActionLimit, localActionsWindow),
+		p2pLimiter:        newLocalActionLimiter(30, localActionsWindow),
+		cihazLimiter:      newLocalActionLimiter(cihazActionLimit, localActionsWindow),
+		cihazDosyaLimiter: newLocalActionLimiter(cihazDosyaActionLimit, localActionsWindow),
+		netLimiter:        newLocalActionLimiter(30, localActionsWindow),
 	}
 }
 
@@ -803,8 +811,8 @@ func (s *Server) routeTable() []route {
 		{pattern: "/api/v1/p2p/poll", handler: onlyMethod(http.MethodGet, s.getP2PPoll), allowExternal: false, izin: IzinP2PKanal},
 		{pattern: "/api/v1/p2p/channels", handler: onlyMethod(http.MethodGet, s.getP2PChannels), allowExternal: false, izin: IzinP2PKanal},
 		{pattern: "/api/v1/devices", handler: onlyMethod(http.MethodGet, s.getOwnDevices), allowExternal: false, izin: IzinP2PKanal},
-		{pattern: "/api/v1/devices/send", handler: onlyMethod(http.MethodPost, rateLimited(s.p2pLimiter, s.postOwnDeviceSend)), allowExternal: false, izin: IzinP2PKanal},
-		{pattern: "/api/v1/devices/file", handler: onlyMethod(http.MethodPost, rateLimited(s.fileLimiter, s.postOwnDeviceFile)), allowExternal: false, izin: IzinDosya},
+		{pattern: "/api/v1/devices/send", handler: onlyMethod(http.MethodPost, rateLimited(s.cihazLimiter, s.postOwnDeviceSend)), allowExternal: false, izin: IzinP2PKanal},
+		{pattern: "/api/v1/devices/file", handler: onlyMethod(http.MethodPost, rateLimited(s.cihazDosyaLimiter, s.postOwnDeviceFile)), allowExternal: false, izin: IzinDosya},
 		{pattern: "/api/v1/devices/poll", handler: onlyMethod(http.MethodGet, s.getOwnDevicePoll), allowExternal: false, izin: IzinP2PKanal},
 		{pattern: "/api/v1/net/fetch", handler: onlyMethod(http.MethodPost, rateLimited(s.netLimiter, s.postNetFetch)), allowExternal: false, izin: IzinAg},
 	}
