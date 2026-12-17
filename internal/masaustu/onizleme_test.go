@@ -491,8 +491,8 @@ func onizlemeWebGiris(t *testing.T, ben *stdcrypto.Identity) *webgiris.Servis {
 
 // onizlemeResmi, resmi eklentileri GitHub yerine sahte bir sürümden sunar:
 // Özel Chat ile Yönetici Paneli AND'ın Eklentiler klasöründe kuruludur
-// (Kaldır düğmesi), Site ile DeltaX kurulabilir. Kurulum, "Kuruluyor…"
-// görünsün diye iki saniye sürer.
+// (Kaldır düğmesi), Site ile DeltaX kurulabilir. Kurulum, "Kuruluyor… %40"
+// görünsün diye yavaş bir indirme gibi sekiz saniye sürer.
 func onizlemeResmi(t *testing.T, eklentiler []pluginmgr.Plugin) []pluginmgr.Plugin {
 	andDir := t.TempDir()
 	t.Cleanup(pluginmgr.AndDiziniAyarla(andDir))
@@ -536,8 +536,12 @@ func onizlemeResmi(t *testing.T, eklentiler []pluginmgr.Plugin) []pluginmgr.Plug
 	resmiKatalogAl = func(context.Context, *updater.ReleaseInfo, []string) ([]updater.ResmiEklenti, error) {
 		return katalog, nil
 	}
-	resmiEklentiyiKur = func(_ context.Context, _ *updater.ReleaseInfo, ad, dizin string) (string, error) {
-		time.Sleep(2 * time.Second)
+	resmiEklentiyiKur = func(ctx context.Context, _ *updater.ReleaseInfo, ad, dizin string) (string, error) {
+		// Yavaş bir indirme gibi: düğmedeki yüzde ilerler.
+		for inen := int64(0); inen <= 100; inen += 5 {
+			updater.IlerlemeBildir(ctx, inen, 100)
+			time.Sleep(400 * time.Millisecond)
+		}
 		for _, k := range katalog {
 			if k.Ad == ad {
 				return yerlestir(dizin, ad, k.Manifest)

@@ -2,13 +2,18 @@ package masaustu
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/dil"
@@ -192,6 +197,83 @@ func TestResmi_KurulumHatasi(t *testing.T) {
 	}
 	if kuruluEklentiler(t, d)["site"] != nil {
 		t.Fatal("başarısız kurulum listeye girmemeli")
+	}
+}
+
+// Kurulum yavaş bir bağlantıda da bitebilsin diye en az 30 dakika sürebilir
+// (eskiden 5 dakikada kesiliyordu: 32 MB'lık DeltaX yavaş bağlantıda hiç
+// kurulamıyordu). Sürerken ilerleyişi hem olay olarak gönderilir hem
+// listede görünür: sayfa yeniden çizilse de düğme "Kuruluyor… %50" kalır.
+func TestResmi_KurulumUzunSurebilirVeIlerlemesiGorunur(t *testing.T) {
+	d, _, _ := resmiDeneme(t)
+	resmiListe(t, d) // katalog önbelleğe alınır
+
+	kalanSure := make(chan time.Duration, 1)
+	basladi := make(chan struct{})
+	devam := make(chan struct{})
+	eskiKur := resmiEklentiyiKur
+	resmiEklentiyiKur = func(ctx context.Context, info *updater.ReleaseInfo, ad, dizin string) (string, error) {
+		kalan := time.Duration(math.MaxInt64)
+		if son, ok := ctx.Deadline(); ok {
+			kalan = time.Until(son)
+		}
+		kalanSure <- kalan
+		updater.IlerlemeBildir(ctx, 50, 100)
+		close(basladi)
+		<-devam
+		return eskiKur(ctx, info, ad, dizin)
+	}
+	c := d.u.yayin.abone()
+	defer d.u.yayin.birak(c)
+
+	sonuc := make(chan *httptest.ResponseRecorder, 1)
+	go func() { sonuc <- d.gonder("/api/eklenti/kur", map[string]string{"ad": "site"}) }()
+	select {
+	case <-basladi:
+	case <-time.After(10 * time.Second):
+		close(devam)
+		t.Fatal("kurulum başlamadı")
+	}
+	if k := <-kalanSure; k < 29*time.Minute {
+		close(devam)
+		t.Fatalf("kurulumun süresi %v; yavaş bağlantıda bitebilmesi için en az 30 dakika olmalı", k)
+	}
+	kur, _ := jsonCoz(t, d.al("/api/eklentiler/resmi"))["kurulum"].(map[string]any)
+	if kur == nil || kur["ad"] != "site" || kur["yuzde"] != float64(50) {
+		close(devam)
+		t.Fatalf("liste sürmekte olan kurulumu göstermeli: %v", kur)
+	}
+	close(devam)
+	if w := <-sonuc; w.Code != http.StatusOK {
+		t.Fatalf("kur = %d %s", w.Code, w.Body.String())
+	}
+	if _, ok := jsonCoz(t, d.al("/api/eklentiler/resmi"))["kurulum"]; ok {
+		t.Fatal("biten kurulum listede kalmamalı")
+	}
+
+	// Olaylar: önce yüzdeler, en son "bitti".
+	var yuzdeler []float64
+	for zaman, bitti := time.After(5*time.Second), false; !bitti; {
+		select {
+		case ol := <-c:
+			if ol.tur != "eklenti-kurulum" {
+				continue
+			}
+			var k map[string]any
+			if err := json.Unmarshal(ol.veri, &k); err != nil || k["ad"] != "site" {
+				t.Fatalf("kurulum olayı = %s (%v)", ol.veri, err)
+			}
+			if k["bitti"] == true {
+				bitti = true
+				continue
+			}
+			yuzdeler = append(yuzdeler, k["yuzde"].(float64))
+		case <-zaman:
+			t.Fatalf("kurulumun bittiği bildirilmedi; gelen yüzdeler: %v", yuzdeler)
+		}
+	}
+	if !slices.Contains(yuzdeler, 50) {
+		t.Fatalf("yüzde 50 bildirilmeliydi: %v", yuzdeler)
 	}
 }
 

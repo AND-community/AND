@@ -954,9 +954,10 @@ and plugin remove site
 
 AND downloads the plugin from the release of the AND version you are running, checks it against the
 release's signed `SHA256SUMS.txt` and installs it into `Eklentiler/<name>/` next to `and`; it is then
-updated together with AND. Removing it deletes only the program; files the plugin saved itself are
-kept. Builds made from source can't install official plugins this way; build them as shown in
-[Building from source](#building-from-source).
+updated together with AND. On a slow connection the download simply takes longer (the button shows how
+far it has got); it is abandoned only after 60 seconds without data. Removing it deletes only the
+program; files the plugin saved itself are kept. Builds made from source can't install official
+plugins this way; build them as shown in [Building from source](#building-from-source).
 
 Other plugins are installed from a folder, a `.zip`/`.tar.gz` archive or an https
 address:

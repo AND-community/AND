@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/updater"
@@ -100,6 +102,28 @@ func TestEklentiKomutu_ResmiKurListeKaldir(t *testing.T) {
 	}
 	if _, err := eklentiCalistir(t, "", "kaldir", "site", "-e"); err == nil || !strings.Contains(err.Error(), "site kurulu değil.") {
 		t.Fatalf("kurulu olmayan resmi eklenti: %v", err)
+	}
+}
+
+// Kurulum yavaş bir bağlantıda da bitebilsin: indirmeye en az 30 dakika
+// kalır. Eskiden onay sorusunda geçen süre dahil her şey 5 dakikaya sığmak
+// zorundaydı; 32 MB'lık DeltaX yavaş bağlantıda yarıda kesiliyordu.
+func TestEklentiKomutu_ResmiKurulumUzunSurebilir(t *testing.T) {
+	resmiTestOrtami(t, nil)
+	eskiKur := resmiEklentiyiKur
+	kalan := time.Duration(-1)
+	resmiEklentiyiKur = func(ctx context.Context, info *updater.ReleaseInfo, ad, dizin string) (string, error) {
+		kalan = time.Duration(math.MaxInt64)
+		if son, ok := ctx.Deadline(); ok {
+			kalan = time.Until(son)
+		}
+		return eskiKur(ctx, info, ad, dizin)
+	}
+	if _, err := eklentiCalistir(t, "", "kur", "site", "-e"); err != nil {
+		t.Fatal(err)
+	}
+	if kalan < 29*time.Minute {
+		t.Fatalf("kurulumun süresi %v; yavaş bağlantıda bitebilmesi için en az 30 dakika olmalı", kalan)
 	}
 }
 

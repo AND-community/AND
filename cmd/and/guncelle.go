@@ -18,6 +18,7 @@ var (
 )
 
 func guncelleKomutu(out io.Writer) error {
+	// Denetim küçük bir istektir; indirmenin süresi aşağıda ayrıca verilir.
 	ctx, iptal := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer iptal()
 
@@ -46,7 +47,11 @@ func guncelleKomutu(out io.Writer) error {
 	if _, err := fmt.Fprintln(out, dil.F("Yeni sürüm indiriliyor: %s...", info.TagName)); err != nil {
 		return err
 	}
-	if err := guncelleUygulaFn(ctx, info); err != nil {
+	// İndirme yavaş ama ilerliyorsa sürer; takılan bağlantıyı updater'ın
+	// durma bekçisi keser.
+	uctx, uiptal := context.WithTimeout(context.Background(), updater.UzunIndirmeSiniri)
+	defer uiptal()
+	if err := guncelleUygulaFn(uctx, info); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, dil.F("AND %s kuruldu.", info.TagName))

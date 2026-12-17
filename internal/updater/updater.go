@@ -325,21 +325,18 @@ func assetURL(info *ReleaseInfo, name string) string {
 }
 
 // fetchSmall, url'deki küçük bir dosyayı (en fazla limit bayt) indirir.
+// Takılan bağlantı, program indirmesindeki gibi durma bekçisiyle kesilir.
 func fetchSmall(ctx context.Context, url string, limit int64) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	var veri []byte
+	err := izleyerekIndir(ctx, url, limit, func(govde io.Reader, _ int64) error {
+		var err error
+		veri, err = io.ReadAll(govde)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "AND/"+Version)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("http %d", resp.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, limit))
+	return veri, nil
 }
 
 // parseChecksums, `sha256sum` çıktı biçimindeki ("<özet>  <dosya adı>", satır
@@ -439,7 +436,38 @@ var indirmeDurmaSuresi = 60 * time.Second
 // errIndirmeDurdu, indirmenin indirmeDurmaSuresi boyunca ilerlemediğini bildirir.
 var errIndirmeDurdu = errors.New("indirme durdu: uzun süredir veri gelmiyor")
 
-func downloadFile(ctx context.Context, url, dest string) error {
+// UzunIndirmeSiniri, AND'ın ya da bir eklentinin programını indirip kuran
+// bir işin toplam üst sınırıdır. Asıl koruma durma bekçisidir: takılan
+// bağlantı indirmeDurmaSuresi sonra kesilir; bu sınır yalnızca hiç bitmeyen
+// bir işi önler. Yavaş bir bağlantıda (ör. 50 KB/sn) 32 MB'lık DeltaX 11
+// dakikada iner; eskiden eklenti kurulumu 5 dakikaya sığmak zorundaydı ve
+// yarıda kesiliyordu.
+const UzunIndirmeSiniri = 30 * time.Minute
+
+type ilerlemeAnahtari struct{}
+
+// IlerlemeIle, ctx'ten türeyen program indirmelerinin (AND'ın kendisi ya da
+// bir eklenti) ilerleyişini fn'e bildiren bir bağlam döner: inen bayt ve
+// sunucunun bildirdiği toplam (bilinmiyorsa 0). fn indirme sırasında her
+// veri gelişinde çağrılır, hızlı dönmelidir. Küçük dosyalar (özet dosyası,
+// imza, manifest) bildirilmez.
+func IlerlemeIle(ctx context.Context, fn func(inen, toplam int64)) context.Context {
+	return context.WithValue(ctx, ilerlemeAnahtari{}, fn)
+}
+
+// IlerlemeBildir, ctx'teki ilerleme işlevini (varsa) çağırır.
+func IlerlemeBildir(ctx context.Context, inen, toplam int64) {
+	if fn, _ := ctx.Value(ilerlemeAnahtari{}).(func(int64, int64)); fn != nil {
+		fn(inen, toplam)
+	}
+}
+
+// izleyerekIndir, url'yi durma bekçisiyle indirir: yanıt başlığı da dahil
+// indirmeDurmaSuresi boyunca hiç veri gelmezse istek kesilir. Gövde (en çok
+// limit bayt) ve sunucunun bildirdiği boyut (bilinmiyorsa -1) isle'ye
+// verilir; isle okudukça her veri bekçiyi yeniden kurar. Toplam süreye sınır
+// koymaz: onu çağıranın bağlamı belirler.
+func izleyerekIndir(ctx context.Context, url string, limit int64, isle func(govde io.Reader, boyut int64) error) error {
 	ctx, iptal := context.WithCancelCause(ctx)
 	defer iptal(nil)
 	sure := indirmeDurmaSuresi
@@ -459,20 +487,26 @@ func downloadFile(ctx context.Context, url, dest string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("http %d", resp.StatusCode)
 	}
-	f, err := os.Create(dest)
-	if err != nil {
-		return err
-	}
-	const maxBinaryBytes = 128 << 20
-	govde := &ilerleyenOkuyucu{r: io.LimitReader(resp.Body, maxBinaryBytes), bekci: bekci, sure: sure}
-	_, err = io.Copy(f, govde)
-	if kerr := f.Close(); err == nil {
-		err = kerr
-	}
-	if err != nil {
+	govde := &ilerleyenOkuyucu{r: io.LimitReader(resp.Body, limit), bekci: bekci, sure: sure}
+	if err := isle(govde, resp.ContentLength); err != nil {
 		return durduysa(ctx, err)
 	}
 	return nil
+}
+
+func downloadFile(ctx context.Context, url, dest string) error {
+	const maxBinaryBytes = 128 << 20
+	return izleyerekIndir(ctx, url, maxBinaryBytes, func(govde io.Reader, boyut int64) error {
+		f, err := os.Create(dest)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(f, &bildirenOkuyucu{r: govde, ctx: ctx, toplam: max(boyut, 0)})
+		if kerr := f.Close(); err == nil {
+			err = kerr
+		}
+		return err
+	})
 }
 
 // ilerleyenOkuyucu, her veri gelişinde durma bekçisini yeniden kurar.
@@ -486,6 +520,23 @@ func (o *ilerleyenOkuyucu) Read(p []byte) (int, error) {
 	n, err := o.r.Read(p)
 	if n > 0 {
 		o.bekci.Reset(o.sure)
+	}
+	return n, err
+}
+
+// bildirenOkuyucu, okunan toplam baytı bağlamdaki ilerleme işlevine bildirir.
+type bildirenOkuyucu struct {
+	r      io.Reader
+	ctx    context.Context
+	inen   int64
+	toplam int64
+}
+
+func (o *bildirenOkuyucu) Read(p []byte) (int, error) {
+	n, err := o.r.Read(p)
+	if n > 0 {
+		o.inen += int64(n)
+		IlerlemeBildir(o.ctx, o.inen, o.toplam)
 	}
 	return n, err
 }

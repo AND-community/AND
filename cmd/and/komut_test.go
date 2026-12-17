@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"runtime"
 	"strings"
 	"testing"
@@ -111,6 +112,31 @@ func TestKomutSatiriGuncelle(t *testing.T) {
 	bitti, cikti = komut(t, "guncelle")
 	if !bitti || uygulaSayisi != 1 || !strings.Contains(cikti, "v2.0.0") {
 		t.Fatalf("güncelleme uygulama beklenmedik: bitti=%v uygula=%d cikti=%q", bitti, uygulaSayisi, cikti)
+	}
+}
+
+// "and guncelle" de yavaş bir bağlantıda bitebilsin: indirmeye en az 30
+// dakika kalır (eskiden denetim dahil 2 dakikaydı).
+func TestKomutSatiriGuncelle_IndirmeUzunSurebilir(t *testing.T) {
+	eskiDenetle, eskiUygula, eskiImza := guncelleDenetleFn, guncelleUygulaFn, guncelleImzaliMi
+	t.Cleanup(func() { guncelleDenetleFn, guncelleUygulaFn, guncelleImzaliMi = eskiDenetle, eskiUygula, eskiImza })
+	guncelleImzaliMi = func() bool { return true }
+	guncelleDenetleFn = func(context.Context) (*updater.ReleaseInfo, error) {
+		return &updater.ReleaseInfo{TagName: "v2.0.0"}, nil
+	}
+	kalan := time.Duration(-1)
+	guncelleUygulaFn = func(ctx context.Context, _ *updater.ReleaseInfo) error {
+		kalan = time.Duration(math.MaxInt64)
+		if son, ok := ctx.Deadline(); ok {
+			kalan = time.Until(son)
+		}
+		return nil
+	}
+	if bitti, cikti := komut(t, "guncelle"); !bitti || !strings.Contains(cikti, "v2.0.0") {
+		t.Fatalf("güncelleme uygulanmadı: %q", cikti)
+	}
+	if kalan < 29*time.Minute {
+		t.Fatalf("indirmenin süresi %v; yavaş bağlantıda bitebilmesi için en az 30 dakika olmalı", kalan)
 	}
 }
 

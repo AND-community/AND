@@ -941,9 +941,10 @@ and eklenti kaldir site
 
 AND eklentiyi çalışan AND sürümünün yayınından indirir, sürümün imzalı `SHA256SUMS.txt`'sine karşı
 doğrular ve `and`'ın yanındaki `Eklentiler/<ad>/` klasörüne kurar; eklenti bundan sonra AND'la birlikte
-güncellenir. Kaldırmak yalnızca programı siler; eklentinin kendi kaydettiği dosyalar kalır. Kaynaktan
-derlenen AND resmi eklentileri bu yolla kuramaz; onları [Kaynaktan derleme](#kaynaktan-derleme)'deki
-gibi derle.
+güncellenir. Yavaş bir bağlantıda indirme yalnızca uzun sürer (düğme ne kadarının indiğini gösterir);
+ancak 60 saniye hiç veri gelmezse bırakılır. Kaldırmak yalnızca programı siler; eklentinin kendi
+kaydettiği dosyalar kalır. Kaynaktan derlenen AND resmi eklentileri bu yolla kuramaz; onları
+[Kaynaktan derleme](#kaynaktan-derleme)'deki gibi derle.
 
 Diğer eklentiler bir klasörden, `.zip`/`.tar.gz` arşivinden ya da bir https adresinden kurulur:
 

@@ -915,11 +915,6 @@ var varsayilanGuncellemeZamanlari = guncellemeZamanlari{
 	hataSonrasi: 15 * time.Minute,
 }
 
-// guncellemeUygulamaSiniri, bir güncellemenin (AND ve eklentileri) indirilip
-// uygulanması için üst sınırdır. Asıl koruma indirmedeki durma bekçisidir
-// (bkz. updater): bu yalnızca sonsuza dek sürmesini önler.
-const guncellemeUygulamaSiniri = 30 * time.Minute
-
 // guncellemeDongusu, dene'yi z.ilk sonra ve ardından düzenli aralıklarla
 // çağırır; dene hata döndürürse z.hataSonrasi sonra yeniden dener. dene bir
 // güncelleme uyguladığını söyleyince ya da ctx bitince durur: yeni exe

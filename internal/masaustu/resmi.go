@@ -38,6 +38,10 @@ var (
 	kaldirmaBeklemesi = durdurmaSuresi + 3*time.Second
 )
 
+// resmiKatalogSuresi, kataloğun GitHub'dan alınması için beklenen en uzun
+// süredir (küçük dosyalar; kurulumda çoğunlukla önbellekten gelir).
+const resmiKatalogSuresi = 45 * time.Second
+
 // resmiDurum, resmi eklenti kataloğunun önbelleği ve kurulumların sırasıdır.
 type resmiDurum struct {
 	mu      sync.Mutex
@@ -46,6 +50,53 @@ type resmiDurum struct {
 	zaman   time.Time
 	// isMu, bir anda yalnızca bir kurulum ya da kaldırma yapılmasını sağlar.
 	isMu sync.Mutex
+	// ilerlemeMu, sürmekte olan kurulumun ilerleyişini korur (isMu kurulum
+	// boyunca tutulduğu için liste onu bekleyemez).
+	ilerlemeMu sync.Mutex
+	kurulan    *resmiKurulum
+}
+
+// resmiKurulum, sürmekte olan bir resmi eklenti kurulumudur. Arayüz onu
+// "eklenti-kurulum" olayıyla ve listede görür: yavaş bir bağlantıda düğme
+// dakikalarca "Kuruluyor…" kalsa da ilerlediği görünür, sayfa yeniden
+// çizilse de kaybolmaz.
+type resmiKurulum struct {
+	Ad string `json:"ad"`
+	// Yuzde, programın inen kısmıdır; -1: henüz bilinmiyor.
+	Yuzde int  `json:"yuzde"`
+	Bitti bool `json:"bitti,omitempty"`
+}
+
+// kurulumIlerlet, kurulumun ilerleyişini saklar; değiştiyse arayüze bildirir.
+func (u *Uygulama) kurulumIlerlet(ad string, yuzde int) {
+	u.resmi.ilerlemeMu.Lock()
+	if k := u.resmi.kurulan; k != nil && k.Ad == ad && k.Yuzde == yuzde {
+		u.resmi.ilerlemeMu.Unlock()
+		return
+	}
+	k := resmiKurulum{Ad: ad, Yuzde: yuzde}
+	u.resmi.kurulan = &k
+	u.resmi.ilerlemeMu.Unlock()
+	u.yayin.gonder("eklenti-kurulum", k)
+}
+
+// kurulumBitti, kurulumun (başarıyla ya da hatayla) bittiğini bildirir.
+func (u *Uygulama) kurulumBitti(ad string) {
+	u.resmi.ilerlemeMu.Lock()
+	u.resmi.kurulan = nil
+	u.resmi.ilerlemeMu.Unlock()
+	u.yayin.gonder("eklenti-kurulum", resmiKurulum{Ad: ad, Bitti: true})
+}
+
+// surenKurulum, sürmekte olan kurulumdur; yoksa nil.
+func (u *Uygulama) surenKurulum() *resmiKurulum {
+	u.resmi.ilerlemeMu.Lock()
+	defer u.resmi.ilerlemeMu.Unlock()
+	if u.resmi.kurulan == nil {
+		return nil
+	}
+	k := *u.resmi.kurulan
+	return &k
 }
 
 type resmiEklentiBilgisi struct {
@@ -208,7 +259,7 @@ func (u *Uygulama) resmiEklentiListesi(w http.ResponseWriter, r *http.Request, d
 		jsonYaz(w, map[string]any{"eklentiler": liste})
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), resmiKatalogSuresi)
 	defer cancel()
 	_, katalog, err := u.resmiKatalog(ctx)
 	if err != nil {
@@ -233,7 +284,11 @@ func (u *Uygulama) resmiEklentiListesi(w http.ResponseWriter, r *http.Request, d
 	slices.SortStableFunc(liste, func(a, b resmiEklentiBilgisi) int {
 		return cmp.Or(cmp.Compare(a.sira, b.sira), strings.Compare(a.Etiket, b.Etiket))
 	})
-	jsonYaz(w, map[string]any{"eklentiler": liste})
+	yanit := map[string]any{"eklentiler": liste}
+	if k := u.surenKurulum(); k != nil {
+		yanit["kurulum"] = k
+	}
+	jsonYaz(w, yanit)
 }
 
 func (u *Uygulama) resmiEklentiKur(w http.ResponseWriter, r *http.Request, d *cekirdek) {
@@ -262,10 +317,12 @@ func (u *Uygulama) resmiEklentiKur(w http.ResponseWriter, r *http.Request, d *ce
 		hataYaz(w, http.StatusConflict, dil.F("%s zaten kurulu.", ad))
 		return
 	}
+	u.kurulumIlerlet(ad, -1)
+	defer u.kurulumBitti(ad)
 	// Kurulum istekten bağımsız sürer: arayüz yenilenirse yarıda kalmaz.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	info, _, err := u.resmiKatalog(ctx)
+	kctx, kiptal := context.WithTimeout(context.Background(), resmiKatalogSuresi)
+	info, _, err := u.resmiKatalog(kctx)
+	kiptal()
 	if err != nil {
 		hataYaz(w, http.StatusBadGateway, resmiHataMetni(err))
 		return
@@ -275,6 +332,17 @@ func (u *Uygulama) resmiEklentiKur(w http.ResponseWriter, r *http.Request, d *ce
 		hataYaz(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// İndirme yavaş ama ilerliyorsa sürer (takılan bağlantıyı updater'ın
+	// durma bekçisi keser); ilerleyişi arayüzde yüzde olarak görünür.
+	ctx, cancel := context.WithTimeout(context.Background(), updater.UzunIndirmeSiniri)
+	defer cancel()
+	ctx = updater.IlerlemeIle(ctx, func(inen, toplam int64) {
+		yuzde := -1
+		if toplam > 0 {
+			yuzde = int(min(inen*100/toplam, 100))
+		}
+		u.kurulumIlerlet(ad, yuzde)
+	})
 	exe, err := resmiEklentiyiKur(ctx, info, ad, dizin)
 	if err != nil {
 		hataYaz(w, http.StatusBadGateway, dil.F("%s kurulamadı: %v", ad, err))

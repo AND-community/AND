@@ -29,6 +29,10 @@ var (
 	resmiEklentiyiKur = updater.ResmiEklentiKur
 )
 
+// resmiKatalogSuresi, sürüm bilgisi ve eklentinin manifesti (küçük dosyalar)
+// için beklenen en uzun süredir.
+const resmiKatalogSuresi = 2 * time.Minute
+
 // yolVar, s'nin var olan bir dosya ya da klasör olmasıdır.
 func yolVar(s string) bool {
 	_, err := os.Stat(s)
@@ -75,16 +79,18 @@ func eklentiResmiKur(ad string, evet bool, in io.Reader, out io.Writer) error {
 		fmt.Fprintln(out, dil.F("%s zaten kurulu.", ad)+" "+filepath.Dir(p.ExePath))
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	info, err := resmiSurumuAl(ctx)
+	// Sürüm bilgisi ve manifest küçük dosyalardır; onay sorusunda geçen süre
+	// hiçbir sınıra sayılmaz.
+	kctx, kiptal := context.WithTimeout(context.Background(), resmiKatalogSuresi)
+	defer kiptal()
+	info, err := resmiSurumuAl(kctx)
 	if errors.Is(err, updater.ErrResmiSurumDegil) {
 		return errors.New(dil.T("Resmi eklentiler yalnızca AND'ın hazır sürümlerinden kurulabilir. AND'ı kaynaktan derlediysen eklentileri de derle (bkz. README)."))
 	}
 	if err != nil {
 		return err
 	}
-	katalog, err := resmiKatalogAl(ctx, info, []string{ad})
+	katalog, err := resmiKatalogAl(kctx, info, []string{ad})
 	if err != nil {
 		return err
 	}
@@ -105,6 +111,10 @@ func eklentiResmiKur(ad string, evet bool, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// İndirme yavaş ama ilerliyorsa sürer; takılan bağlantıyı updater'ın
+	// durma bekçisi keser.
+	ctx, cancel := context.WithTimeout(context.Background(), updater.UzunIndirmeSiniri)
+	defer cancel()
 	exe, err := resmiEklentiyiKur(ctx, info, ad, dizin)
 	if err != nil {
 		return errors.New(dil.F("%s kurulamadı: %v", ad, err))

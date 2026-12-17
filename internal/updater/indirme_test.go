@@ -70,6 +70,80 @@ func TestDownloadFile_YavasAmaIlerleyenIndirmeBiter(t *testing.T) {
 	}
 }
 
+// Küçük dosyalar (özet dosyası, imza, manifest) da takılan bağlantıda
+// beklenmeden kesilir: kurulumun üst sınırı artık 30 dakika olduğundan,
+// takılan bir özet isteği arayüzü o kadar bekletmemeli.
+func TestFetchSmall_DuranIstekKesilir(t *testing.T) {
+	durmaSuresiKur(t, 200*time.Millisecond)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		_, _ = w.Write([]byte("baslangic"))
+		w.(http.Flusher).Flush()
+		select {
+		case <-r.Context().Done():
+		case <-time.After(10 * time.Second):
+		}
+	}))
+	defer srv.Close()
+
+	bas := time.Now()
+	_, err := fetchSmall(context.Background(), srv.URL, 1<<16)
+	if !errors.Is(err, errIndirmeDurdu) {
+		t.Fatalf("hata %v; isteğin durduğu söylenmeliydi", err)
+	}
+	if gecen := time.Since(bas); gecen > 3*time.Second {
+		t.Fatalf("duran istek %v sonra kesildi; durma süresinden hemen sonra kesilmeliydi", gecen)
+	}
+}
+
+// Program indirmesinin ilerleyişi, bağlama konan işleve bildirilir: arayüz
+// yavaş bir bağlantıda "Kuruluyor… %37" gösterebilsin.
+func TestDownloadFile_IlerlemeBildirilir(t *testing.T) {
+	const boyut = 256 << 10
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "262144")
+		parca := make([]byte, 16<<10)
+		for range boyut / len(parca) {
+			_, _ = w.Write(parca)
+			w.(http.Flusher).Flush()
+		}
+	}))
+	defer srv.Close()
+
+	var inenler []int64
+	var toplamlar []int64
+	ctx := IlerlemeIle(context.Background(), func(inen, toplam int64) {
+		inenler = append(inenler, inen)
+		toplamlar = append(toplamlar, toplam)
+	})
+	if err := downloadFile(ctx, srv.URL, filepath.Join(t.TempDir(), "x.new")); err != nil {
+		t.Fatal(err)
+	}
+	if len(inenler) < 2 {
+		t.Fatalf("ilerleme %d kez bildirildi; indirme boyunca bildirilmeliydi", len(inenler))
+	}
+	for i := range inenler {
+		if toplamlar[i] != boyut {
+			t.Fatalf("toplam %d bildirildi; %d olmalıydı", toplamlar[i], boyut)
+		}
+		if i > 0 && inenler[i] < inenler[i-1] {
+			t.Fatalf("inen bayt geriye gitti: %v", inenler)
+		}
+	}
+	if son := inenler[len(inenler)-1]; son != boyut {
+		t.Fatalf("son bildirim %d bayt; %d olmalıydı", son, boyut)
+	}
+
+	// Küçük dosyalar ilerleme bildirmez (arayüzdeki yüzde programınkidir).
+	onceki := len(inenler)
+	if _, err := fetchSmall(ctx, srv.URL, 1<<20); err != nil {
+		t.Fatal(err)
+	}
+	if len(inenler) != onceki {
+		t.Fatal("küçük dosya indirmesi ilerleme bildirmemeli")
+	}
+}
+
 // Sunucu yanıt başlığını hiç göndermezse de durma süresi işler.
 func TestDownloadFile_YanitVermeyenSunucu(t *testing.T) {
 	durmaSuresiKur(t, 200*time.Millisecond)

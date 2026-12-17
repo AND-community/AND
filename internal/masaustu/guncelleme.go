@@ -283,7 +283,7 @@ func (y *GuncellemeYoneticisi) Uygula() (GuncellemeDurumu, error) {
 }
 
 func (y *GuncellemeYoneticisi) uygulaArkaPlanda(hedef any) {
-	ctx, cancel := context.WithTimeout(y.ayar.Ctx, 30*time.Minute)
+	ctx, cancel := context.WithTimeout(y.ayar.Ctx, updater.UzunIndirmeSiniri)
 	defer cancel()
 	bildirimMetni, apkYolu, err := y.ayar.UygulaFn(ctx, hedef)
 	y.mu.Lock()

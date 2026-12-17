@@ -455,11 +455,14 @@
 
     // Resmi eklentiler AND'la gelmez; kullanıcı istediğini buradan kurar.
     // Liste GitHub'dan geldiği için sekme beklemeden çizilir, liste sonra dolar.
+    let surenKurulum = null;
     const resmiKart = (e) => {
-      const dugme = el("button", { class: "dugme kucuk birincil" }, ikon("indir"), tb("kur"));
+      const dugme = el("button", { class: "dugme kucuk birincil", "data-resmi-kur": e.ad }, ikon("indir"), tb("kur"));
+      // Sayfa bir kurulum sürerken çizildiyse düğme onu göstermeye devam eder.
+      if (surenKurulum && surenKurulum.ad === e.ad) kurulumDugmesi(dugme, surenKurulum.yuzde);
       dugme.addEventListener("click", async () => {
-        dugme.disabled = true;
-        bosalt(dugme, ikon("indir"), t("Kuruluyor…"));
+        dugme.dataset.tiklandi = "1";
+        kurulumDugmesi(dugme, -1);
         try {
           const s = await api("/api/eklenti/kur", { ad: e.ad });
           menuyuYenile(s.menu);
@@ -504,10 +507,36 @@
       rr = { eklentiler: [], hata: err.message };
     }
     if (!resmiListesi.isConnected) return;
+    surenKurulum = rr.kurulum || null;
     const kurulabilir = rr.eklentiler.filter((e) => !e.kurulu);
     resmiListesi.replaceWith(rr.hata ? el("div", { class: "kutu kutu-ic soluk" }, rr.hata)
       : kurulabilir.length ? el("div", { class: "kutu" }, kurulabilir.map(resmiKart))
         : el("div", { class: "kutu kutu-ic soluk" }, t("Bütün resmi eklentiler kurulu.")));
+  }
+
+  // kurulumDugmesi, resmi eklentinin Kur düğmesini sürmekte olan kurulumu
+  // gösterir hale getirir: yavaş bir bağlantıda indirme dakikalar sürebilir,
+  // yüzde ilerlediğini gösterir (yuzde < 0: henüz bilinmiyor).
+  function kurulumDugmesi(dugme, yuzde) {
+    dugme.disabled = true;
+    const metin = yuzde >= 0
+      ? t("Kuruluyor…") + " " + new Intl.NumberFormat(AND.DIL, { style: "percent" }).format(yuzde / 100)
+      : t("Kuruluyor…");
+    bosalt(dugme, ikon("indir"), metin);
+  }
+
+  // resmiKurulumOlayi, sunucunun bildirdiği kurulum ilerleyişini sayfadaki
+  // düğmeye yansıtır.
+  function resmiKurulumOlayi(k) {
+    const dugme = document.querySelector('[data-resmi-kur="' + CSS.escape(k.ad) + '"]');
+    if (!dugme) return;
+    if (!k.bitti) {
+      kurulumDugmesi(dugme, k.yuzde);
+      return;
+    }
+    // Düğmeye bu sayfada tıklandıysa sonucu tıklama işleyicisi gösterir;
+    // sayfa kurulum sürerken yeniden çizildiyse güncel liste gösterir.
+    if (!dugme.dataset.tiklandi && D.gorunum === "ayarlar" && D.ayarSekmesi === "eklentiler") AND.fn.sayfaCiz();
   }
 
   let aktifPaketDiyalogKapat = null;
@@ -2116,7 +2145,7 @@
 
   Object.assign(AND.fn, {
     eklentilerSekmesi, eklentiPaketDiyalogu, eklentiBilgisi, calisiyor,
-    terminalTemalariniGuncelle, webUITemalariniGuncelle, vitriniYenile, eklentiGoster,
+    terminalTemalariniGuncelle, webUITemalariniGuncelle, vitriniYenile, eklentiGoster, resmiKurulumOlayi,
     eklentiMenusuAc, eklentiMenusu, eklentiCiz, arayuzuAt, eklentiCalisiyor,
     arayuzGorunumDegisti, arayuzCiz, arayuzTusu, oturumlariYukle,
   });
