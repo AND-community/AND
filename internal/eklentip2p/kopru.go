@@ -341,7 +341,7 @@ func (k *Kopru) SendAppDirect(ctx context.Context, namespace, peerID, channel st
 	if err != nil {
 		return err
 	}
-	s, err := k.h.NewStream(ctx, pid, protocol.ID(protokol.EklentiP2PProtokolu))
+	s, err := k.h.NewStream(network.WithAllowLimitedConn(ctx, "eklentip2p"), pid, protocol.ID(protokol.EklentiP2PProtokolu))
 	if err != nil {
 		return err
 	}

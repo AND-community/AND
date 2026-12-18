@@ -66,6 +66,9 @@ type Broker struct {
 	consentSubs      []chan pluginapi.FileConsentReq
 	consentObservers []chan pluginapi.FileConsentReq
 	consentPend      map[string]chan bool // transferID → response channel
+	pendingFiles     []pluginapi.FileMsg
+	lastFileSub      time.Time
+	lastConsentSub   time.Time
 	mod              atomic.Pointer[moderation.Moderator]
 }
 
@@ -111,9 +114,19 @@ func New(node *network.Node, saveDir string) *Broker {
 }
 
 func (b *Broker) Subscribe() chan pluginapi.FileMsg {
-	ch := make(chan pluginapi.FileMsg, 16)
+	ch := make(chan pluginapi.FileMsg, 32)
 	b.mu.Lock()
+	b.lastFileSub = time.Now()
 	b.subs = append(b.subs, ch)
+	if len(b.pendingFiles) > 0 {
+		for _, msg := range b.pendingFiles {
+			select {
+			case ch <- msg:
+			default:
+			}
+		}
+		b.pendingFiles = nil
+	}
 	b.mu.Unlock()
 	return ch
 }
@@ -121,6 +134,7 @@ func (b *Broker) Subscribe() chan pluginapi.FileMsg {
 func (b *Broker) Unsubscribe(ch chan pluginapi.FileMsg) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.lastFileSub = time.Now()
 	for i, c := range b.subs {
 		if c == ch {
 			b.subs = append(b.subs[:i], b.subs[i+1:]...)
@@ -133,6 +147,16 @@ func (b *Broker) Unsubscribe(ch chan pluginapi.FileMsg) {
 func (b *Broker) deliver(msg pluginapi.FileMsg) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if len(b.subs) == 0 {
+		if !b.lastFileSub.IsZero() && time.Since(b.lastFileSub) < 15*time.Second {
+			if len(b.pendingFiles) >= 32 {
+				copy(b.pendingFiles, b.pendingFiles[1:])
+				b.pendingFiles = b.pendingFiles[:31]
+			}
+			b.pendingFiles = append(b.pendingFiles, msg)
+		}
+		return
+	}
 	for _, ch := range b.subs {
 		select {
 		case ch <- msg:
@@ -144,6 +168,7 @@ func (b *Broker) deliver(msg pluginapi.FileMsg) {
 func (b *Broker) SubscribeConsent() chan pluginapi.FileConsentReq {
 	ch := make(chan pluginapi.FileConsentReq, 4)
 	b.mu.Lock()
+	b.lastConsentSub = time.Now()
 	b.consentSubs = append(b.consentSubs, ch)
 	b.mu.Unlock()
 	return ch
@@ -152,6 +177,7 @@ func (b *Broker) SubscribeConsent() chan pluginapi.FileConsentReq {
 func (b *Broker) UnsubscribeConsent(ch chan pluginapi.FileConsentReq) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.lastConsentSub = time.Now()
 	for i, c := range b.consentSubs {
 		if c == ch {
 			b.consentSubs = append(b.consentSubs[:i], b.consentSubs[i+1:]...)
@@ -321,9 +347,9 @@ func (b *Broker) aktarimiBaslat(ctx context.Context, pid peer.ID, tid, filename 
 		return next, nil
 	}
 
-	// Röle üzerinden sınırlı bağlantılar dosya için kullanılmaz (aşağıdaki
-	// tek bağlantı yolu da doğrudan bağlantı bekler).
-	if baglantilar := b.node.AcikBaglantilar(pid, false); len(baglantilar) > 1 {
+	// Önce doğrudan bağlantılar denenir; yoksa ya da hepsi başarısız olursa
+	// röle (circuit relay) üzerinden aktarım denenir.
+	if baglantilar := b.node.AcikBaglantilar(pid, false); len(baglantilar) > 0 {
 		var sonHata error
 		for _, c := range baglantilar {
 			s, err := network.BaglantidanAkisAc(ctx, c, protocol.ID(pluginapi.FileProtocol))
@@ -338,10 +364,11 @@ func (b *Broker) aktarimiBaslat(ctx context.Context, pid peer.ID, tid, filename 
 			_ = s.Reset()
 			sonHata = err
 			if ctx.Err() != nil {
-				break
+				return nil, 0, sonHata
 			}
 		}
-		return nil, 0, sonHata
+		// Doğrudan denemeler başarısız olduysa röle (limited) bağlantıyı da dene.
+		_ = sonHata
 	}
 
 	var stream libp2pnet.Stream
@@ -354,7 +381,7 @@ func (b *Broker) aktarimiBaslat(ctx context.Context, pid peer.ID, tid, filename 
 			case <-time.After(4 * time.Second):
 			}
 		}
-		stream, err = b.node.Host.NewStream(ctx, pid, pluginapi.FileProtocol)
+		stream, err = b.node.Host.NewStream(libp2pnet.WithAllowLimitedConn(ctx, "file-transfer"), pid, pluginapi.FileProtocol)
 		if err == nil {
 			break
 		}
@@ -416,7 +443,22 @@ func (b *Broker) handleStream(s libp2pnet.Stream) {
 	// açığıydı.
 	b.mu.Lock()
 	hasSubs := len(b.consentSubs) > 0
+	yakinDinleyici := !b.lastConsentSub.IsZero() && time.Since(b.lastConsentSub) < 15*time.Second
 	b.mu.Unlock()
+	if !hasSubs && yakinDinleyici {
+		// Uzun yoklama (long-poll) istekleri arasındaki kısa boşlukta gelen
+		// aktarımı kaçırmamak için en fazla 2 saniye yeni dinleyiciyi bekle.
+		son := time.Now().Add(2 * time.Second)
+		for time.Now().Before(son) {
+			time.Sleep(25 * time.Millisecond)
+			b.mu.Lock()
+			hasSubs = len(b.consentSubs) > 0
+			b.mu.Unlock()
+			if hasSubs {
+				break
+			}
+		}
+	}
 	if !hasSubs {
 		return
 	}

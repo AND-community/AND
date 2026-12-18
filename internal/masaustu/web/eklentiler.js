@@ -1167,6 +1167,9 @@
     if (!s) return;
     if (!s.webHazir || !s.webCerceve || !s.webCerceve.contentWindow) {
       if (!s.webKuyruk) s.webKuyruk = [];
+      if (veri && (veri.tur === "baslat" || veri.tur === "proje")) {
+        s.webKuyruk = s.webKuyruk.filter((x) => !x || x.tur !== veri.tur);
+      }
       if (s.webKuyruk.length >= 64) s.webKuyruk.shift();
       s.webKuyruk.push(veri);
       return;
@@ -1376,6 +1379,7 @@
         s.webUI = o.webUI;
         s.webCerceve = null;
         s.webHazir = false;
+        s.webKuyruk = [];
       }
       ekranAl(s, o.ekran, o.surum);
     });
@@ -1463,6 +1467,7 @@
         s.webUI = g.webUI;
         s.webCerceve = null;
         s.webHazir = false;
+        s.webKuyruk = [];
       }
       if (g.bitti && !s.bitti) { Object.assign(s, { bitti: true, kod: g.kod }); gezinmeCiz(); }
       if (g.ekran && g.surum > s.surum) ekranAl(s, g.ekran, g.surum);
@@ -1595,8 +1600,8 @@
       return;
     }
     // Web UI bu ekranda gizli: çerçeve alandan çıkar; dönünce yeniden yüklenir
-    // ve hazır olana dek eklentinin mesajları kuyrukta bekler.
-    if (s.webCerceve) s.webHazir = false;
+    // ve eski bekleyen iletiler yeni oturuma sızmasın diye kuyruk temizlenir.
+    if (s.webCerceve) { s.webHazir = false; s.webKuyruk = []; }
 
     let govde;
     if (s.bitti) {
@@ -2131,7 +2136,7 @@
         if (s.oturum !== x.id && (!s.oturum || s.bitti)) Object.assign(s, { oturum: x.id, bitti: x.bitti, kod: x.kod, ekran: null, onceki: null, surum: 0, hata: null, yazilan: {}, webUI: x.webUI || "", webCerceve: null, webHazir: false, webKuyruk: [] });
         if (s.oturum === x.id) {
           s.menu = x.menu || [];
-          if (x.webUI && x.webUI !== s.webUI) { s.webUI = x.webUI; s.webCerceve = null; s.webHazir = false; }
+          if (x.webUI && x.webUI !== s.webUI) { s.webUI = x.webUI; s.webCerceve = null; s.webHazir = false; s.webKuyruk = []; }
         }
         if (!x.bitti) { arayuzAkisiniAc(); arayuzEkraniCek(s); }
       } else {

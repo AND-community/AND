@@ -31,6 +31,7 @@ import (
 const eklentiWebSDKJS = `(function(){
   "use strict";
   var msgListeners = [];
+  var pendingMsgs = [];
   var themeListeners = [];
   var fileWaiters = Object.create(null);
   var reqSeq = 0;
@@ -64,6 +65,11 @@ const eklentiWebSDKJS = `(function(){
     var d = ev.data;
     if (!d || typeof d !== "object" || d.andBridge !== 1) return;
     if (d.tur === "mesaj") {
+      if (msgListeners.length === 0) {
+        if (pendingMsgs.length >= 64) pendingMsgs.shift();
+        pendingMsgs.push(d.veri);
+        return;
+      }
       for (var i = 0; i < msgListeners.length; i++) {
         try { msgListeners[i](d.veri); } catch (_) {}
       }
@@ -88,6 +94,12 @@ const eklentiWebSDKJS = `(function(){
     onMessage: function(fn) {
       if (typeof fn !== "function") return function() {};
       msgListeners.push(fn);
+      if (pendingMsgs.length > 0) {
+        var bekleyen = pendingMsgs.splice(0, pendingMsgs.length);
+        for (var k = 0; k < bekleyen.length; k++) {
+          try { fn(bekleyen[k]); } catch (_) {}
+        }
+      }
       return function() {
         var idx = msgListeners.indexOf(fn);
         if (idx >= 0) msgListeners.splice(idx, 1);

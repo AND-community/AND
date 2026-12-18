@@ -16,16 +16,17 @@ import (
 	"testing"
 	"time"
 
-	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
+	"github.com/lucian95511/and/pluginapi"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 func newTestNode(t *testing.T) *network.Node {
 	t.Helper()
-	id, err := stdcrypto.GenerateIdentity()
+	id, err := crypto.GenerateIdentity()
 	if err != nil {
 		t.Fatalf("GenerateIdentity: %v", err)
 	}
@@ -277,5 +278,72 @@ func TestHandleStream_MultiChunkTransferPassesValidation(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("dosya mesajı zaman aşımına uğradı")
+	}
+}
+
+func TestBroker_PendingFilesDrainedOnResubscribe(t *testing.T) {
+	node := newTestNode(t)
+	broker := New(node, t.TempDir())
+	// İlk abonelik boşluğunu simüle et (long-poll aralığı).
+	s0 := broker.Subscribe()
+	broker.Unsubscribe(s0)
+
+	want := pluginapi.FileMsg{From: "alice", Filename: "projeag-g1-p1-1.pack", SavePath: "/tmp/projeag-g1-p1-1.pack"}
+	broker.deliver(want)
+
+	ch := broker.Subscribe()
+	defer broker.Unsubscribe(ch)
+
+	select {
+	case got := <-ch:
+		if got.Filename != want.Filename || got.From != want.From {
+			t.Fatalf("tampondan gelen mesaj = %+v, beklenen %+v", got, want)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("abone boşluğunda biriken dosya teslim edilmedi")
+	}
+}
+
+func TestHandleStream_ConsentGraceWindowAcceptsRecentSubscriber(t *testing.T) {
+	nodeA, nodeB := connectedPair(t)
+
+	srcPath := filepath.Join(t.TempDir(), "gecici.txt")
+	if err := os.WriteFile(srcPath, []byte("uzun-poll-boslugu"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	brokerA := New(nodeA, t.TempDir())
+	brokerB := New(nodeB, t.TempDir())
+
+	// Önce bir abone açıp hemen kapatarak son onay abonesi zaman damgasını bırak.
+	c0 := brokerB.SubscribeConsent()
+	brokerB.UnsubscribeConsent(c0)
+	fileCh := brokerB.Subscribe()
+	defer brokerB.Unsubscribe(fileCh)
+
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		c1 := brokerB.SubscribeConsent()
+		defer brokerB.UnsubscribeConsent(c1)
+		select {
+		case req := <-c1:
+			brokerB.RespondConsent(req.TransferID, true)
+		case <-time.After(5 * time.Second):
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := brokerA.SendFile(ctx, nodeB.Host.ID().String(), "alice", srcPath); err != nil {
+		t.Fatalf("SendFile 150ms onay boşluğunda başarısız oldu: %v", err)
+	}
+	select {
+	case msg := <-fileCh:
+		got, err := os.ReadFile(msg.SavePath)
+		if err != nil || string(got) != "uzun-poll-boslugu" {
+			t.Fatalf("alınan içerik = %q, err = %v", got, err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("dosya bildirimi gelmedi")
 	}
 }
