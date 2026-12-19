@@ -371,6 +371,7 @@ func (b *Broker) aktarimiBaslat(ctx context.Context, pid peer.ID, tid, filename 
 		_ = sonHata
 	}
 
+	b.node.AdresleriHatirla(pid)
 	var stream libp2pnet.Stream
 	var err error
 	for attempt := range 2 {
