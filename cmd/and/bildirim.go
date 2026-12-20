@@ -189,6 +189,9 @@ func bildirimleriDinle(ctx context.Context, merkez *bildirim.Merkez, dm *dmmgr.B
 				onayCh = nil
 				continue
 			}
+			if protokol.MakineDosyasiMi(req.Filename) {
+				continue
+			}
 			if izinli != nil && !izinli("ozel_chat") {
 				continue
 			}

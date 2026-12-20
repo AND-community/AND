@@ -459,3 +459,25 @@ func TestAkis_BekleyenVeGonderilemeyenGosterilir(t *testing.T) {
 		t.Fatalf("bekleyen ve gönderilemeyen mesaj işaretlenmeli:\n%s", ekran)
 	}
 }
+
+func TestMakineDosyalariGizlenir(t *testing.T) {
+	m := testModeli(t, &sahteIstemci{})
+	mm, _ := m.Update(onayMsg{istekler: []pluginapi.FileConsentReq{
+		{TransferID: "t1", SenderID: bob, Filename: "projeag-d7dd96b89b5020d1-4210c5e1d65ce659-1.pack"},
+		{TransferID: "t2", SenderID: bob, Filename: "aynadan-0123456789abcdef-1.pack"},
+		{TransferID: "t3", SenderID: bob, Filename: "rapor.pdf"},
+	}})
+	m = mm.(model)
+	if len(m.onaylar) != 1 || m.onaylar[0].Filename != "rapor.pdf" {
+		t.Fatalf("yalnızca insan dosyası onay listesine girmeli: %+v", m.onaylar)
+	}
+
+	mm, _ = m.Update(dosyaMsg{dosyalar: []pluginapi.FileMsg{
+		{From: bob, Filename: "projeag-g1-p1-1.pack", SavePath: "/tmp/p.pack", Size: 10},
+		{From: bob, Filename: "not.txt", SavePath: "/tmp/not.txt", Size: 5},
+	}})
+	m = mm.(model)
+	if len(m.olaylar[bob]) != 1 || !strings.Contains(m.olaylar[bob][0].metin, "not.txt") {
+		t.Fatalf("yalnızca insan dosyası olaylara girmeli: %+v", m.olaylar[bob])
+	}
+}

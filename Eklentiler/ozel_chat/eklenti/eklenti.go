@@ -17,7 +17,7 @@ import (
 var Manifest = pluginapi.Manifest{
 	Name:        "ozel_chat",
 	Label:       "Özel Chat",
-	Version:     "2.2.0",
+	Version:     "2.2.1",
 	Description: "Eşlerle doğrudan mesajlaş, dosya gönder ve gelen dosya isteklerini onayla",
 	Author:      "AND",
 	Category:    pluginapi.KategoriIletisim,

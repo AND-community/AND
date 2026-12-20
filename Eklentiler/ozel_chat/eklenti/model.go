@@ -438,6 +438,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, yenidenDinle("onay")
 		}
 		for _, r := range msg.istekler {
+			if protokol.MakineDosyasiMi(r.Filename) {
+				continue
+			}
 			r.Filename = pluginui.Safe(r.Filename)
 			m.onaylar = append(m.onaylar, bekleyenOnay{FileConsentReq: r, bitis: m.simdi().Add(onaySuresi)})
 		}
@@ -459,6 +462,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, yenidenDinle("dosya")
 		}
 		for _, f := range msg.dosyalar {
+			if protokol.MakineDosyasiMi(f.Filename) {
+				continue
+			}
 			ad := pluginui.Safe(f.Filename)
 			m.olayEkle(f.From, dil.F("↓ dosya alındı: %s (%s)", ad, boyutYaz(f.Size)))
 			m.bildirim, m.hata = dil.F("%s kaydedildi: %s", ad, pluginui.Safe(f.SavePath)), false
