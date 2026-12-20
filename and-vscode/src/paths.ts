@@ -30,6 +30,14 @@ export function projeCalismaDizini(root: string, id: string): string {
   return path.join(projeKokDizini(root, id), "calisma");
 }
 
+export function projeEtkinCalismaDizini(
+  root: string,
+  proje: { id: string; calisma_yolu?: string }
+): string {
+  const ozel = proje.calisma_yolu?.trim();
+  return ozel ? ozel : projeCalismaDizini(root, proje.id);
+}
+
 export function projeBirlesmeYolu(root: string, id: string): string {
   return path.join(projeKokDizini(root, id), "MERGE_HEAD");
 }

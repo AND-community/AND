@@ -1,6 +1,6 @@
 import * as path from "path";
 import { listGroups, listProjects } from "./groupProjectStore";
-import { projeCalismaDizini } from "./paths";
+import { projeEtkinCalismaDizini } from "./paths";
 import { Grup, Proje } from "./types";
 
 export interface GroupedProject {
@@ -27,7 +27,7 @@ function normalize(p: string): string {
 export function findProjectForFolder(root: string, folderFsPath: string): GroupedProject | undefined {
   const target = normalize(folderFsPath);
   for (const gp of listAllProjects(root)) {
-    if (normalize(projeCalismaDizini(root, gp.proje.id)) === target) {
+    if (normalize(projeEtkinCalismaDizini(root, gp.proje)) === target) {
       return gp;
     }
   }

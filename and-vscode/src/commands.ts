@@ -1,14 +1,15 @@
+import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { mergeRemoteBranch, newBranch, switchBranch } from "./branchActions";
 import { shortHash } from "./commitStore";
 import type { DeltaXExtension } from "./extension";
 import { defaultExportFolder, exportProject } from "./exportZip";
-import { createProject, listGroups } from "./groupProjectStore";
+import { createProject, listGroups, readProject } from "./groupProjectStore";
 import { GroupItem, ProjectItem } from "./groupsTreeView";
 import { showLivePanel } from "./live/livePanel";
 import { refreshLogPanel, showLogPanel } from "./logPanel";
-import { projeCalismaDizini } from "./paths";
+import { projeCalismaDizini, projeEtkinCalismaDizini } from "./paths";
 import { listAllProjects } from "./projectLocator";
 import { ChangeKind, DeltaXRepository } from "./scmController";
 import { Grup } from "./types";
@@ -49,7 +50,23 @@ export async function pickGroup(root: string): Promise<Grup | undefined> {
 }
 
 async function openProjectInWorkspace(root: string, projeId: string): Promise<void> {
-  const calismaDir = projeCalismaDizini(root, projeId);
+  const varsayilan = projeCalismaDizini(root, projeId);
+  let calismaDir = varsayilan;
+  try {
+    calismaDir = projeEtkinCalismaDizini(root, readProject(root, projeId));
+  } catch {
+    // meta.json okunamazsa varsayılan calisma/ klasörüne düş
+  }
+  if (!fs.existsSync(calismaDir)) {
+    if (calismaDir === varsayilan) {
+      fs.mkdirSync(calismaDir, { recursive: true, mode: 0o700 });
+    } else {
+      void vscode.window.showErrorMessage(
+        t("Projenin çalışma klasörü bulunamadı: %s", calismaDir)
+      );
+      return;
+    }
+  }
   await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(calismaDir), { forceNewWindow: false });
 }
 

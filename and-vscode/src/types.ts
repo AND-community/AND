@@ -28,6 +28,7 @@ export interface Proje {
   dallar: Record<string, string>;
   aktif_dal: string;
   uzaklar?: Record<string, string>;
+  calisma_yolu?: string;
 }
 
 export interface AgacGirdi {
