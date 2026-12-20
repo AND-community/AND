@@ -277,3 +277,70 @@ func TestGrupNormalizasyonuVeSistemGondericiDegisimi(t *testing.T) {
 		t.Fatal("önceki sistem göndericisi iptal edilmedi")
 	}
 }
+
+func TestSureliRahatsizEtmeSesOkunmadiVeOkunanlariTemizle(t *testing.T) {
+	m := Yeni("")
+	simdi := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	m.simdi = func() time.Time { return simdi }
+
+	sessizDurum := make(chan bool, 4)
+	m.SistemGondericiAyarla(context.Background(), func(ctx context.Context, _ Bildirim) error {
+		sessizDurum <- sistemSessizMi(ctx)
+		return nil
+	})
+	defer m.SistemGondericiAyarla(context.Background(), nil)
+
+	// Süreli rahatsız etme: süre dolana kadar gizler, dolunca kendiliğinden kapanır.
+	if err := m.RahatsizEtmeSureliAyarla(30 * time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if ay := m.Ayarlar(); !ay.RahatsizEtme || ay.RahatsizBitis == nil {
+		t.Fatalf("süreli rahatsız etme ayarlanmadı: %+v", ay)
+	}
+	b1, goster1, err := m.Ekle(Girdi{Kaynak: KaynakAND, Baslik: "Sessizde"})
+	if err != nil || goster1 {
+		t.Fatalf("süreli rahatsız etmede goster=false olmalı: goster=%v err=%v", goster1, err)
+	}
+	simdi = simdi.Add(31 * time.Minute)
+	if ay := m.Ayarlar(); ay.RahatsizEtme || ay.RahatsizBitis != nil {
+		t.Fatalf("süresi dolan rahatsız etme kapanmalıydı: %+v", ay)
+	}
+
+	// Ses ayarı işletim sistemi bağlamına (sistemSessizMi) aktarılmalı.
+	if err := m.SesKapaliAyarla(true); err != nil {
+		t.Fatal(err)
+	}
+	b2, goster2, err := m.Ekle(Girdi{Kaynak: KaynakAND, Baslik: "Sessiz ses"})
+	if err != nil || !goster2 {
+		t.Fatalf("goster=true olmalı: %v %v", goster2, err)
+	}
+	select {
+	case s := <-sessizDurum:
+		if !s {
+			t.Fatal("sesKapali=true iken sistemSessizMi=true bekleniyordu")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("sistem göndericisi çağrılmadı")
+	}
+
+	// Okundu / Okunmadı işaretleme ve OkunanlariTemizle.
+	if !m.OkunduIsaretle(b1.ID, "") {
+		t.Fatal("b1 okundu işaretlenemedi")
+	}
+	if !m.OkunmadiIsaretle(b1.ID, "") {
+		t.Fatal("b1 okunmadı işaretlenemedi")
+	}
+	if m.OkunmamisSayisi() != 2 {
+		t.Fatalf("2 okunmamış olmalı, gelen=%d", m.OkunmamisSayisi())
+	}
+	if !m.OkunduIsaretle(b2.ID, "") {
+		t.Fatal("b2 okundu işaretlenemedi")
+	}
+	if silinen := m.OkunanlariTemizle(""); silinen != 1 {
+		t.Fatalf("1 okunmuş silinmeliydi, gelen=%d", silinen)
+	}
+	kalan := m.Listele(Filtre{})
+	if len(kalan) != 1 || kalan[0].ID != b1.ID {
+		t.Fatalf("yalnızca okunmamış b1 kalmalıydı: %+v", kalan)
+	}
+}

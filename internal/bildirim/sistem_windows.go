@@ -44,6 +44,7 @@ $durumRenk  = $env:AND_BILDIRIM_DURUM_RENK
 $tag        = $env:AND_BILDIRIM_TAG
 $grup       = $env:AND_BILDIRIM_GRUP
 $sure       = $env:AND_BILDIRIM_SURE
+$sessiz     = $env:AND_BILDIRIM_SESSIZ
 
 if ([string]::IsNullOrEmpty($sure)) { $sure = 'short' }
 
@@ -114,6 +115,7 @@ if (-not [string]::IsNullOrEmpty($altBilgi)) {
   $altXml = "<text placement='attribution'>$altBilgi</text>"
 }
 
+$sesXml = if ($sessiz -eq '1') { "<audio silent='true'/>" } else { "<audio src='ms-winsoundevent:Notification.Default'/>" }
 $xmlStr = @"
 <toast duration='$sure'>
   <visual>
@@ -124,7 +126,7 @@ $xmlStr = @"
       $altXml
     </binding>
   </visual>
-  <audio src='ms-winsoundevent:Notification.Default'/>
+  $sesXml
 </toast>
 "@
 
@@ -282,6 +284,12 @@ func sistemGonder(ctx context.Context, sec SistemSecenekleri, b Bildirim) error 
 		"AND_BILDIRIM_TAG="+tag,
 		"AND_BILDIRIM_GRUP="+grup,
 		"AND_BILDIRIM_SURE="+sure,
+		"AND_BILDIRIM_SESSIZ="+func() string {
+			if sistemSessizMi(ctx) {
+				return "1"
+			}
+			return "0"
+		}(),
 	)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		msg := strings.TrimSpace(string(out))

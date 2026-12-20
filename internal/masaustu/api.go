@@ -135,6 +135,7 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/bildirim/okundu", u.cekirdekle(u.bildirimOkundu))
 	m.HandleFunc("POST /api/bildirim/sil", u.cekirdekle(u.bildirimSil))
 	m.HandleFunc("POST /api/bildirim/ayarlar", u.cekirdekle(u.bildirimAyarla))
+	m.HandleFunc("POST /api/bildirim/test", u.cekirdekle(u.bildirimTest))
 	m.HandleFunc("GET /api/ag", u.cekirdekle(u.agDurumu))
 	m.HandleFunc("GET /api/hakkinda", u.hakkinda)
 }

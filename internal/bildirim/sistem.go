@@ -87,3 +87,14 @@ func kisaOzet(s string) string {
 }
 
 const sistemZamanAsimi = 10 * time.Second
+
+type sistemSessizAnahtari struct{}
+
+func sistemSessizContext(ctx context.Context, sessiz bool) context.Context {
+	return context.WithValue(ctx, sistemSessizAnahtari{}, sessiz)
+}
+
+func sistemSessizMi(ctx context.Context) bool {
+	v, _ := ctx.Value(sistemSessizAnahtari{}).(bool)
+	return v
+}

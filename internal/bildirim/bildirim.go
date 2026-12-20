@@ -94,7 +94,9 @@ type Girdi struct {
 // Ayarlar, kullanıcının bildirim tercihleridir.
 type Ayarlar struct {
 	RahatsizEtme    bool            `json:"rahatsizEtme,omitempty"`
+	RahatsizBitis   *time.Time      `json:"rahatsizBitis,omitempty"`
 	SistemKapali    bool            `json:"sistemKapali,omitempty"`
+	SesKapali       bool            `json:"sesKapali,omitempty"`
 	SessizKaynaklar map[string]bool `json:"sessizKaynaklar,omitempty"`
 }
 
@@ -120,6 +122,11 @@ type kaliciDurum struct {
 	Bildirimler []Bildirim `json:"bildirimler"`
 }
 
+type sistemKuyrukOge struct {
+	b      Bildirim
+	sessiz bool
+}
+
 // Merkez, tüm bildirimlerin tutulduğu eşzamanlı-güvenli merkezdir.
 type Merkez struct {
 	yol string // boşsa yalnızca bellekte tutulur (testler)
@@ -129,7 +136,7 @@ type Merkez struct {
 	ayarlar      Ayarlar
 	aboneler     map[chan Olay]struct{}
 	simdi        func() time.Time
-	sistemKuyruk chan Bildirim
+	sistemKuyruk chan sistemKuyrukOge
 	sistemIptal  context.CancelFunc
 }
 
@@ -257,8 +264,10 @@ func (m *Merkez) Ekle(g Girdi) (Bildirim, bool, error) {
 		}
 	}
 
-	goster := !m.ayarlar.RahatsizEtme && !m.ayarlar.SessizKaynaklar[kaynak]
+	rahatsiz := m.rahatsizEtmeEtkinKilitli()
+	goster := !rahatsiz && !m.ayarlar.SessizKaynaklar[kaynak]
 	sistemAcik := goster && !m.ayarlar.SistemKapali
+	sistemSessiz := m.ayarlar.SesKapali
 	sistemKuyruk := m.sistemKuyruk
 	_ = m.kaydetKilitli()
 	bKopya := b
@@ -273,7 +282,7 @@ func (m *Merkez) Ekle(g Girdi) (Bildirim, bool, error) {
 	m.mu.Unlock()
 	if sistemAcik && sistemKuyruk != nil {
 		select {
-		case sistemKuyruk <- bKopya:
+		case sistemKuyruk <- sistemKuyrukOge{b: bKopya, sessiz: sistemSessiz}:
 		default:
 		}
 	}
@@ -345,6 +354,38 @@ func (m *Merkez) OkunduIsaretle(id, kaynak string) bool {
 			return true
 		}
 		m.bildirimler[i].Okundu = true
+		_ = m.kaydetKilitli()
+		b := m.bildirimler[i]
+		m.yayinlaKilitli(Olay{
+			Tur:       OlayOkundu,
+			Bildirim:  &b,
+			Okunmamis: m.okunmamisKilitli(),
+			Ayarlar:   kopyalaAyarlar(m.ayarlar),
+		})
+		return true
+	}
+	return false
+}
+
+// OkunmadiIsaretle, kimliği verilen okunmuş bildirimi tekrar okunmamış yapar.
+// kaynak boş değilse yalnızca o kaynağa ait bildirim işaretlenir.
+func (m *Merkez) OkunmadiIsaretle(id, kaynak string) bool {
+	if id == "" {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.bildirimler {
+		if m.bildirimler[i].ID != id {
+			continue
+		}
+		if kaynak != "" && m.bildirimler[i].Kaynak != kaynak {
+			return false
+		}
+		if !m.bildirimler[i].Okundu {
+			return true
+		}
+		m.bildirimler[i].Okundu = false
 		_ = m.kaydetKilitli()
 		b := m.bildirimler[i]
 		m.yayinlaKilitli(Olay{
@@ -498,10 +539,45 @@ func (m *Merkez) Temizle(kaynak string) int {
 	return silinen
 }
 
+// OkunanlariTemizle, yalnızca okunmuş bildirimleri (kaynak doluysa yalnızca o
+// kaynağın okunmuşlarını) siler.
+func (m *Merkez) OkunanlariTemizle(kaynak string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	onceki := len(m.bildirimler)
+	m.bildirimler = slices.DeleteFunc(m.bildirimler, func(b Bildirim) bool {
+		if !b.Okundu {
+			return false
+		}
+		return kaynak == "" || b.Kaynak == kaynak
+	})
+	silinen := onceki - len(m.bildirimler)
+	if silinen > 0 {
+		_ = m.kaydetKilitli()
+		m.yayinlaKilitli(Olay{
+			Tur:       OlayTemizlendi,
+			Okunmamis: m.okunmamisKilitli(),
+			Ayarlar:   kopyalaAyarlar(m.ayarlar),
+		})
+	}
+	return silinen
+}
+
+func (m *Merkez) rahatsizEtmeEtkinKilitli() bool {
+	if m.ayarlar.RahatsizEtme && m.ayarlar.RahatsizBitis != nil && !m.simdi().Before(*m.ayarlar.RahatsizBitis) {
+		m.ayarlar.RahatsizEtme = false
+		m.ayarlar.RahatsizBitis = nil
+		_ = m.kaydetKilitli()
+		return false
+	}
+	return m.ayarlar.RahatsizEtme
+}
+
 // Ayarlar, geçerli bildirim ayarlarının bir kopyasını döndürür.
 func (m *Merkez) Ayarlar() Ayarlar {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	_ = m.rahatsizEtmeEtkinKilitli()
 	return kopyalaAyarlar(m.ayarlar)
 }
 
@@ -528,7 +604,7 @@ func (m *Merkez) SistemGondericiAyarla(ctx context.Context, g SistemGonderici) {
 		return
 	}
 	wCtx, iptal := context.WithCancel(ctx)
-	kuyruk := make(chan Bildirim, 16)
+	kuyruk := make(chan sistemKuyrukOge, 16)
 	m.mu.Lock()
 	eskiIptal := m.sistemIptal
 	m.sistemIptal = iptal
@@ -543,8 +619,8 @@ func (m *Merkez) SistemGondericiAyarla(ctx context.Context, g SistemGonderici) {
 			select {
 			case <-wCtx.Done():
 				return
-			case b := <-kuyruk:
-				if err := g(wCtx, b); err != nil && wCtx.Err() == nil {
+			case oge := <-kuyruk:
+				if err := g(sistemSessizContext(wCtx, oge.sessiz), oge.b); err != nil && wCtx.Err() == nil {
 					log.Printf("bildirim: sistem bildirimi gönderilemedi: %v", err)
 				}
 			}
@@ -566,11 +642,52 @@ func (m *Merkez) SistemKapaliAyarla(kapali bool) error {
 	return err
 }
 
+// SesKapaliAyarla, bildirim seslerini kapatır ya da açar.
+func (m *Merkez) SesKapaliAyarla(kapali bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.ayarlar.SesKapali = kapali
+	err := m.kaydetKilitli()
+	m.yayinlaKilitli(Olay{
+		Tur:       OlayAyarlar,
+		Okunmamis: m.okunmamisKilitli(),
+		Ayarlar:   kopyalaAyarlar(m.ayarlar),
+	})
+	return err
+}
+
 // RahatsizEtmeAyarla, küresel rahatsız etme kipini açar ya da kapatır.
 func (m *Merkez) RahatsizEtmeAyarla(acik bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.ayarlar.RahatsizEtme = acik
+	m.ayarlar.RahatsizBitis = nil
+	err := m.kaydetKilitli()
+	m.yayinlaKilitli(Olay{
+		Tur:       OlayAyarlar,
+		Okunmamis: m.okunmamisKilitli(),
+		Ayarlar:   kopyalaAyarlar(m.ayarlar),
+	})
+	return err
+}
+
+// RahatsizEtmeSureliAyarla, rahatsız etme kipini belirli süreyle ayarlar.
+// sure < 0 kapatır, sure == 0 süresiz açar, sure > 0 verilen süre boyunca açar.
+func (m *Merkez) RahatsizEtmeSureliAyarla(sure time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case sure < 0:
+		m.ayarlar.RahatsizEtme = false
+		m.ayarlar.RahatsizBitis = nil
+	case sure == 0:
+		m.ayarlar.RahatsizEtme = true
+		m.ayarlar.RahatsizBitis = nil
+	default:
+		m.ayarlar.RahatsizEtme = true
+		bitis := m.simdi().UTC().Add(sure)
+		m.ayarlar.RahatsizBitis = &bitis
+	}
 	err := m.kaydetKilitli()
 	m.yayinlaKilitli(Olay{
 		Tur:       OlayAyarlar,
@@ -656,6 +773,11 @@ func kopyalaAyarlar(a Ayarlar) Ayarlar {
 	out := Ayarlar{
 		RahatsizEtme: a.RahatsizEtme,
 		SistemKapali: a.SistemKapali,
+		SesKapali:    a.SesKapali,
+	}
+	if a.RahatsizBitis != nil {
+		t := *a.RahatsizBitis
+		out.RahatsizBitis = &t
 	}
 	if len(a.SessizKaynaklar) > 0 {
 		out.SessizKaynaklar = maps.Clone(a.SessizKaynaklar)

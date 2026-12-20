@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/internal/bildirim"
@@ -16,9 +17,10 @@ import (
 )
 
 type bildirimKaynagi struct {
-	Ad     string `json:"ad"`
-	Etiket string `json:"etiket"`
-	Sessiz bool   `json:"sessiz,omitempty"`
+	Ad        string `json:"ad"`
+	Etiket    string `json:"etiket"`
+	Sessiz    bool   `json:"sessiz,omitempty"`
+	Okunmamis int    `json:"okunmamis,omitempty"`
 }
 
 // bildirimDesteklerMi, kurulu ve etkin bir eklentinin bildirim sisteminde
@@ -127,22 +129,29 @@ func (u *Uygulama) bildirimListesi(w http.ResponseWriter, r *http.Request, d *ce
 			liste = append(liste, b)
 		}
 	}
+	kaynakOkunmamis := map[string]int{}
+	for _, b := range d.Bildirim.Listele(bildirim.Filtre{SadeceOkunmamis: true}) {
+		if _, ok := izinli[b.Kaynak]; ok {
+			kaynakOkunmamis[b.Kaynak]++
+		}
+	}
 	ayarlar := d.Bildirim.Ayarlar()
 	jsonYaz(w, map[string]any{
 		"bildirimler": liste,
 		"okunmamis":   d.gecerliOkunmamisSayisi(),
 		"ayarlar":     ayarlar,
-		"kaynaklar":   bildirimKaynakListesi(izinli, ayarlar),
+		"kaynaklar":   bildirimKaynakListesi(izinli, ayarlar, kaynakOkunmamis),
 	})
 }
 
-func bildirimKaynakListesi(etiket map[string]string, ayarlar bildirim.Ayarlar) []bildirimKaynagi {
+func bildirimKaynakListesi(etiket map[string]string, ayarlar bildirim.Ayarlar, okunmamis map[string]int) []bildirimKaynagi {
 	out := make([]bildirimKaynagi, 0, len(etiket))
 	for ad, et := range etiket {
 		out = append(out, bildirimKaynagi{
-			Ad:     ad,
-			Etiket: et,
-			Sessiz: ayarlar.SessizKaynaklar[ad],
+			Ad:        ad,
+			Etiket:    et,
+			Sessiz:    ayarlar.SessizKaynaklar[ad],
+			Okunmamis: okunmamis[ad],
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -163,6 +172,7 @@ func (u *Uygulama) bildirimOkundu(w http.ResponseWriter, r *http.Request, d *cek
 		Hepsi  bool   `json:"hepsi"`
 		Kaynak string `json:"kaynak"`
 		Grup   string `json:"grup"`
+		Okundu *bool  `json:"okundu"`
 	}
 	if jsonOku(r, &istek) != nil {
 		hataYaz(w, http.StatusBadRequest, "")
@@ -176,7 +186,11 @@ func (u *Uygulama) bildirimOkundu(w http.ResponseWriter, r *http.Request, d *cek
 	case istek.Hepsi:
 		d.Bildirim.HepsiniOkunduIsaretle(temiz(istek.Kaynak))
 	case temiz(istek.ID) != "":
-		d.Bildirim.OkunduIsaretle(temiz(istek.ID), "")
+		if istek.Okundu != nil && !*istek.Okundu {
+			d.Bildirim.OkunmadiIsaretle(temiz(istek.ID), "")
+		} else {
+			d.Bildirim.OkunduIsaretle(temiz(istek.ID), "")
+		}
 	case temiz(istek.Grup) != "":
 		d.Bildirim.GrupOkunduIsaretle(temiz(istek.Kaynak), temiz(istek.Grup))
 	default:
@@ -188,9 +202,10 @@ func (u *Uygulama) bildirimOkundu(w http.ResponseWriter, r *http.Request, d *cek
 
 func (u *Uygulama) bildirimSil(w http.ResponseWriter, r *http.Request, d *cekirdek) {
 	var istek struct {
-		ID     string `json:"id"`
-		Hepsi  bool   `json:"hepsi"`
-		Kaynak string `json:"kaynak"`
+		ID           string `json:"id"`
+		Hepsi        bool   `json:"hepsi"`
+		SadeceOkunan bool   `json:"sadeceOkunan"`
+		Kaynak       string `json:"kaynak"`
 	}
 	if jsonOku(r, &istek) != nil {
 		hataYaz(w, http.StatusBadRequest, "")
@@ -201,6 +216,8 @@ func (u *Uygulama) bildirimSil(w http.ResponseWriter, r *http.Request, d *cekird
 		return
 	}
 	switch {
+	case istek.SadeceOkunan:
+		d.Bildirim.OkunanlariTemizle(temiz(istek.Kaynak))
 	case istek.Hepsi:
 		d.Bildirim.Temizle(temiz(istek.Kaynak))
 	case temiz(istek.ID) != "":
@@ -214,10 +231,12 @@ func (u *Uygulama) bildirimSil(w http.ResponseWriter, r *http.Request, d *cekird
 
 func (u *Uygulama) bildirimAyarla(w http.ResponseWriter, r *http.Request, d *cekirdek) {
 	var istek struct {
-		RahatsizEtme *bool  `json:"rahatsizEtme"`
-		SistemKapali *bool  `json:"sistemKapali"`
-		Kaynak       string `json:"kaynak"`
-		Sessiz       *bool  `json:"sessiz"`
+		RahatsizEtme   *bool  `json:"rahatsizEtme"`
+		RahatsizSureDk *int   `json:"rahatsizSureDk"`
+		SistemKapali   *bool  `json:"sistemKapali"`
+		SesKapali      *bool  `json:"sesKapali"`
+		Kaynak         string `json:"kaynak"`
+		Sessiz         *bool  `json:"sessiz"`
 	}
 	if jsonOku(r, &istek) != nil {
 		hataYaz(w, http.StatusBadRequest, "")
@@ -227,7 +246,25 @@ func (u *Uygulama) bildirimAyarla(w http.ResponseWriter, r *http.Request, d *cek
 		jsonYaz(w, map[string]any{"ayarlar": bildirim.Ayarlar{}})
 		return
 	}
-	if istek.RahatsizEtme != nil {
+	if istek.RahatsizSureDk != nil {
+		dk := *istek.RahatsizSureDk
+		var err error
+		switch {
+		case dk < 0:
+			err = d.Bildirim.RahatsizEtmeAyarla(false)
+		case dk == 0:
+			err = d.Bildirim.RahatsizEtmeSureliAyarla(0)
+		default:
+			if dk > 24*60 {
+				dk = 24 * 60
+			}
+			err = d.Bildirim.RahatsizEtmeSureliAyarla(time.Duration(dk) * time.Minute)
+		}
+		if err != nil {
+			hataYaz(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	} else if istek.RahatsizEtme != nil {
 		if err := d.Bildirim.RahatsizEtmeAyarla(*istek.RahatsizEtme); err != nil {
 			hataYaz(w, http.StatusInternalServerError, err.Error())
 			return
@@ -239,6 +276,12 @@ func (u *Uygulama) bildirimAyarla(w http.ResponseWriter, r *http.Request, d *cek
 			return
 		}
 	}
+	if istek.SesKapali != nil {
+		if err := d.Bildirim.SesKapaliAyarla(*istek.SesKapali); err != nil {
+			hataYaz(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
 	if k := temiz(istek.Kaynak); k != "" && istek.Sessiz != nil {
 		if err := d.Bildirim.KaynakSessizAyarla(k, *istek.Sessiz); err != nil {
 			hataYaz(w, http.StatusInternalServerError, err.Error())
@@ -246,4 +289,24 @@ func (u *Uygulama) bildirimAyarla(w http.ResponseWriter, r *http.Request, d *cek
 		}
 	}
 	jsonYaz(w, map[string]any{"ayarlar": d.Bildirim.Ayarlar()})
+}
+
+func (u *Uygulama) bildirimTest(w http.ResponseWriter, _ *http.Request, d *cekirdek) {
+	if d.Bildirim == nil {
+		hataYaz(w, http.StatusServiceUnavailable, "")
+		return
+	}
+	b, goster, err := d.Bildirim.Ekle(bildirim.Girdi{
+		Kaynak:       bildirim.KaynakAND,
+		KaynakEtiket: "AND",
+		Baslik:       dil.T("Test bildirimi"),
+		Metin:        dil.T("Bildirim sistemi düzgün çalışıyor."),
+		Tur:          bildirim.TurIyi,
+		Grup:         "test",
+	})
+	if err != nil {
+		hataYaz(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	jsonYaz(w, map[string]any{"ok": true, "bildirim": b, "goster": goster})
 }

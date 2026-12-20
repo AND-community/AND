@@ -158,3 +158,73 @@ func TestBildirimBaslangicVeDurumOzetiFiltresi(t *testing.T) {
 		t.Fatalf("durumOzeti okunmamisBildirim = %v, beklenen 2", got)
 	}
 }
+
+func TestBildirimGelismisUclar(t *testing.T) {
+	merkez := bildirim.Yeni(t.TempDir())
+	d := yeniDeneme(t)
+	d.u.cek.Store(yeniCekirdek(d.u.dir, Cekirdek{Bildirim: merkez}))
+
+	// Test bildirimi ucu
+	r := d.gonder("/api/bildirim/test", map[string]any{})
+	if r.Code != http.StatusOK {
+		t.Fatalf("POST /api/bildirim/test: %d %s", r.Code, r.Body.String())
+	}
+	var testYanit struct {
+		OK       bool              `json:"ok"`
+		Bildirim bildirim.Bildirim `json:"bildirim"`
+	}
+	if err := json.Unmarshal(r.Body.Bytes(), &testYanit); err != nil || !testYanit.OK || testYanit.Bildirim.ID == "" {
+		t.Fatalf("beklenmeyen test yanıtı: %+v err=%v", testYanit, err)
+	}
+
+	// Kaynak başına okunmamış sayacı
+	r = d.al("/api/bildirimler")
+	var listeYanit struct {
+		Kaynaklar []bildirimKaynagi `json:"kaynaklar"`
+	}
+	if err := json.Unmarshal(r.Body.Bytes(), &listeYanit); err != nil {
+		t.Fatal(err)
+	}
+	andOkunmamis := -1
+	for _, k := range listeYanit.Kaynaklar {
+		if k.Ad == bildirim.KaynakAND {
+			andOkunmamis = k.Okunmamis
+		}
+	}
+	if andOkunmamis != 1 {
+		t.Fatalf("AND kaynak okunmamış=1 olmalı, gelen=%d", andOkunmamis)
+	}
+
+	// Okundu ve tekrar okunmadı işaretleme
+	if r := d.gonder("/api/bildirim/okundu", map[string]any{"id": testYanit.Bildirim.ID, "okundu": true}); r.Code != http.StatusOK {
+		t.Fatalf("okundu: %d", r.Code)
+	}
+	if merkez.OkunmamisSayisi() != 0 {
+		t.Fatalf("okunmamış=0 olmalı")
+	}
+	if r := d.gonder("/api/bildirim/okundu", map[string]any{"id": testYanit.Bildirim.ID, "okundu": false}); r.Code != http.StatusOK {
+		t.Fatalf("okunmadı: %d", r.Code)
+	}
+	if merkez.OkunmamisSayisi() != 1 {
+		t.Fatalf("okunmamış=1 olmalı")
+	}
+
+	// Süreli rahatsız etme + ses kapatma
+	if r := d.gonder("/api/bildirim/ayarlar", map[string]any{"rahatsizSureDk": 30, "sesKapali": true}); r.Code != http.StatusOK {
+		t.Fatalf("ayarlar: %d %s", r.Code, r.Body.String())
+	}
+	ay := merkez.Ayarlar()
+	if !ay.RahatsizEtme || ay.RahatsizBitis == nil || !ay.SesKapali {
+		t.Fatalf("ayarlar uygulanmadı: %+v", ay)
+	}
+
+	// Yalnızca okunanları temizle
+	b2, _, _ := merkez.Ekle(bildirim.Girdi{Kaynak: bildirim.KaynakAND, Baslik: "İkinci", Grup: "ikinci"})
+	_ = merkez.OkunduIsaretle(b2.ID, "")
+	if r := d.gonder("/api/bildirim/sil", map[string]any{"sadeceOkunan": true}); r.Code != http.StatusOK {
+		t.Fatalf("sadeceOkunan sil: %d", r.Code)
+	}
+	if len(merkez.Listele(bildirim.Filtre{})) != 1 {
+		t.Fatalf("yalnızca okunmamış 1 bildirim kalmalıydı")
+	}
+}

@@ -26,6 +26,9 @@ func sistemGonder(ctx context.Context, sec SistemSecenekleri, b Bildirim) error 
 		baslik = kaynak + " — " + baslik
 	}
 	args := []string{"-a", sec.UygulamaAdi, "-u", aciliyet}
+	if sistemSessizMi(ctx) {
+		args = append(args, "-h", "boolean:suppress-sound:true")
+	}
 	if sec.LogoYolu != "" {
 		if _, err := os.Stat(sec.LogoYolu); err == nil {
 			args = append(args, "-i", sec.LogoYolu)

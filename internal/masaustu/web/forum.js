@@ -598,23 +598,121 @@
     } catch (e) { bildir(e.message, "hata"); }
   }
 
+  async function bildirimTestGonder() {
+    try {
+      await api("/api/bildirim/test", {});
+      await bildirimleriYukle();
+    } catch (e) { bildir(e.message, "hata"); }
+  }
+
+  function bildirimTarihGrubu(zaman) {
+    if (!zaman) return t("Daha eski");
+    const dt = new Date(zaman);
+    if (isNaN(dt.getTime())) return t("Daha eski");
+    const bugun = new Date();
+    bugun.setHours(0, 0, 0, 0);
+    const dun = new Date(bugun);
+    dun.setDate(dun.getDate() - 1);
+    const hafta = new Date(bugun);
+    hafta.setDate(hafta.getDate() - 7);
+    if (dt >= bugun) return t("Bugün");
+    if (dt >= dun) return t("Dün");
+    if (dt >= hafta) return t("Bu hafta");
+    return t("Daha eski");
+  }
+
+  function bildirimListesiDoldur(govde) {
+    const ay = D.bildirimler.ayarlar || {};
+    const sessizler = ay.sessizKaynaklar || {};
+    const tumListe = D.bildirimler.liste || [];
+    const aranan = (D.bildirimler.ara || "").trim().toLocaleLowerCase();
+    const suzulmus = tumListe.filter((b) => {
+      if (D.bildirimler.filtre === "okunmamis" && b.okundu) return false;
+      if (D.bildirimler.filtre === "uyari" && b.tur !== "uyari" && b.tur !== "hata") return false;
+      if (D.bildirimler.kaynak && b.kaynak !== D.bildirimler.kaynak) return false;
+      if (aranan) {
+        const birlesik = ((b.baslik || "") + " " + (b.metin || "") + " " + (b.kaynakEtiket || b.kaynak || "")).toLocaleLowerCase();
+        if (!birlesik.includes(aranan)) return false;
+      }
+      return true;
+    });
+
+    govde.replaceChildren();
+    if (!suzulmus.length) {
+      if (aranan) {
+        govde.append(bosDurum("ara", t("Aramayla eşleşen bildirim yok"), t("Farklı bir arama terimi veya süzgeç dene.")));
+      } else if (D.bildirimler.filtre === "okunmamis") {
+        govde.append(bosDurum("tamam", t("Okunmamış bildirim yok"), t("Tüm bildirimler okundu.")));
+      } else {
+        govde.append(bosDurum("zil", t("Henüz bildirim yok"), t("Eklentilerden ve AND'dan gelen bildirimler burada toplanır.")));
+      }
+      return;
+    }
+
+    const liste = el("div", { class: "bildirim-listesi" });
+    let sonGrup = "";
+    for (const b of suzulmus) {
+      const tarihGrup = bildirimTarihGrubu(b.zaman);
+      if (tarihGrup !== sonGrup) {
+        sonGrup = tarihGrup;
+        liste.append(el("div", { class: "bildirim-tarih-baslik" }, tarihGrup));
+      }
+      const tur = b.tur || "bilgi";
+      const kaynakSessiz = !!sessizler[b.kaynak];
+      liste.append(el("div", {
+        class: "bildirim-karti " + tur + (b.okundu ? " okundu" : " okunmamis"),
+        on: { click: () => bildirimAc(b) },
+      },
+        bildirimAvatari(b),
+        el("div", { class: "bildirim-karti-govde" },
+          el("div", { class: "bildirim-karti-ust" },
+            el("span", { class: "bildirim-karti-baslik" }, b.baslik),
+            el("span", { class: "bildirim-kaynak" }, b.kaynakEtiket || b.kaynak || "AND"),
+            !b.okundu ? el("span", { class: "bildirim-nokta", "aria-label": t("Okunmamış") }) : null,
+            el("span", { class: "bosluk" }),
+            zamanEtiketi(b.zaman, "zaman")),
+          b.metin ? el("div", { class: "bildirim-karti-metin" }, b.metin) : null),
+        el("div", { class: "bildirim-karti-islem", on: { click: (e) => e.stopPropagation() } },
+          !b.okundu ? el("button", {
+            class: "ikon-dugme", title: t("Okundu işaretle"), "aria-label": t("Okundu işaretle"),
+            on: { click: () => bildirimOkunduIsaretle({ id: b.id, okundu: true }) },
+          }, ikon("tamam")) : el("button", {
+            class: "ikon-dugme", title: t("Okunmadı işaretle"), "aria-label": t("Okunmadı işaretle"),
+            on: { click: () => bildirimOkunduIsaretle({ id: b.id, okundu: false }) },
+          }, ikon("okunmadi")),
+          el("button", {
+            class: "ikon-dugme",
+            title: kaynakSessiz ? t("Sesi aç") : t("Sessize al"),
+            "aria-label": kaynakSessiz ? t("Sesi aç") : t("Sessize al"),
+            on: { click: () => bildirimAyariGuncelle({ kaynak: b.kaynak, sessiz: !kaynakSessiz }) },
+          }, ikon(kaynakSessiz ? "zil" : "sessiz")),
+          el("button", {
+            class: "ikon-dugme", title: t("Sil"), "aria-label": t("Sil"),
+            on: { click: () => bildirimSilIstegi({ id: b.id }) },
+          }, ikon("kapat")))));
+    }
+    govde.append(liste);
+  }
+
   function bildirimlerCiz() {
     if (!D.bildirimler.yuklendi) bildirimleriYukle();
     const ay = D.bildirimler.ayarlar || {};
     const sessizler = ay.sessizKaynaklar || {};
     const rahatsiz = !!ay.rahatsizEtme;
     const sistemAcik = !ay.sistemKapali;
+    const sesAcik = !ay.sesKapali;
     const tumListe = D.bildirimler.liste || [];
-    const suzulmus = tumListe.filter((b) => {
-      if (D.bildirimler.filtre === "okunmamis" && b.okundu) return false;
-      if (D.bildirimler.kaynak && b.kaynak !== D.bildirimler.kaynak) return false;
-      return true;
-    });
+    const okunanVar = tumListe.some((b) => b.okundu && (!D.bildirimler.kaynak || b.kaynak === D.bildirimler.kaynak));
 
     const sistemDugme = el("button", {
       class: "dugme " + (sistemAcik ? "ikincil" : "hayalet"),
       on: { click: () => bildirimAyariGuncelle({ sistemKapali: sistemAcik }) },
     }, ikon(sistemAcik ? "zil" : "sessiz"), t("Sistem bildirimleri"));
+
+    const sesDugme = el("button", {
+      class: "dugme " + (sesAcik ? "ikincil" : "hayalet"),
+      on: { click: () => bildirimAyariGuncelle({ sesKapali: sesAcik }) },
+    }, ikon(sesAcik ? "ses" : "sesKapali"), t("Ses"));
 
     const rahatsizDugme = el("button", {
       class: "dugme " + (rahatsiz ? "birincil" : "hayalet"),
@@ -625,6 +723,11 @@
       class: "dugme hayalet",
       on: { click: () => bildirimOkunduIsaretle({ hepsi: true, kaynak: D.bildirimler.kaynak }) },
     }, ikon("tamam"), t("Hepsini okundu say")) : null;
+
+    const okunanTemizleDugme = okunanVar ? el("button", {
+      class: "dugme hayalet",
+      on: { click: () => bildirimSilIstegi({ sadeceOkunan: true, kaynak: D.bildirimler.kaynak }) },
+    }, ikon("tamam"), t("Okunanları temizle")) : null;
 
     const temizleDugme = tumListe.length > 0 ? el("button", {
       class: "dugme hayalet",
@@ -641,57 +744,45 @@
       el("option", { value: "" }, t("Tümü")),
       kaynaklar.map((k) => el("option", { value: k.ad, selected: k.ad === D.bildirimler.kaynak }, k.etiket))) : null;
 
+    const govde = el("div", { class: "bildirim-govde" });
+    const araGirdi = el("input", {
+      class: "girdi bildirim-ara",
+      type: "search",
+      placeholder: t("Bildirimlerde ara…"),
+      "aria-label": t("Bildirimlerde ara…"),
+      value: D.bildirimler.ara || "",
+      on: {
+        input: (e) => {
+          D.bildirimler.ara = e.target.value;
+          bildirimListesiDoldur(govde);
+        },
+      },
+    });
+
     const suzgecSatiri = el("div", { class: "bildirim-suzgec" },
       sekmeler([
         ["tumu", null, K("Tümü")],
         ["okunmamis", null, K("Okunmamış")],
+        ["uyari", null, K("Uyarılar")],
       ], D.bildirimler.filtre, (f) => { D.bildirimler.filtre = f; bildirimlerCiz(); }),
-      kaynakSec);
+      el("div", { class: "bildirim-suzgec-sag" }, araGirdi, kaynakSec));
 
     const akis = el("div", { class: "bildirim-akis" });
     if (rahatsiz) {
-      akis.append(el("div", { class: "serit bilgi bildirim-uyari" }, ikon("sessiz"), el("span", null, t("Rahatsız etme açık: anlık bildirimler gizlenir."))));
+      let sureMetin = t("Rahatsız etme açık: anlık bildirimler gizlenir.");
+      if (ay.rahatsizBitis) {
+        const kalanDk = Math.max(1, Math.ceil((new Date(ay.rahatsizBitis).getTime() - Date.now()) / 60000));
+        if (!isNaN(kalanDk)) sureMetin = tf("Rahatsız etme açık (%d dk kaldı)", kalanDk);
+      }
+      const sureSec = el("div", { class: "bildirim-sure-secim" },
+        el("button", { class: "dugme kucuk hayalet", on: { click: () => bildirimAyariGuncelle({ rahatsizSureDk: 30 }) } }, t("30 dk")),
+        el("button", { class: "dugme kucuk hayalet", on: { click: () => bildirimAyariGuncelle({ rahatsizSureDk: 60 }) } }, t("1 saat")),
+        el("button", { class: "dugme kucuk hayalet", on: { click: () => bildirimAyariGuncelle({ rahatsizSureDk: 240 }) } }, t("4 saat")),
+        el("button", { class: "dugme kucuk hayalet", on: { click: () => bildirimAyariGuncelle({ rahatsizSureDk: 0 }) } }, t("Süresiz")),
+        el("button", { class: "dugme kucuk ikincil", on: { click: () => bildirimAyariGuncelle({ rahatsizEtme: false }) } }, t("Kapat")));
+      akis.append(el("div", { class: "serit bilgi bildirim-uyari" }, ikon("sessiz"), el("span", null, sureMetin), el("span", { class: "bosluk" }), sureSec));
     }
-    const govde = el("div", { class: "bildirim-govde" });
-    if (!suzulmus.length) {
-      govde.append(D.bildirimler.filtre === "okunmamis"
-        ? bosDurum("tamam", t("Okunmamış bildirim yok"), t("Tüm bildirimler okundu."))
-        : bosDurum("zil", t("Henüz bildirim yok"), t("Eklentilerden ve AND'dan gelen bildirimler burada toplanır.")));
-    } else {
-      const liste = el("div", { class: "bildirim-listesi" }, suzulmus.map((b) => {
-        const tur = b.tur || "bilgi";
-        const kaynakSessiz = !!sessizler[b.kaynak];
-        return el("div", {
-          class: "bildirim-karti " + tur + (b.okundu ? " okundu" : " okunmamis"),
-          on: { click: () => bildirimAc(b) },
-        },
-          bildirimAvatari(b),
-          el("div", { class: "bildirim-karti-govde" },
-            el("div", { class: "bildirim-karti-ust" },
-              el("span", { class: "bildirim-karti-baslik" }, b.baslik),
-              el("span", { class: "bildirim-kaynak" }, b.kaynakEtiket || b.kaynak || "AND"),
-              !b.okundu ? el("span", { class: "bildirim-nokta", "aria-label": t("Okunmamış") }) : null,
-              el("span", { class: "bosluk" }),
-              zamanEtiketi(b.zaman, "zaman")),
-            b.metin ? el("div", { class: "bildirim-karti-metin" }, b.metin) : null),
-          el("div", { class: "bildirim-karti-islem", on: { click: (e) => e.stopPropagation() } },
-            !b.okundu ? el("button", {
-              class: "ikon-dugme", title: t("Okundu işaretle"), "aria-label": t("Okundu işaretle"),
-              on: { click: () => bildirimOkunduIsaretle({ id: b.id }) },
-            }, ikon("tamam")) : null,
-            el("button", {
-              class: "ikon-dugme",
-              title: kaynakSessiz ? t("Sesi aç") : t("Sessize al"),
-              "aria-label": kaynakSessiz ? t("Sesi aç") : t("Sessize al"),
-              on: { click: () => bildirimAyariGuncelle({ kaynak: b.kaynak, sessiz: !kaynakSessiz }) },
-            }, ikon(kaynakSessiz ? "zil" : "sessiz")),
-            el("button", {
-              class: "ikon-dugme", title: t("Sil"), "aria-label": t("Sil"),
-              on: { click: () => bildirimSilIstegi({ id: b.id }) },
-            }, ikon("kapat"))));
-      }));
-      govde.append(liste);
-    }
+    bildirimListesiDoldur(govde);
     akis.append(govde);
 
     const cokKaynak = kaynaklar.length > 1;
@@ -710,14 +801,18 @@
           },
             el("span", { class: "kaynak-nokta" + (sessiz ? "" : " etkin") }),
             el("span", { class: "kaynak-ad" }, k.etiket),
+            k.okunmamis > 0 ? el("span", { class: "kaynak-okunmamis" }, String(k.okunmamis > 99 ? "99+" : k.okunmamis)) : null,
             el("button", {
               class: "dugme kucuk " + (sessiz ? "hayalet" : "ikincil"),
               on: { click: (e) => { e.stopPropagation(); bildirimAyariGuncelle({ kaynak: k.ad, sessiz: !sessiz }); } },
             }, ikon(sessiz ? "sessiz" : "zil"), sessiz ? t("Sesi aç") : t("Sessize al")));
-        }))));
+        })),
+        el("div", { class: "bildirim-kaynaklar-alt" },
+          el("button", { class: "dugme ikincil tam", on: { click: bildirimTestGonder } }, ikon("zil"), t("Test bildirimi")))));
     }
 
-    const araclar = el("div", { class: "bildirim-araclar" }, sistemDugme, rahatsizDugme, hepsiOkunduDugme, temizleDugme);
+    const testDugme = !cokKaynak ? el("button", { class: "dugme hayalet", on: { click: bildirimTestGonder } }, ikon("zil"), t("Test bildirimi")) : null;
+    const araclar = el("div", { class: "bildirim-araclar" }, sistemDugme, sesDugme, rahatsizDugme, hepsiOkunduDugme, okunanTemizleDugme, temizleDugme, testDugme);
     const ust = ustCubuk("zil", t("Bildirimler"), null, araclar);
     ust.classList.add("bildirim-ust");
     bosalt(AND.gorunumAlani,

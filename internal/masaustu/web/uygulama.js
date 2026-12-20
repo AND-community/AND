@@ -92,6 +92,9 @@
     yenile: "M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5",
     zil: "M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0",
     sessiz: "M13.73 21a2 2 0 0 1-3.46 0M18.63 13A17.9 17.9 0 0 1 18 8M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.33-5M3 3l18 18",
+    ses: "M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14",
+    sesKapali: "M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6",
+    okunmadi: "M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10z",
     goz: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
     gozKapali: "M17.94 17.94A10.1 10.1 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24M3 3l18 18",
     masaustu: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zM8 21h8M12 17v4",
@@ -184,24 +187,107 @@
       kayit.sayac > 1 ? el("span", { class: "bildirim-avatar-sayac" }, String(kayit.sayac > 99 ? "99+" : kayit.sayac)) : null);
   }
 
+  let sonSesZamani = 0;
+  function bildirimSesiCal(tur) {
+    try {
+      const ay = (D && D.bildirimler && D.bildirimler.ayarlar) || {};
+      if (ay.sesKapali || ay.rahatsizEtme) return;
+      const simdi = Date.now();
+      if (simdi - sonSesZamani < 1500) return;
+      sonSesZamani = simdi;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = tur === "hata" ? 392 : tur === "uyari" ? 523.25 : 659.25;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.055, ctx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.2);
+      osc.onended = () => { ctx.close().catch(() => {}); };
+    } catch { /* ses çalınamazsa sessizce atla */ }
+  }
+
   function bildirimGoster(kayit) {
     if (!kayit || !kayit.baslik) return;
     const kutu = document.getElementById("bildirimler");
     const tur = kayit.tur || "bilgi";
     const sureMs = tur === "hata" ? 7000 : 5000;
+    bildirimSesiCal(tur);
+
+    const anahtar = kayit.grup ? ((kayit.kaynak || "and") + ":" + kayit.grup) : (kayit.id || "");
+    if (anahtar) {
+      for (const eski of Array.from(kutu.querySelectorAll(".bildirim.discord"))) {
+        if (eski.dataset.anahtar === anahtar) eski.remove();
+      }
+    }
+    const mevcutlar = Array.from(kutu.querySelectorAll(".bildirim.discord"));
+    while (mevcutlar.length >= 3) {
+      const enEski = mevcutlar.shift();
+      if (enEski) enEski.remove();
+    }
+
+    let zamanlayici = null;
+    let kalan = sureMs;
+    let baslangic = 0;
+    const kaldir = () => {
+      if (zamanlayici) { clearTimeout(zamanlayici); zamanlayici = null; }
+      b.remove();
+    };
+    const baslat = () => {
+      if (zamanlayici || kalan <= 0) return;
+      baslangic = Date.now();
+      zamanlayici = setTimeout(kaldir, kalan);
+    };
+    const duraklat = () => {
+      if (!zamanlayici) return;
+      clearTimeout(zamanlayici);
+      zamanlayici = null;
+      kalan = Math.max(250, kalan - (Date.now() - baslangic));
+    };
+
+    const okunduBtn = kayit.id ? el("button", {
+      class: "ikon-dugme bildirim-kapat",
+      title: t("Okundu işaretle"),
+      "aria-label": t("Okundu işaretle"),
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          api("/api/bildirim/okundu", { id: kayit.id, okundu: true }).then((r) => {
+            if (r && typeof r.okunmamis === "number") {
+              D.bildirimler.okunmamis = r.okunmamis;
+              gezinmeCiz();
+            }
+          }).catch(() => {});
+          kaldir();
+        },
+      },
+    }, ikon("tamam")) : null;
+
     const kapatBtn = el("button", {
       class: "ikon-dugme bildirim-kapat",
       title: t("Kapat"),
       "aria-label": t("Kapat"),
-      on: { click: (e) => { e.stopPropagation(); b.remove(); } },
+      on: { click: (e) => { e.stopPropagation(); kaldir(); } },
     }, ikon("kapat"));
+
     const b = el("div", {
       class: "bildirim discord tiklanabilir " + tur,
       role: "button",
       tabindex: "0",
+      "data-anahtar": anahtar,
       on: {
-        click: () => { b.remove(); AND.fn.bildirimAc(kayit); },
-        keydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.remove(); AND.fn.bildirimAc(kayit); } },
+        click: () => { kaldir(); AND.fn.bildirimAc(kayit); },
+        keydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); kaldir(); AND.fn.bildirimAc(kayit); } },
+        mouseenter: duraklat,
+        mouseleave: baslat,
+        focusin: duraklat,
+        focusout: baslat,
       },
     },
       bildirimAvatari(kayit),
@@ -210,10 +296,12 @@
           el("span", { class: "bildirim-baslik" }, kayit.baslik),
           el("span", { class: "bildirim-kaynak" }, kayit.kaynakEtiket || kayit.kaynak || "AND"),
           el("span", { class: "bosluk" }),
+          okunduBtn,
           kapatBtn),
-        kayit.metin ? el("div", { class: "bildirim-metin" }, kayit.metin) : null));
+        kayit.metin ? el("div", { class: "bildirim-metin" }, kayit.metin) : null),
+      el("span", { class: "bildirim-ilerleme", style: `animation-duration:${sureMs}ms` }));
     kutu.append(b);
-    setTimeout(() => b.remove(), sureMs);
+    baslat();
   }
 
   // odak verilirse açılışta o öğe odaklanır; yoksa ilk girdi ya da birincil düğme.
@@ -433,7 +521,7 @@
         catch { return {}; }
       })(),
     },
-    bildirimler: { liste: [], okunmamis: 0, ayarlar: {}, kaynaklar: [], filtre: "tumu", kaynak: "", yuklendi: false },
+    bildirimler: { liste: [], okunmamis: 0, ayarlar: {}, kaynaklar: [], filtre: "tumu", kaynak: "", ara: "", yuklendi: false },
     ayarSekmesi: "profil",
     hakkindaSekmesi: "genel",
     eklentiAd: "",

@@ -465,6 +465,23 @@ var arayuzKaynaklari = []string{
 	dil.K("Yüklenemedi."),
 	dil.K("Zengin Web UI içerir (assets/ui)"),
 	dil.K("64 karakter SHA-256 özeti"),
+	dil.K("Ses"),
+	dil.K("Uyarılar"),
+	dil.K("Bildirimlerde ara…"),
+	dil.K("Okunanları temizle"),
+	dil.K("Okunmadı işaretle"),
+	dil.K("Bugün"),
+	dil.K("Dün"),
+	dil.K("Bu hafta"),
+	dil.K("Daha eski"),
+	dil.K("Rahatsız etme açık (%d dk kaldı)"),
+	dil.K("30 dk"),
+	dil.K("1 saat"),
+	dil.K("4 saat"),
+	dil.K("Süresiz"),
+	dil.K("Test bildirimi"),
+	dil.K("Aramayla eşleşen bildirim yok"),
+	dil.K("Farklı bir arama terimi veya süzgeç dene."),
 }
 
 // arayuzMetinleri, arayüz metinlerinin etkin dildeki karşılıklarıdır.

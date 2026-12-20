@@ -7978,5 +7978,124 @@
     "es": "No se encontró plugin.wasm. Compila primero el código C con wasi-sdk: $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c",
     "fr": "plugin.wasm introuvable. Compilez d'abord le code C avec wasi-sdk : $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c",
     "ru": "Файл plugin.wasm не найден. Сначала скомпилируйте код C с помощью wasi-sdk: $WASI_SDK_PATH/bin/clang --target=wasm32-wasip1 -O2 -o plugin.wasm main.c"
+  },
+  "Ses": {
+    "en": "Sound",
+    "de": "Ton",
+    "es": "Sonido",
+    "fr": "Son",
+    "ru": "Звук"
+  },
+  "Uyarılar": {
+    "en": "Warnings",
+    "de": "Warnungen",
+    "es": "Avisos",
+    "fr": "Avertissements",
+    "ru": "Предупреждения"
+  },
+  "Bildirimlerde ara…": {
+    "en": "Search notifications…",
+    "de": "Benachrichtigungen durchsuchen…",
+    "es": "Buscar en notificaciones…",
+    "fr": "Rechercher dans les notifications…",
+    "ru": "Поиск по уведомлениям…"
+  },
+  "Okunanları temizle": {
+    "en": "Clear read",
+    "de": "Gelesene löschen",
+    "es": "Borrar leídas",
+    "fr": "Effacer les lues",
+    "ru": "Очистить прочитанные"
+  },
+  "Okunmadı işaretle": {
+    "en": "Mark unread",
+    "de": "Als ungelesen markieren",
+    "es": "Marcar como no leída",
+    "fr": "Marquer comme non lu",
+    "ru": "Отметить непрочитанным"
+  },
+  "Bugün": {
+    "en": "Today",
+    "de": "Heute",
+    "es": "Hoy",
+    "fr": "Aujourd'hui",
+    "ru": "Сегодня"
+  },
+  "Dün": {
+    "en": "Yesterday",
+    "de": "Gestern",
+    "es": "Ayer",
+    "fr": "Hier",
+    "ru": "Вчера"
+  },
+  "Bu hafta": {
+    "en": "This week",
+    "de": "Diese Woche",
+    "es": "Esta semana",
+    "fr": "Cette semaine",
+    "ru": "На этой неделе"
+  },
+  "Daha eski": {
+    "en": "Older",
+    "de": "Älter",
+    "es": "Anteriores",
+    "fr": "Plus ancien",
+    "ru": "Ранее"
+  },
+  "Rahatsız etme açık (%d dk kaldı)": {
+    "en": "Do not disturb is on (%d min left)",
+    "de": "Nicht stören ist aktiv (%d Min. übrig)",
+    "es": "No molestar está activado (quedan %d min)",
+    "fr": "Ne pas déranger est activé (%d min restantes)",
+    "ru": "Режим «Не беспокоить» включён (осталось %d мин)"
+  },
+  "30 dk": {
+    "en": "30 min",
+    "de": "30 Min.",
+    "es": "30 min",
+    "fr": "30 min",
+    "ru": "30 мин"
+  },
+  "4 saat": {
+    "en": "4 hours",
+    "de": "4 Stunden",
+    "es": "4 horas",
+    "fr": "4 heures",
+    "ru": "4 часа"
+  },
+  "Süresiz": {
+    "en": "Indefinite",
+    "de": "Unbegrenzt",
+    "es": "Indefinido",
+    "fr": "Indéfiniment",
+    "ru": "Бессрочно"
+  },
+  "Test bildirimi": {
+    "en": "Test notification",
+    "de": "Testbenachrichtigung",
+    "es": "Notificación de prueba",
+    "fr": "Notification de test",
+    "ru": "Тестовое уведомление"
+  },
+  "Bildirim sistemi düzgün çalışıyor.": {
+    "en": "The notification system is working properly.",
+    "de": "Das Benachrichtigungssystem funktioniert einwandfrei.",
+    "es": "El sistema de notificaciones funciona correctamente.",
+    "fr": "Le système de notifications fonctionne correctement.",
+    "ru": "Система уведомлений работает исправно."
+  },
+  "Aramayla eşleşen bildirim yok": {
+    "en": "No notifications match your search",
+    "de": "Keine Benachrichtigungen entsprechen deiner Suche",
+    "es": "Ninguna notificación coincide con tu búsqueda",
+    "fr": "Aucune notification ne correspond à votre recherche",
+    "ru": "Нет уведомлений по вашему запросу"
+  },
+  "Farklı bir arama terimi veya süzgeç dene.": {
+    "en": "Try a different search term or filter.",
+    "de": "Versuche einen anderen Suchbegriff oder Filter.",
+    "es": "Prueba con otro término de búsqueda o filtro.",
+    "fr": "Essayez un autre terme de recherche ou filtre.",
+    "ru": "Попробуйте другой запрос или фильтр."
   }
 }
