@@ -8,6 +8,7 @@ package filemgr
 // o boşluğu kapatır.
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -345,5 +346,68 @@ func TestHandleStream_ConsentGraceWindowAcceptsRecentSubscriber(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("dosya bildirimi gelmedi")
+	}
+}
+
+func TestSendFile_PipelinedMultiChunk(t *testing.T) {
+	nodeA, nodeB := connectedPair(t)
+
+	// ~3.2 MB (7 chunks of 512 KB) deterministic non-repeating content.
+	const totalLen = 6*chunkBytes + 123456
+	data := make([]byte, totalLen)
+	for i := range data {
+		data[i] = byte((i*31 + (i >> 8)*17) & 0xff)
+	}
+
+	srcPath := filepath.Join(t.TempDir(), "coklu.bin")
+	if err := os.WriteFile(srcPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	saveDir := t.TempDir()
+	brokerA := New(nodeA, t.TempDir())
+	brokerB := New(nodeB, saveDir)
+
+	consentCh := brokerB.SubscribeConsent()
+	defer brokerB.UnsubscribeConsent(consentCh)
+	fileCh := brokerB.Subscribe()
+	defer brokerB.Unsubscribe(fileCh)
+
+	go func() {
+		select {
+		case req := <-consentCh:
+			brokerB.RespondConsent(req.TransferID, true)
+		case <-time.After(5 * time.Second):
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := brokerA.SendFile(ctx, nodeB.Host.ID().String(), "alice", srcPath); err != nil {
+		t.Fatalf("SendFile pipelined transfer failed: %v", err)
+	}
+
+	select {
+	case msg := <-fileCh:
+		got, err := os.ReadFile(msg.SavePath)
+		if err != nil {
+			t.Fatalf("alınan dosya okunamadı: %v", err)
+		}
+		if !bytes.Equal(got, data) {
+			t.Fatalf("alınan veri eşleşmiyor: len=%d (beklenen %d)", len(got), len(data))
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("dosya bildirimi gelmedi")
+	}
+
+	entries, err := os.ReadDir(saveDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		ext := filepath.Ext(e.Name())
+		if ext == ".part" || ext == ".state" {
+			t.Fatalf("tamamlanan aktarımdan sonra artık dosya kaldı: %s", e.Name())
+		}
 	}
 }

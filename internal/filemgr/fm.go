@@ -47,8 +47,10 @@ import (
 // Peak memory = one chunk buffer (512 KB) regardless of file size.
 
 const (
-	chunkBytes   = 512 * 1024       // 512 KB per chunk — low memory, fine-grained resume
-	chunkTimeout = 60 * time.Second // per-operation deadline; extended before each read/write
+	chunkBytes     = 512 * 1024       // 512 KB per chunk — low memory, fine-grained resume
+	chunkTimeout   = 60 * time.Second // per-operation deadline; extended before each read/write
+	pipelineWindow = 4                // 4 × 512 KB = 2 MB in flight for high-latency/relay links
+	stateSaveEvery = 2 * time.Second  // throttle .state atomic rewrites during active transfer
 
 	msgINIT   uint8 = 0x01
 	msgRESUME uint8 = 0x02
@@ -291,34 +293,91 @@ func (b *Broker) SendFile(ctx context.Context, peerIDStr, senderName, localPath 
 	}
 
 	// ── CHUNKs ────────────────────────────────────────────────────────────
-	buf := make([]byte, chunkBytes)
-	for i := nextChunk; i < totalChunks; i++ {
-		chunkStart := time.Now()
+	// Frame buffer holds the 9-byte CHUNK header + payload so each chunk is
+	// read and written in a single allocation-free syscall pair.
+	frame := make([]byte, 9+chunkBytes)
+	frame[0] = msgCHUNK
+	writeChunkFrame := func(i uint32, n int) error {
+		binary.BigEndian.PutUint32(frame[1:5], i)
+		binary.BigEndian.PutUint32(frame[5:9], uint32(n))
+		touchWrite(stream)
+		_, err := stream.Write(frame[:9+n])
+		return err
+	}
 
-		n, err := io.ReadFull(f, buf)
-		if err != nil && err != io.ErrUnexpectedEOF {
-			return fmt.Errorf("dosya okunamadı (parça %d): %w", i, err)
-		}
+	if b.rateKBPS == 0 && totalChunks-nextChunk > 1 {
+		sem := make(chan struct{}, pipelineWindow)
+		ackErr := make(chan error, 1)
+		go func() {
+			for expected := nextChunk; expected < totalChunks; expected++ {
+				touchRead(stream)
+				acked, err := readACK(stream)
+				if err != nil {
+					ackErr <- fmt.Errorf("ACK okunamadı (parça %d): %w", expected, err)
+					return
+				}
+				if acked != expected {
+					ackErr <- fmt.Errorf("yanlış ACK: beklenen %d, alınan %d", expected, acked)
+					return
+				}
+				<-sem
+			}
+			ackErr <- nil
+		}()
 
-		touch(stream)
-		if err := writeCHUNK(stream, i, buf[:n]); err != nil {
-			return fmt.Errorf("CHUNK yazılamadı (parça %d): %w", i, err)
+		for i := nextChunk; i < totalChunks; i++ {
+			n, err := io.ReadFull(f, frame[9:9+chunkBytes])
+			if err != nil && err != io.ErrUnexpectedEOF {
+				_ = stream.Reset()
+				<-ackErr
+				return fmt.Errorf("dosya okunamadı (parça %d): %w", i, err)
+			}
+			select {
+			case sem <- struct{}{}:
+			case err := <-ackErr:
+				return err
+			case <-ctx.Done():
+				_ = stream.Reset()
+				<-ackErr
+				return ctx.Err()
+			}
+			if err := writeChunkFrame(i, n); err != nil {
+				_ = stream.Reset()
+				<-ackErr
+				return fmt.Errorf("CHUNK yazılamadı (parça %d): %w", i, err)
+			}
 		}
+		if err := <-ackErr; err != nil {
+			return err
+		}
+	} else {
+		for i := nextChunk; i < totalChunks; i++ {
+			chunkStart := time.Now()
 
-		touch(stream)
-		acked, err := readACK(stream)
-		if err != nil {
-			return fmt.Errorf("ACK okunamadı (parça %d): %w", i, err)
-		}
-		if acked != i {
-			return fmt.Errorf("yanlış ACK: beklenen %d, alınan %d", i, acked)
-		}
+			n, err := io.ReadFull(f, frame[9:9+chunkBytes])
+			if err != nil && err != io.ErrUnexpectedEOF {
+				return fmt.Errorf("dosya okunamadı (parça %d): %w", i, err)
+			}
 
-		b.throttle(stream, n, chunkStart)
+			if err := writeChunkFrame(i, n); err != nil {
+				return fmt.Errorf("CHUNK yazılamadı (parça %d): %w", i, err)
+			}
+
+			touchRead(stream)
+			acked, err := readACK(stream)
+			if err != nil {
+				return fmt.Errorf("ACK okunamadı (parça %d): %w", i, err)
+			}
+			if acked != i {
+				return fmt.Errorf("yanlış ACK: beklenen %d, alınan %d", i, acked)
+			}
+
+			b.throttle(stream, n, chunkStart)
+		}
 	}
 
 	// ── DONE ──────────────────────────────────────────────────────────────
-	touch(stream)
+	touchWrite(stream)
 	return writeDONE(stream)
 }
 
@@ -379,7 +438,7 @@ func (b *Broker) aktarimiBaslat(ctx context.Context, pid peer.ID, tid, filename 
 			select {
 			case <-ctx.Done():
 				return nil, 0, ctx.Err()
-			case <-time.After(4 * time.Second):
+			case <-time.After(1 * time.Second):
 			}
 		}
 		stream, err = b.node.Host.NewStream(libp2pnet.WithAllowLimitedConn(ctx, "file-transfer"), pid, pluginapi.FileProtocol)
@@ -529,8 +588,16 @@ func (b *Broker) handleStream(s libp2pnet.Stream) {
 // Returns (finalPath, true) on success, ("", false) on interrupted transfer.
 func (b *Broker) receiveChunks(s libp2pnet.Stream, state *recvState, f *os.File) (string, bool) {
 	cs := state.ChunkSize
+	buf := make([]byte, chunkBytes)
+	lastSave := time.Now()
+	dirty := false
+	defer func() {
+		if dirty {
+			b.saveState(state)
+		}
+	}()
 	for {
-		touch(s)
+		touchRead(s)
 		mtype, err := readByte(s)
 		if err != nil {
 			return "", false
@@ -546,10 +613,11 @@ func (b *Broker) receiveChunks(s libp2pnet.Stream, state *recvState, f *os.File)
 			if info, err := f.Stat(); err != nil || info.Size() != state.TotalSize {
 				return "", false
 			}
+			dirty = false
 			return b.uniquePath(state.Filename), true
 
 		case msgCHUNK:
-			idx, data, err := readCHUNKBody(s)
+			idx, data, err := readCHUNKBodyInto(s, buf)
 			if err != nil || idx != state.NextChunk || !chunkFits(state, idx, uint32(len(data))) {
 				return "", false
 			}
@@ -560,9 +628,14 @@ func (b *Broker) receiveChunks(s libp2pnet.Stream, state *recvState, f *os.File)
 			}
 
 			state.NextChunk = idx + 1
-			b.saveState(state)
+			dirty = true
+			if time.Since(lastSave) >= stateSaveEvery {
+				b.saveState(state)
+				lastSave = time.Now()
+				dirty = false
+			}
 
-			touch(s)
+			touchWrite(s)
 			if err := writeACK(s, idx); err != nil {
 				return "", false
 			}
@@ -649,6 +722,14 @@ func (b *Broker) uniquePath(filename string) string {
 // so a slow connection never triggers a false timeout between chunks.
 func touch(s libp2pnet.Stream) {
 	s.SetDeadline(time.Now().Add(chunkTimeout)) //nolint:errcheck
+}
+
+func touchRead(s libp2pnet.Stream) {
+	s.SetReadDeadline(time.Now().Add(chunkTimeout)) //nolint:errcheck
+}
+
+func touchWrite(s libp2pnet.Stream) {
+	s.SetWriteDeadline(time.Now().Add(chunkTimeout)) //nolint:errcheck
 }
 
 // throttle sleeps after a chunk so the transfer stays within rateKBPS.
@@ -790,6 +871,10 @@ func writeCHUNK(w io.Writer, idx uint32, data []byte) error {
 }
 
 func readCHUNKBody(r io.Reader) (idx uint32, data []byte, err error) {
+	return readCHUNKBodyInto(r, nil)
+}
+
+func readCHUNKBodyInto(r io.Reader, buf []byte) (idx uint32, data []byte, err error) {
 	if err = binary.Read(r, binary.BigEndian, &idx); err != nil {
 		return
 	}
@@ -801,7 +886,11 @@ func readCHUNKBody(r io.Reader) (idx uint32, data []byte, err error) {
 		err = fmt.Errorf("parça çok büyük: %d bayt", dataLen)
 		return
 	}
-	data = make([]byte, dataLen)
+	if int(dataLen) <= len(buf) {
+		data = buf[:dataLen]
+	} else {
+		data = make([]byte, dataLen)
+	}
 	_, err = io.ReadFull(r, data)
 	return
 }
