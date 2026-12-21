@@ -676,7 +676,8 @@ func run() error {
 			if err := updater.Apply(uctx, info); err != nil {
 				return "", "", err
 			}
-			guncellenen, hatalar := updater.ApplyPlugins(uctx, info, hedefler)
+			guncelHedefler := eklentiHedefleri(pluginmgr.DiscoverWithState(dir))
+			guncellenen, hatalar := updater.ApplyPlugins(uctx, info, guncelHedefler)
 			for _, e := range hatalar {
 				log.Printf("updater: eklenti: %v", e)
 			}
@@ -845,7 +846,7 @@ func veriDiziniKilidiSec(dir string, bekle time.Duration, pencereyiAc bool) (*do
 			log.Printf("veri dizini kilitlenemedi, kilitsiz devam ediliyor: %v", err)
 			return nil, nil
 		}
-		if pencereyiAc && mevcutPencereyiGoster() {
+		if pencereyiAc && mevcutPencereyiGoster(dir) {
 			return nil, errMevcutPencereAcildi
 		}
 		if time.Now().After(son) {

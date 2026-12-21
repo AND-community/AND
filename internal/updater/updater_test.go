@@ -162,3 +162,22 @@ func TestVerifyChecksum_NoEntryForAsset(t *testing.T) {
 		t.Fatal("dosya için kayıt yokken verifyChecksum hata döndürmeliydi (fail-closed)")
 	}
 }
+
+func TestRestartArgs(t *testing.T) {
+	in := []string{
+		"--masaustu",
+		"--giris", "and://giris?kod=1",
+		"--giris=and://giris?kod=2",
+		"--eklenti-ac", "/tmp/a.and",
+		"--eklenti-ac=/tmp/b.and",
+		"and://giris?kod=3",
+		"/tmp/c.and",
+		"file:///tmp/my%20plugin.and",
+		"--terminal",
+	}
+	got := restartArgs(in)
+	want := []string{"--masaustu", "--terminal"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("restartArgs = %v, beklenen %v", got, want)
+	}
+}

@@ -439,12 +439,23 @@ func (s *DB) DeleteReplyWithTombstone(replyID, msgJSON string) error {
 
 func (s *DB) DeleteExpiredPosts() (int, error) {
 	now := time.Now().UnixNano()
-	res, err := s.db.Exec(`
-		DELETE FROM posts WHERE expires_at > 0 AND expires_at < ?`, now)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
 	}
+	res, err := tx.Exec(`DELETE FROM posts WHERE expires_at > 0 AND expires_at < ?`, now)
+	if err != nil {
+		tx.Rollback() //nolint:errcheck
+		return 0, err
+	}
 	n, _ := res.RowsAffected()
+	if _, err := tx.Exec(`DELETE FROM replies WHERE post_id NOT IN (SELECT id FROM posts)`); err != nil {
+		tx.Rollback() //nolint:errcheck
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
 	return int(n), nil
 }
 

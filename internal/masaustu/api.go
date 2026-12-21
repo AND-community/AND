@@ -97,6 +97,7 @@ func (u *Uygulama) rotalar() {
 	m.HandleFunc("POST /api/eklenti/yeniden-baslat", u.cekirdekle(u.eklentiYenidenBaslat))
 	m.HandleFunc("POST /api/eklenti/guncelle-denetle", u.cekirdekle(u.eklentiGuncelleDenetle))
 	m.HandleFunc("POST /devir/eklenti", u.eklentiDevirAl)
+	m.HandleFunc("POST /devir/one-getir", u.pencereOneGetirDevirAl)
 	m.HandleFunc("GET /api/harici", u.cekirdekle(u.hariciDurumu))
 	m.HandleFunc("POST /api/harici", u.cekirdekle(u.hariciAyarla))
 	m.HandleFunc("GET /api/webgiris", u.cekirdekle(u.webGirisGetir))

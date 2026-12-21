@@ -371,30 +371,6 @@ func atomikDosyaYaz(hedef string, veri []byte, perm os.FileMode) error {
 	return os.WriteFile(hedef, veri, perm)
 }
 
-func eklentileriKopyala(kaynak, hedef string) error {
-	return filepath.WalkDir(kaynak, func(yol string, d os.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		goreli, rerr := filepath.Rel(kaynak, yol)
-		if rerr != nil {
-			return nil
-		}
-		dst := filepath.Join(hedef, goreli)
-		if d.IsDir() {
-			return os.MkdirAll(dst, 0o755)
-		}
-		if dosyaVar(dst) {
-			return nil
-		}
-		veri, rerr := os.ReadFile(yol)
-		if rerr != nil {
-			return nil
-		}
-		return os.WriteFile(dst, veri, 0o755)
-	})
-}
-
 func kaldirmaKaydiYaz(dizin, andExe, surum string, kb int) error {
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, uninstallRegYolu, registry.SET_VALUE)
 	if err != nil {

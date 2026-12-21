@@ -23,7 +23,7 @@ type (
 // masaustuBayragi, argümanın masaüstü kipini isteyip istemediğidir.
 func masaustuBayragi(arg string) bool {
 	switch arg {
-	case "--masaustu", "--desktop", "masaustu", "desktop":
+	case "--masaustu", "--desktop", "masaustu", "desktop", "--arka-plan", "--background":
 		return true
 	}
 	return false
@@ -79,4 +79,4 @@ func masaustuModerasyonu(dir string, mod *moderation.Moderator, modTopic *networ
 	return masaustu.YeniModerasyon(dir, mod, modTopic, id, kurucu, f)
 }
 
-func mevcutPencereyiGoster() bool { return masaustu.MevcutPencereyiGoster() }
+func mevcutPencereyiGoster(dir string) bool { return masaustu.MevcutPencereyiGosterDizinde(dir) }

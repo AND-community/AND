@@ -256,7 +256,7 @@ jobs:
               Section: net
               Priority: optional
               Architecture: ${DEB_ARCH}
-              Recommends: libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37, libgtk-3-0t64 | libgtk-3-0
+              Recommends: libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37, libgtk-3-0t64 | libgtk-3-0, libayatana-appindicator3-1 | libappindicator3-1, libnotify-bin
               Maintainer: AND Community <https://github.com/AND-community/AND>
               Description: Peer-to-peer network without a central server
                Portable P2P forum, sites, direct messages, and sandboxed .and plugins.
@@ -266,8 +266,17 @@ jobs:
               set -e
               command -v update-mime-database >/dev/null 2>&1 && update-mime-database /usr/share/mime || true
               command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/share/applications || true
+              command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
           EOF
               chmod 755 "${DEB_DIR}/DEBIAN/postinst"
+              sed 's/^    //' > "${DEB_DIR}/DEBIAN/postrm" <<'EOF'
+              #!/bin/sh
+              set -e
+              command -v update-mime-database >/dev/null 2>&1 && update-mime-database /usr/share/mime || true
+              command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/share/applications || true
+              command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+          EOF
+              chmod 755 "${DEB_DIR}/DEBIAN/postrm"
               dpkg-deb --build "${DEB_DIR}" "AND-${{ github.ref_name }}-linux-${ARCH}.deb"
             fi
           fi

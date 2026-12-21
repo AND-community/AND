@@ -467,3 +467,54 @@ func (u *Uygulama) eklentiDevirAl(w http.ResponseWriter, r *http.Request) {
 	go func() { _ = u.EklentiPaketiAc(istek.Yol) }()
 	jsonYaz(w, map[string]bool{"tamam": true})
 }
+
+// MevcutPencereyiGosterDizinde, önce yerel pencereyi öne getirmeyi dener
+// (Windows'ta Win32 FindWindowW); yoksa veri dizinindeki yerel devir
+// dosyası üzerinden zaten çalışan AND sürecine /devir/one-getir isteği
+// gönderir (Linux/macOS tek örnek odaklama).
+func MevcutPencereyiGosterDizinde(dataDir string) bool {
+	if MevcutPencereyiGoster() {
+		return true
+	}
+	return pencereOneGetirDevret(dataDir)
+}
+
+func pencereOneGetirDevret(dataDir string) bool {
+	if dataDir == "" {
+		return false
+	}
+	icerik, err := os.ReadFile(filepath.Join(dataDir, eklentiDevirDosyasi))
+	if err != nil {
+		return false
+	}
+	alanlar := strings.Fields(string(icerik))
+	if len(alanlar) != 2 {
+		return false
+	}
+	ctx, iptal := context.WithTimeout(context.Background(), 2*time.Second)
+	defer iptal()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+alanlar[0]+"/devir/one-getir", bytes.NewReader([]byte("{}")))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("X-AND-Devir", alanlar[1])
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
+func (u *Uygulama) pencereOneGetirDevirAl(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Origin") != "" || u.sv == nil ||
+		subtle.ConstantTimeCompare([]byte(r.Header.Get("X-AND-Devir")), []byte(u.sv.devirAnahtari)) != 1 {
+		http.Error(w, "", http.StatusForbidden)
+		return
+	}
+	if u.pen != nil {
+		u.pen.oneGetir()
+	}
+	jsonYaz(w, map[string]bool{"tamam": true})
+}

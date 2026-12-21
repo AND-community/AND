@@ -420,6 +420,49 @@ func TestKalicilastir(t *testing.T) {
 	}
 }
 
+func TestDeleteExpiredPosts_DeletesOrphanReplies(t *testing.T) {
+	db := openTestDB(t)
+	now := time.Now().UTC()
+
+	expired := RawPost{
+		ID: "exp1", Category: "Go", AuthorName: "a", AuthorKey: "k",
+		Title: "eski", Body: "b", CreatedAt: now.Add(-6 * 24 * time.Hour),
+		ExpiresAt: now.Add(-time.Minute), Sig: "s",
+	}
+	fresh := RawPost{
+		ID: "fresh1", Category: "Go", AuthorName: "a", AuthorKey: "k",
+		Title: "taze", Body: "b", CreatedAt: now,
+		ExpiresAt: now.Add(time.Hour), Sig: "s",
+	}
+	if err := db.InsertPost(expired); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InsertPost(fresh); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InsertReply(RawReply{ID: "r1", PostID: "exp1", AuthorName: "b", AuthorKey: "k2", Body: "yetim", CreatedAt: now, Sig: "s"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InsertReply(RawReply{ID: "r2", PostID: "fresh1", AuthorName: "b", AuthorKey: "k2", Body: "kalan", CreatedAt: now, Sig: "s"}); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := db.DeleteExpiredPosts()
+	if err != nil {
+		t.Fatalf("DeleteExpiredPosts: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("silinen konu = %d, beklenen 1", n)
+	}
+	replies, err := db.AllReplies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(replies) != 1 || replies[0].ID != "r2" {
+		t.Fatalf("yalnızca taze konunun yanıtı kalmalıydı: %+v", replies)
+	}
+}
+
 // TestOpen_AyarlarHerBaglantidaUygulanir: busy_timeout, WAL ve synchronous
 // havuzun açtığı her yeni bağlantıda geçerlidir.
 func TestOpen_AyarlarHerBaglantidaUygulanir(t *testing.T) {

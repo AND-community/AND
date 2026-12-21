@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"log"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,8 +19,8 @@ import (
 	"github.com/lucian95511/and/internal/webgiris"
 )
 
-// girisBaglantisi, argümanlardaki "--giris <bağlantı>" ya da
-// "--giris=<bağlantı>" değeridir; yoksa boştur.
+// girisBaglantisi, argümanlardaki "--giris <bağlantı>", "--giris=<bağlantı>"
+// ya da doğrudan verilen "and://..." değeridir; yoksa boştur.
 func girisBaglantisi(args []string) string {
 	for i, a := range args {
 		if v, ok := strings.CutPrefix(a, "--giris="); ok {
@@ -27,6 +28,9 @@ func girisBaglantisi(args []string) string {
 		}
 		if a == "--giris" && i+1 < len(args) {
 			return args[i+1]
+		}
+		if strings.HasPrefix(strings.ToLower(a), "and://") {
+			return a
 		}
 	}
 	return ""
@@ -76,7 +80,7 @@ func eklentiUzantiKaydet() {
 }
 
 // eklentiPaketiArgumani, komut satırındaki "--eklenti-ac <dosya>" ya da doğrudan
-// verilen .and paketi yolunu döndürür.
+// verilen .and paketi (veya file://...*.and URI) yolunu döndürür.
 func eklentiPaketiArgumani(args []string) string {
 	var aday string
 	for i, a := range args {
@@ -88,6 +92,13 @@ func eklentiPaketiArgumani(args []string) string {
 			aday = args[i+1]
 			break
 		}
+		if strings.HasPrefix(strings.ToLower(a), "file://") {
+			if u, err := url.Parse(a); err == nil && strings.HasSuffix(strings.ToLower(u.Path), ".and") {
+				aday = u.Path
+				break
+			}
+			continue
+		}
 		if !strings.HasPrefix(a, "-") && strings.HasSuffix(strings.ToLower(a), ".and") {
 			aday = a
 			break
@@ -96,6 +107,11 @@ func eklentiPaketiArgumani(args []string) string {
 	aday = strings.TrimSpace(aday)
 	if aday == "" {
 		return ""
+	}
+	if strings.HasPrefix(strings.ToLower(aday), "file://") {
+		if u, err := url.Parse(aday); err == nil && u.Path != "" {
+			aday = u.Path
+		}
 	}
 	if mutlak, err := filepath.Abs(aday); err == nil {
 		return mutlak

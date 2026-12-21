@@ -248,6 +248,38 @@ func TestPaket_DevretVeBekleyen(t *testing.T) {
 	}
 }
 
+type sahteOneGetirPencere struct {
+	c        chan struct{}
+	oneGeldi chan struct{}
+}
+
+func (s *sahteOneGetirPencere) kapandi() <-chan struct{} { return s.c }
+func (s *sahteOneGetirPencere) kapat()                   {}
+func (s *sahteOneGetirPencere) oneGetir() {
+	select {
+	case s.oneGeldi <- struct{}{}:
+	default:
+	}
+}
+
+func TestMevcutPencereyiGosterDizinde(t *testing.T) {
+	d := yeniDeneme(t)
+	sahte := &sahteOneGetirPencere{c: make(chan struct{}), oneGeldi: make(chan struct{}, 1)}
+	d.u.pen = sahte
+	d.u.sv.baslat()
+	d.u.eklentiDevirBaslat()
+	t.Cleanup(d.u.eklentiDevirKapat)
+
+	if !pencereOneGetirDevret(d.u.dir) {
+		t.Fatal("pencereOneGetirDevret true dönmeliydi")
+	}
+	select {
+	case <-sahte.oneGeldi:
+	case <-time.After(time.Second):
+		t.Fatal("oneGetir çağrılmadı")
+	}
+}
+
 func TestPaket_ImzaTOFUveVeriTemizle(t *testing.T) {
 	onceki := dil.Etkin()
 	dil.Ayarla("tr")

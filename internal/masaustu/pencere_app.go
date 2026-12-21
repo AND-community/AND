@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"syscall"
+	"time"
 )
 
 var linuxTarayiciAdaylari = []string{
@@ -17,9 +19,11 @@ var linuxTarayiciAdaylari = []string{
 	"chromium",
 	"chromium-browser",
 	"brave-browser",
+	"brave",
 	"microsoft-edge",
 	"microsoft-edge-stable",
 	"vivaldi",
+	"vivaldi-stable",
 }
 
 var darwinTarayiciAdaylari = []string{
@@ -107,6 +111,12 @@ func (p *uygulamaTarayiciPenceresi) kapandi() <-chan struct{} { return p.kapandi
 func (p *uygulamaTarayiciPenceresi) kapat() {
 	p.kapatOnce.Do(func() {
 		if p.cmd != nil && p.cmd.Process != nil {
+			_ = p.cmd.Process.Signal(syscall.SIGTERM)
+			select {
+			case <-p.kapandiCh:
+				return
+			case <-time.After(500 * time.Millisecond):
+			}
 			_ = p.cmd.Process.Kill()
 		}
 	})

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/lucian95511/and/internal/dosya"
+	"github.com/lucian95511/and/internal/webgiris"
 )
 
 // Destekli, uygulamanın Linux'ta XDG masaüstü uygulaması olarak kurulabildiğini
@@ -48,12 +49,67 @@ func linuxMenuKisayolYolu() (string, error) {
 	return filepath.Join(veri, "applications", "and.desktop"), nil
 }
 
-func linuxMasaustuKisayolYolu() (string, error) {
+func linuxMasaustuDizini() (string, error) {
 	ev, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(ev, "Desktop", "AND.desktop"), nil
+	if cfg, cerr := linuxYapilandirmaDizini(); cerr == nil {
+		if veri, rerr := os.ReadFile(filepath.Join(cfg, "user-dirs.dirs")); rerr == nil {
+			if d := xdgUserDirCoz(string(veri), "XDG_DESKTOP_DIR", ev); d != "" {
+				return d, nil
+			}
+		}
+	}
+	if xdg, lerr := exec.LookPath("xdg-user-dir"); lerr == nil {
+		if cikti, rerr := exec.Command(xdg, "DESKTOP").Output(); rerr == nil {
+			if d := strings.TrimSpace(string(cikti)); d != "" && filepath.IsAbs(d) {
+				return d, nil
+			}
+		}
+	}
+	return filepath.Join(ev, "Desktop"), nil
+}
+
+// xdgUserDirCoz, ~/.config/user-dirs.dirs içeriğinden verilen anahtarın
+// (ör. XDG_DESKTOP_DIR) yolunu çözer.
+func xdgUserDirCoz(icerik, anahtar, ev string) string {
+	onek := anahtar + "="
+	for _, satir := range strings.Split(icerik, "\n") {
+		satir = strings.TrimSpace(satir)
+		if satir == "" || strings.HasPrefix(satir, "#") {
+			continue
+		}
+		val, ok := strings.CutPrefix(satir, onek)
+		if !ok {
+			continue
+		}
+		val = strings.TrimSpace(val)
+		val = strings.Trim(val, `"`)
+		if val == "" {
+			return ""
+		}
+		switch {
+		case val == "$HOME":
+			val = ev
+		case strings.HasPrefix(val, "$HOME/"):
+			val = filepath.Join(ev, strings.TrimPrefix(val, "$HOME/"))
+		case strings.HasPrefix(val, "${HOME}/"):
+			val = filepath.Join(ev, strings.TrimPrefix(val, "${HOME}/"))
+		}
+		if filepath.IsAbs(val) {
+			return filepath.Clean(val)
+		}
+	}
+	return ""
+}
+
+func linuxMasaustuKisayolYolu() (string, error) {
+	d, err := linuxMasaustuDizini()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(d, "AND.desktop"), nil
 }
 
 func linuxBaslangicDosyaYolu() (string, error) {
@@ -163,10 +219,14 @@ func BaslangicAyarla(acik bool) error {
 
 func desktopDosyasiMetni(exe, arg string) string {
 	execSatiri := `"` + strings.ReplaceAll(exe, `"`, `\"`) + `"`
+	startupNotify := "true"
 	if arg != "" {
 		execSatiri += " " + arg
+		if arg == "--arka-plan" {
+			startupNotify = "false"
+		}
 	} else {
-		execSatiri += " --masaustu"
+		execSatiri += " --masaustu %u"
 	}
 	satirlar := []string{
 		"[Desktop Entry]",
@@ -177,11 +237,14 @@ func desktopDosyasiMetni(exe, arg string) string {
 		"Icon=and",
 		"Terminal=false",
 		"Categories=Network;Chat;",
-		"StartupNotify=true",
+		"Keywords=p2p;forum;chat;deltax;and;",
+		"StartupNotify=" + startupNotify,
 		"StartupWMClass=AND",
 	}
 	if arg == "" {
 		satirlar = append(satirlar, "MimeType=application/vnd.and.plugin;x-scheme-handler/and;")
+	} else if arg == "--arka-plan" {
+		satirlar = append(satirlar, "X-GNOME-Autostart-enabled=true")
 	}
 	return strings.Join(satirlar, "\n") + "\n"
 }
@@ -214,6 +277,10 @@ func MevcutDizindenKur(_ string, sec KurSecenekleri) (tasindi bool, err error) {
 		if linuxDosyaVar(andmod) {
 			_ = dosyaKopyala(andmod, filepath.Join(dizin, "andmod"), 0o755)
 		}
+		eskiEklentiler := filepath.Join(kaynakDir, "Eklentiler")
+		if fi, serr := os.Stat(eskiEklentiler); serr == nil && fi.IsDir() {
+			_ = eklentileriKopyala(eskiEklentiler, filepath.Join(dizin, "Eklentiler"))
+		}
 	}
 
 	if simge := simgeBaytlari(); len(simge) > 0 {
@@ -242,14 +309,19 @@ func MevcutDizindenKur(_ string, sec KurSecenekleri) (tasindi bool, err error) {
 		if err := BaslangicAyarla(sec.Baslangic); err != nil {
 			return tasindi, err
 		}
+	} else if bs, bserr := linuxBaslangicDosyaYolu(); bserr == nil && linuxDosyaVar(bs) {
+		_ = BaslangicAyarla(true)
 	}
 	_ = UzantiKaydet(hedefExe)
 	if xdg, err := exec.LookPath("xdg-mime"); err == nil {
 		_ = exec.Command(xdg, "default", "and.desktop", "x-scheme-handler/and").Run()
 	}
-	if udd, err := exec.LookPath("update-desktop-database"); err == nil {
-		if veri, verr := linuxVeriDizini(); verr == nil {
+	if veri, verr := linuxVeriDizini(); verr == nil {
+		if udd, err := exec.LookPath("update-desktop-database"); err == nil {
 			_ = exec.Command(udd, filepath.Join(veri, "applications")).Run()
+		}
+		if guc, err := exec.LookPath("gtk-update-icon-cache"); err == nil {
+			_ = exec.Command(guc, "-q", "-t", "-f", filepath.Join(veri, "icons", "hicolor")).Run()
 		}
 	}
 	return tasindi, nil
@@ -293,8 +365,17 @@ func Kaldir(veriDizini string, veriSil bool) error {
 		}
 	}
 	_ = UzantiSil()
+	_ = webgiris.SemaSil()
 	if dizin, err := KurulumDizini(); err == nil {
 		_ = os.RemoveAll(dizin)
+	}
+	if veri, verr := linuxVeriDizini(); verr == nil {
+		if udd, err := exec.LookPath("update-desktop-database"); err == nil {
+			_ = exec.Command(udd, filepath.Join(veri, "applications")).Run()
+		}
+		if guc, err := exec.LookPath("gtk-update-icon-cache"); err == nil {
+			_ = exec.Command(guc, "-q", "-t", "-f", filepath.Join(veri, "icons", "hicolor")).Run()
+		}
 	}
 	if veriSil && strings.TrimSpace(veriDizini) != "" {
 		_ = os.RemoveAll(veriDizini)

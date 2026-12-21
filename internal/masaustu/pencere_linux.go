@@ -9,25 +9,66 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/ebitengine/purego"
+	"github.com/lucian95511/and/dil"
 )
 
-// MevcutPencereyiGoster, Linux'ta yerel pencere tek süreçte yönetildiği için
-// false döner.
+const (
+	gTypeBoolean                 uintptr = 20
+	wkPolicyDecisionNewWindow    uint32  = 1
+	appIndicatorCategoryApp      int32   = 0
+	appIndicatorStatusPassive    int32   = 0
+	appIndicatorStatusActive     int32   = 1
+	linuxEnAzGenislik            int32   = 860
+	linuxEnAzYukseklik           int32   = 560
+)
+
+// MevcutPencereyiGoster, Linux'ta tek örnek pencere odaklama loopback devir
+// dosyası üzerinden yapılır (bkz. MevcutPencereyiGosterDizinde).
 func MevcutPencereyiGoster() bool { return false }
+
+var linuxTarayiciAcicilar = [][]string{
+	{"xdg-open"},
+	{"gio", "open"},
+	{"sensible-browser"},
+	{"x-www-browser"},
+}
+
+func linuxTarayiciAciciSec(lookPath func(string) (string, error)) (string, []string, bool) {
+	for _, aday := range linuxTarayiciAcicilar {
+		if yol, err := lookPath(aday[0]); err == nil && yol != "" {
+			return yol, aday[1:], true
+		}
+	}
+	return "", nil, false
+}
 
 // tarayicidaAc, adresi varsayılan sistem tarayıcısında açar.
 func tarayicidaAc(adres string) error {
-	cmd := exec.Command("xdg-open", adres)
-	if err := cmd.Start(); err != nil {
-		return err
+	var sonErr error
+	for _, aday := range linuxTarayiciAcicilar {
+		yol, err := exec.LookPath(aday[0])
+		if err != nil {
+			continue
+		}
+		args := append(append([]string(nil), aday[1:]...), adres)
+		cmd := exec.Command(yol, args...)
+		if err := cmd.Start(); err != nil {
+			sonErr = err
+			continue
+		}
+		go func() { _ = cmd.Wait() }()
+		return nil
 	}
-	go func() { _ = cmd.Wait() }()
-	return nil
+	if sonErr != nil {
+		return sonErr
+	}
+	return errors.New("masaustu: tarayıcı açıcı (xdg-open/gio/sensible-browser) bulunamadı")
 }
 
 // pencereAc, Linux'ta önce CGo'suz GTK3 + WebKit2GTK yerli penceresini dener;
@@ -39,11 +80,21 @@ func pencereAc(adres, veriDizini string, zemin [3]uint8) (pencere, error) {
 	return tarayiciUygulamaPenceresiAc(adres, veriDizini)
 }
 
+func koyuTemaTercihMi(zemin [3]uint8) bool {
+	parlaklik := (299*int(zemin[0]) + 587*int(zemin[1]) + 114*int(zemin[2])) / 1000
+	return parlaklik < 128
+}
+
 type gdkRGBA struct {
 	Red   float64
 	Green float64
 	Blue  float64
 	Alpha float64
+}
+
+type gValue struct {
+	typ  uintptr
+	data [2]uint64
 }
 
 type webkitBaglama struct {
@@ -63,6 +114,7 @@ type webkitBaglama struct {
 	gtkContainerAdd           func(container, widget uintptr)
 	gtkWidgetShowAll          func(widget uintptr)
 	gtkWidgetDestroy          func(widget uintptr)
+	gtkWidgetSetSizeRequest   func(widget uintptr, w, h int32)
 	gtkMain                   func()
 	gtkMainQuit               func()
 	gtkCSSProviderNew         func() uintptr
@@ -74,6 +126,34 @@ type webkitBaglama struct {
 	webkitWebViewGetSettings  func(view uintptr) uintptr
 	webkitSettingsDevExtras   func(settings uintptr, enabled int32)
 	webkitSettingsSmooth      func(settings uintptr, enabled int32)
+
+	// İsteğe bağlı koyu tema (GTK Settings + GObject non-variadic property setter)
+	koyuTemaVar            bool
+	gtkSettingsGetDefault  func() uintptr
+	gObjectSetProperty     func(obj uintptr, name string, val *gValue)
+	gValueInit             func(val *gValue, gtype uintptr) uintptr
+	gValueSetBoolean       func(val *gValue, v int32)
+	gValueUnset            func(val *gValue)
+
+	// İsteğe bağlı dış bağlantı yönlendirmesi (decide-policy)
+	disBaglantiVar                  bool
+	wkNavDecisionGetAction          func(decision uintptr) uintptr
+	wkNavActionGetRequest           func(action uintptr) uintptr
+	wkURIRequestGetURI              func(req uintptr) string
+	wkPolicyDecisionIgnore          func(decision uintptr)
+
+	// İsteğe bağlı sistem tepsisi (AppIndicator3)
+	tepsiDestekli            bool
+	gtkWidgetHide            func(widget uintptr)
+	gtkMenuNew               func() uintptr
+	gtkMenuItemNewWithLabel  func(label string) uintptr
+	gtkSeparatorMenuItemNew  func() uintptr
+	gtkMenuShellAppend       func(shell, child uintptr)
+	appIndicatorNew          func(id, iconName string, category int32) uintptr
+	appIndicatorSetStatus    func(ind uintptr, status int32)
+	appIndicatorSetIconFull  func(ind uintptr, iconName, iconDesc string)
+	appIndicatorSetTitle     func(ind uintptr, title string)
+	appIndicatorSetMenu      func(ind, menu uintptr)
 }
 
 type webkitIs struct {
@@ -89,19 +169,32 @@ type webkitBaslatSonuc struct {
 }
 
 type webkitPencere struct {
-	id        uintptr
-	win       uintptr
-	b         *webkitBaglama
-	kapandiCh chan struct{}
-	kapandiO  sync.Once
-	kapatOnce sync.Once
-	kapali    atomic.Bool
+	id            uintptr
+	win           uintptr
+	indicator     uintptr
+	tepsiDestekli bool
+	tepsiVar      bool // yalnızca GTK iş parçacığında okunur/yazılır
+	arkaPlan      atomic.Bool
+	zorlaKapat    atomic.Bool
+	b             *webkitBaglama
+	kapandiCh     chan struct{}
+	kapandiO      sync.Once
+	kapatOnce     sync.Once
+	kapali        atomic.Bool
 }
+
+var (
+	_ arkaPlanPenceresi = (*webkitPencere)(nil)
+	_ arkaPlanKontrollu = (*webkitPencere)(nil)
+)
 
 var (
 	wkBagOnce sync.Once
 	wkBag     *webkitBaglama
 	wkBagErr  error
+
+	wkGTKInitOnce sync.Once
+	wkGTKInitOK   bool
 
 	wkLoopOnce sync.Once
 	wkIsler    chan webkitIs
@@ -111,9 +204,31 @@ var (
 	wkPencereler = map[uintptr]*webkitPencere{}
 
 	wkDestroyCB     uintptr
+	wkDeleteCB      uintptr
+	wkDecideCB      uintptr
 	wkIdlePresentCB uintptr
 	wkIdleDestroyCB uintptr
+	wkIdleTepsiCB   uintptr
+	wkMenuAcCB      uintptr
+	wkMenuCikCB     uintptr
 )
+
+func kaydetOpsiyonel(fptr any, handle uintptr, ad string) bool {
+	if _, err := purego.Dlsym(handle, ad); err != nil {
+		return false
+	}
+	purego.RegisterLibFunc(fptr, handle, ad)
+	return true
+}
+
+func tepsiKutuphaneYukle() (uintptr, error) {
+	for _, ad := range []string{"libayatana-appindicator3.so.1", "libappindicator3.so.1"} {
+		if h, err := purego.Dlopen(ad, purego.RTLD_NOW|purego.RTLD_GLOBAL); err == nil {
+			return h, nil
+		}
+	}
+	return 0, errors.New("appindicator3 bulunamadı")
+}
 
 func webkitKutuphaneYukle() (*webkitBaglama, error) {
 	wkBagOnce.Do(func() {
@@ -175,34 +290,128 @@ func webkitKutuphaneYukle() (*webkitBaglama, error) {
 		purego.RegisterLibFunc(&b.webkitSettingsDevExtras, webkit, "webkit_settings_set_enable_developer_extras")
 		purego.RegisterLibFunc(&b.webkitSettingsSmooth, webkit, "webkit_settings_set_enable_smooth_scrolling")
 
+		kaydetOpsiyonel(&b.gtkWidgetSetSizeRequest, gtk, "gtk_widget_set_size_request")
+
+		b.koyuTemaVar = kaydetOpsiyonel(&b.gtkSettingsGetDefault, gtk, "gtk_settings_get_default") &&
+			kaydetOpsiyonel(&b.gObjectSetProperty, gobject, "g_object_set_property") &&
+			kaydetOpsiyonel(&b.gValueInit, gobject, "g_value_init") &&
+			kaydetOpsiyonel(&b.gValueSetBoolean, gobject, "g_value_set_boolean") &&
+			kaydetOpsiyonel(&b.gValueUnset, gobject, "g_value_unset")
+
+		b.disBaglantiVar = kaydetOpsiyonel(&b.wkNavDecisionGetAction, webkit, "webkit_navigation_policy_decision_get_navigation_action") &&
+			kaydetOpsiyonel(&b.wkNavActionGetRequest, webkit, "webkit_navigation_action_get_request") &&
+			kaydetOpsiyonel(&b.wkURIRequestGetURI, webkit, "webkit_uri_request_get_uri") &&
+			kaydetOpsiyonel(&b.wkPolicyDecisionIgnore, webkit, "webkit_policy_decision_ignore")
+
+		if ind, ierr := tepsiKutuphaneYukle(); ierr == nil {
+			b.tepsiDestekli = kaydetOpsiyonel(&b.gtkWidgetHide, gtk, "gtk_widget_hide") &&
+				kaydetOpsiyonel(&b.gtkMenuNew, gtk, "gtk_menu_new") &&
+				kaydetOpsiyonel(&b.gtkMenuItemNewWithLabel, gtk, "gtk_menu_item_new_with_label") &&
+				kaydetOpsiyonel(&b.gtkSeparatorMenuItemNew, gtk, "gtk_separator_menu_item_new") &&
+				kaydetOpsiyonel(&b.gtkMenuShellAppend, gtk, "gtk_menu_shell_append") &&
+				kaydetOpsiyonel(&b.appIndicatorNew, ind, "app_indicator_new") &&
+				kaydetOpsiyonel(&b.appIndicatorSetStatus, ind, "app_indicator_set_status") &&
+				kaydetOpsiyonel(&b.appIndicatorSetIconFull, ind, "app_indicator_set_icon_full") &&
+				kaydetOpsiyonel(&b.appIndicatorSetTitle, ind, "app_indicator_set_title") &&
+				kaydetOpsiyonel(&b.appIndicatorSetMenu, ind, "app_indicator_set_menu")
+		}
+
+		bul := func(id uintptr) *webkitPencere {
+			wkPencereMu.Lock()
+			p := wkPencereler[id]
+			wkPencereMu.Unlock()
+			return p
+		}
+
 		wkDestroyCB = purego.NewCallback(func(_ uintptr, id uintptr) {
 			wkPencereMu.Lock()
 			p := wkPencereler[id]
 			delete(wkPencereler, id)
 			wkPencereMu.Unlock()
 			if p != nil {
+				if p.indicator != 0 && b.appIndicatorSetStatus != nil {
+					b.appIndicatorSetStatus(p.indicator, appIndicatorStatusPassive)
+				}
+				p.tepsiVar = false
 				p.kapali.Store(true)
 				p.kapandiO.Do(func() { close(p.kapandiCh) })
 			}
 			b.gtkMainQuit()
 		})
+		wkDeleteCB = purego.NewCallback(func(_ uintptr, _ uintptr, id uintptr) uintptr {
+			p := bul(id)
+			if p != nil && p.arkaPlan.Load() && !p.zorlaKapat.Load() && p.tepsiVar && b.gtkWidgetHide != nil {
+				b.gtkWidgetHide(p.win)
+				return 1
+			}
+			return 0
+		})
+		wkDecideCB = purego.NewCallback(func(_ uintptr, decision uintptr, decisionType uint32, _ uintptr) uintptr {
+			if decisionType != wkPolicyDecisionNewWindow || !b.disBaglantiVar || decision == 0 {
+				return 0
+			}
+			action := b.wkNavDecisionGetAction(decision)
+			if action == 0 {
+				return 0
+			}
+			req := b.wkNavActionGetRequest(action)
+			if req == 0 {
+				return 0
+			}
+			uri := b.wkURIRequestGetURI(req)
+			if strings.HasPrefix(uri, "http://") || strings.HasPrefix(uri, "https://") {
+				b.wkPolicyDecisionIgnore(decision)
+				go func(u string) { _ = tarayicidaAc(u) }(uri)
+				return 1
+			}
+			return 0
+		})
 		wkIdlePresentCB = purego.NewCallback(func(id uintptr) uintptr {
-			wkPencereMu.Lock()
-			p := wkPencereler[id]
-			wkPencereMu.Unlock()
-			if p != nil && !p.kapali.Load() && p.win != 0 {
+			if p := bul(id); p != nil && !p.kapali.Load() && p.win != 0 {
+				b.gtkWidgetShowAll(p.win)
 				b.gtkWindowPresent(p.win)
 			}
 			return 0
 		})
 		wkIdleDestroyCB = purego.NewCallback(func(id uintptr) uintptr {
-			wkPencereMu.Lock()
-			p := wkPencereler[id]
-			wkPencereMu.Unlock()
-			if p != nil && !p.kapali.Load() && p.win != 0 {
+			if p := bul(id); p != nil && !p.kapali.Load() && p.win != 0 {
+				if p.indicator != 0 && b.appIndicatorSetStatus != nil {
+					b.appIndicatorSetStatus(p.indicator, appIndicatorStatusPassive)
+				}
+				p.tepsiVar = false
 				b.gtkWidgetDestroy(p.win)
 			}
 			return 0
+		})
+		wkIdleTepsiCB = purego.NewCallback(func(id uintptr) uintptr {
+			p := bul(id)
+			if p == nil || p.kapali.Load() || p.indicator == 0 || b.appIndicatorSetStatus == nil {
+				return 0
+			}
+			if p.arkaPlan.Load() && !p.zorlaKapat.Load() {
+				b.appIndicatorSetStatus(p.indicator, appIndicatorStatusActive)
+				p.tepsiVar = true
+			} else {
+				b.appIndicatorSetStatus(p.indicator, appIndicatorStatusPassive)
+				p.tepsiVar = false
+			}
+			return 0
+		})
+		wkMenuAcCB = purego.NewCallback(func(_ uintptr, id uintptr) {
+			if p := bul(id); p != nil && !p.kapali.Load() && p.win != 0 {
+				b.gtkWidgetShowAll(p.win)
+				b.gtkWindowPresent(p.win)
+			}
+		})
+		wkMenuCikCB = purego.NewCallback(func(_ uintptr, id uintptr) {
+			if p := bul(id); p != nil && !p.kapali.Load() && p.win != 0 {
+				p.zorlaKapat.Store(true)
+				if p.indicator != 0 && b.appIndicatorSetStatus != nil {
+					b.appIndicatorSetStatus(p.indicator, appIndicatorStatusPassive)
+				}
+				p.tepsiVar = false
+				b.gtkWidgetDestroy(p.win)
+			}
 		})
 
 		wkBag = b
@@ -229,13 +438,28 @@ func webkitIsCalistir(is webkitIs) {
 		is.sonuc <- webkitBaslatSonuc{err: err}
 		return
 	}
-	b.gSetPrgname("and")
-	b.gSetApplicationName("AND")
-	if b.gtkInitCheck(0, 0) == 0 {
+	wkGTKInitOnce.Do(func() {
+		b.gSetPrgname("and")
+		b.gSetApplicationName("AND")
+		wkGTKInitOK = b.gtkInitCheck(0, 0) != 0
+		if wkGTKInitOK {
+			b.gdkSetProgramClass("AND")
+		}
+	})
+	if !wkGTKInitOK {
 		is.sonuc <- webkitBaslatSonuc{err: errors.New("masaustu: GTK başlatılamadı")}
 		return
 	}
-	b.gdkSetProgramClass("AND")
+
+	if b.koyuTemaVar && koyuTemaTercihMi(is.zemin) {
+		if ayarlar := b.gtkSettingsGetDefault(); ayarlar != 0 {
+			var v gValue
+			b.gValueInit(&v, gTypeBoolean)
+			b.gValueSetBoolean(&v, 1)
+			b.gObjectSetProperty(ayarlar, "gtk-application-prefer-dark-theme", &v)
+			b.gValueUnset(&v)
+		}
+	}
 
 	win := b.gtkWindowNew(0) // GTK_WINDOW_TOPLEVEL
 	if win == 0 {
@@ -244,12 +468,17 @@ func webkitIsCalistir(is webkitIs) {
 	}
 	b.gtkWindowSetTitle(win, "AND")
 	b.gtkWindowSetDefaultSize(win, 1280, 820)
+	if b.gtkWidgetSetSizeRequest != nil {
+		b.gtkWidgetSetSizeRequest(win, linuxEnAzGenislik, linuxEnAzYukseklik)
+	}
 	b.gtkWindowMaximize(win)
 
+	simgeYol := ""
 	if simge := LogoBaytlari(); len(simge) > 0 && is.veriDizini != "" {
 		_ = os.MkdirAll(is.veriDizini, 0o700)
-		simgeYol := filepath.Join(is.veriDizini, "icon.png")
-		if os.WriteFile(simgeYol, simge, 0o600) == nil {
+		yol := filepath.Join(is.veriDizini, "icon.png")
+		if os.WriteFile(yol, simge, 0o600) == nil {
+			simgeYol = yol
 			b.gtkWindowSetIconFromFile(win, simgeYol, 0)
 		}
 	}
@@ -286,14 +515,46 @@ func webkitIsCalistir(is webkitIs) {
 	wkPencereSay++
 	id := wkPencereSay
 	p := &webkitPencere{
-		id:        id,
-		win:       win,
-		b:         b,
-		kapandiCh: make(chan struct{}),
+		id:            id,
+		win:           win,
+		tepsiDestekli: b.tepsiDestekli,
+		b:             b,
+		kapandiCh:     make(chan struct{}),
 	}
 	wkPencereler[id] = p
 	wkPencereMu.Unlock()
 
+	if b.tepsiDestekli {
+		ikon := "and"
+		if simgeYol != "" {
+			ikon = simgeYol
+		}
+		if ind := b.appIndicatorNew("and-community", ikon, appIndicatorCategoryApp); ind != 0 {
+			p.indicator = ind
+			b.appIndicatorSetIconFull(ind, ikon, "AND")
+			b.appIndicatorSetTitle(ind, "AND")
+			if menu := b.gtkMenuNew(); menu != 0 {
+				ac := b.gtkMenuItemNewWithLabel(dil.T("AND'ı aç"))
+				ayir := b.gtkSeparatorMenuItemNew()
+				cik := b.gtkMenuItemNewWithLabel(dil.T("Çıkış"))
+				b.gSignalConnectData(ac, "activate", wkMenuAcCB, id, 0, 0)
+				b.gSignalConnectData(cik, "activate", wkMenuCikCB, id, 0, 0)
+				b.gtkMenuShellAppend(menu, ac)
+				b.gtkMenuShellAppend(menu, ayir)
+				b.gtkMenuShellAppend(menu, cik)
+				b.gtkWidgetShowAll(menu)
+				b.appIndicatorSetMenu(ind, menu)
+			}
+			b.appIndicatorSetStatus(ind, appIndicatorStatusPassive)
+		} else {
+			p.tepsiDestekli = false
+		}
+	}
+
+	if b.disBaglantiVar {
+		b.gSignalConnectData(view, "decide-policy", wkDecideCB, id, 0, 0)
+	}
+	b.gSignalConnectData(win, "delete-event", wkDeleteCB, id, 0, 0)
 	b.gSignalConnectData(win, "destroy", wkDestroyCB, id, 0, 0)
 	b.gtkContainerAdd(win, view)
 	b.gtkWidgetShowAll(win)
@@ -327,7 +588,25 @@ func webkitPencereAc(adres, veriDizini string, zemin [3]uint8) (pencere, error) 
 
 func (p *webkitPencere) kapandi() <-chan struct{} { return p.kapandiCh }
 
+func (p *webkitPencere) arkaPlanDestekli() bool {
+	return p != nil && p.tepsiDestekli && p.indicator != 0
+}
+
+func (p *webkitPencere) arkaPlandaTut(etkin bool) {
+	if p == nil || p.b == nil || !p.tepsiDestekli {
+		return
+	}
+	p.arkaPlan.Store(etkin)
+	if !p.kapali.Load() && p.indicator != 0 {
+		p.b.gIdleAdd(wkIdleTepsiCB, p.id)
+	}
+}
+
 func (p *webkitPencere) kapat() {
+	if p == nil {
+		return
+	}
+	p.zorlaKapat.Store(true)
 	if p.kapali.Load() || p.b == nil {
 		return
 	}
@@ -341,7 +620,7 @@ func (p *webkitPencere) kapat() {
 }
 
 func (p *webkitPencere) oneGetir() {
-	if p.kapali.Load() || p.b == nil {
+	if p == nil || p.kapali.Load() || p.b == nil {
 		return
 	}
 	p.b.gIdleAdd(wkIdlePresentCB, p.id)

@@ -37,7 +37,7 @@ func TestLinuxKurulumVeBaslangic(t *testing.T) {
 	}
 
 	menu, err := os.ReadFile(filepath.Join(kok, "data", "applications", "and.desktop"))
-	if err != nil || !strings.Contains(string(menu), "application/vnd.and.plugin") {
+	if err != nil || !strings.Contains(string(menu), "application/vnd.and.plugin") || !strings.Contains(string(menu), "--masaustu %u") {
 		t.Fatalf("and.desktop içeriği = %q, err=%v", menu, err)
 	}
 
@@ -53,5 +53,46 @@ func TestLinuxKurulumVeBaslangic(t *testing.T) {
 	}
 	if d2 := Durum(); d2.Kurulu || d2.BaslatMenuKisayolu || d2.MasaustuKisayolu {
 		t.Fatalf("Kaldir sonrası Durum = %+v", d2)
+	}
+}
+
+func TestLinuxYerelMasaustuVeEklentiKopyalama(t *testing.T) {
+	kok := t.TempDir()
+	t.Setenv("HOME", kok)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(kok, "data"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(kok, "config"))
+	t.Setenv("PATH", "")
+
+	cfg := filepath.Join(kok, "config")
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	userDirs := "# XDG user dirs\nXDG_DESKTOP_DIR=\"$HOME/Masaüstü\"\n"
+	if err := os.WriteFile(filepath.Join(cfg, "user-dirs.dirs"), []byte(userDirs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	msYol, err := linuxMasaustuKisayolYolu()
+	if err != nil {
+		t.Fatal(err)
+	}
+	beklenen := filepath.Join(kok, "Masaüstü", "AND.desktop")
+	if msYol != beklenen {
+		t.Fatalf("masaustu yolu = %q, beklenen %q", msYol, beklenen)
+	}
+
+	kaynak := t.TempDir()
+	hedef := t.TempDir()
+	alt := filepath.Join(kaynak, "ornek")
+	if err := os.MkdirAll(alt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(alt, "plugin.json"), []byte(`{"name":"ornek"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := eklentileriKopyala(kaynak, hedef); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(hedef, "ornek", "plugin.json")); err != nil {
+		t.Fatalf("eklentileriKopyala kopyalamadı: %v", err)
 	}
 }

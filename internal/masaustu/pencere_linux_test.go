@@ -3,6 +3,7 @@
 package masaustu
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,24 @@ import (
 	"testing"
 	"time"
 )
+
+func TestLinuxYardimcilar(t *testing.T) {
+	if !koyuTemaTercihMi([3]uint8{8, 8, 11}) {
+		t.Fatal("koyu zemin için dark theme true olmalı")
+	}
+	if koyuTemaTercihMi([3]uint8{245, 245, 248}) {
+		t.Fatal("açık zemin için dark theme false olmalı")
+	}
+	yol, args, ok := linuxTarayiciAciciSec(func(name string) (string, error) {
+		if name == "gio" {
+			return "/usr/bin/gio", nil
+		}
+		return "", errors.New("yok")
+	})
+	if !ok || yol != "/usr/bin/gio" || len(args) != 1 || args[0] != "open" {
+		t.Fatalf("gio fallback bekleniyordu: ok=%v yol=%q args=%v", ok, yol, args)
+	}
+}
 
 func TestLinuxWebKitPencereAcKapat(t *testing.T) {
 	if os.Getenv("AND_TEST_LINUX_WINDOW") != "1" {

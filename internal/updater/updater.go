@@ -388,17 +388,30 @@ func SelfRestart() error {
 	return nil
 }
 
-// restartArgs, yeniden başlatırken tek seferlik tarayıcı devir bayraklarını
-// (--giris) çıkarır; --masaustu / --terminal gibi arayüz seçimleri korunur.
+// restartArgs, yeniden başlatırken tek seferlik tarayıcı devir ve dosya açma
+// bayraklarını (--giris, --eklenti-ac, çıplak and:// ve .and yolları) çıkarır;
+// --masaustu / --terminal gibi arayüz seçimleri korunur.
 func restartArgs(args []string) []string {
 	out := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "--giris" {
+		if a == "--giris" || a == "--eklenti-ac" {
 			i++
 			continue
 		}
-		if strings.HasPrefix(a, "--giris=") {
+		if strings.HasPrefix(a, "--giris=") || strings.HasPrefix(a, "--eklenti-ac=") {
+			continue
+		}
+		al := strings.ToLower(a)
+		if strings.HasPrefix(al, "and://") {
+			continue
+		}
+		if strings.HasPrefix(al, "file://") {
+			if u, err := url.Parse(a); err == nil && strings.HasSuffix(strings.ToLower(u.Path), ".and") {
+				continue
+			}
+		}
+		if !strings.HasPrefix(a, "-") && strings.HasSuffix(al, ".and") {
 			continue
 		}
 		out = append(out, a)

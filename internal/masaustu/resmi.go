@@ -372,6 +372,13 @@ func (u *Uygulama) resmiEklentiKur(w http.ResponseWriter, r *http.Request, d *ce
 	}
 	menu := d.menuEklentileri()
 	u.yayin.gonder("menu", menu)
+	if d.Bildirim != nil {
+		u.yayin.gonder("bildirim", bildirim.Olay{
+			Tur:       bildirim.OlayAyarlar,
+			Okunmamis: d.gecerliOkunmamisSayisi(),
+			Ayarlar:   d.Bildirim.Ayarlar(),
+		})
+	}
 	jsonYaz(w, map[string]any{"menu": menu, "mesaj": dil.F("%s kuruldu.", etiketi(*yeni)),
 		"izinli": len(yeni.Manifest.Permissions) == 0 || pluginmgr.IzinOnayli(u.dir, ad, yeni.Manifest.Permissions),
 		"tema":   yeni.Manifest.Category == pluginapi.KategoriTema})

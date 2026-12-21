@@ -7510,6 +7510,13 @@
     "fr": "AND %s installé.",
     "ru": "AND %s установлен."
   },
+  "AND %s ve %d eklenti kuruldu.": {
+    "en": "AND %s and %d plugin(s) installed.",
+    "de": "AND %s und %d Erweiterung(en) installiert.",
+    "es": "AND %s y %d complemento(s) instalado(s).",
+    "fr": "AND %s et %d extension(s) installée(s).",
+    "ru": "AND %s и %d плагин(ов) установлено."
+  },
   "yeni resmi AND sürümünü denetler ve otomatik kurar": {
     "en": "checks for a new official AND release and installs it automatically",
     "de": "prüft auf eine neue offizielle AND-Version und installiert sie automatisch",

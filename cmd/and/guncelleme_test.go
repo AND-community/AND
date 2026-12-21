@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/lucian95511/and/dil"
+	"github.com/lucian95511/and/internal/updater"
 )
 
 // sahteDeneme, guncellemeDongusu'na sırayla verilecek sonuçlardır.
@@ -115,5 +120,43 @@ func TestGuncellemeDongusu_KapanistaCikar(t *testing.T) {
 	}
 	if deneme != 1 {
 		t.Fatalf("%d deneme; 1 beklenirdi", deneme)
+	}
+}
+
+func TestGuncelleKomutu_ResmiEklentileriDeGunceller(t *testing.T) {
+	oncekiDil := dil.Etkin()
+	dil.Ayarla("tr")
+	t.Cleanup(func() { dil.Ayarla(oncekiDil) })
+
+	eskiDenetle, eskiUygula := guncelleDenetleFn, guncelleUygulaFn
+	eskiEklentiUygula, eskiHedefler, eskiImza := guncelleEklentiUygulaFn, guncelleEklentiHedefleriFn, guncelleImzaliMi
+	t.Cleanup(func() {
+		guncelleDenetleFn, guncelleUygulaFn = eskiDenetle, eskiUygula
+		guncelleEklentiUygulaFn, guncelleEklentiHedefleriFn, guncelleImzaliMi = eskiEklentiUygula, eskiHedefler, eskiImza
+	})
+
+	guncelleImzaliMi = func() bool { return true }
+	guncelleDenetleFn = func(context.Context) (*updater.ReleaseInfo, error) {
+		return &updater.ReleaseInfo{TagName: "v1.3.9"}, nil
+	}
+	guncelleUygulaFn = func(context.Context, *updater.ReleaseInfo) error { return nil }
+	guncelleEklentiHedefleriFn = func() []updater.EklentiHedefi {
+		return []updater.EklentiHedefi{{Ad: "DeltaX", ExeYolu: "/tmp/DeltaX"}}
+	}
+	var alinan []updater.EklentiHedefi
+	guncelleEklentiUygulaFn = func(_ context.Context, _ *updater.ReleaseInfo, h []updater.EklentiHedefi) ([]string, []error) {
+		alinan = h
+		return []string{"DeltaX"}, nil
+	}
+
+	var buf bytes.Buffer
+	if err := guncelleKomutu(&buf); err != nil {
+		t.Fatalf("guncelleKomutu: %v", err)
+	}
+	if len(alinan) != 1 || alinan[0].Ad != "DeltaX" {
+		t.Fatalf("eklenti hedefleri iletilmedi: %+v", alinan)
+	}
+	if !strings.Contains(buf.String(), "AND v1.3.9 ve 1 eklenti kuruldu.") {
+		t.Fatalf("beklenen çıktı yok: %q", buf.String())
 	}
 }

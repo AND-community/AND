@@ -87,3 +87,29 @@ type KurSecenekleri struct {
 	BaslangicDegistir bool
 	Baslangic         bool
 }
+
+func eklentileriKopyala(kaynak, hedef string) error {
+	return filepath.WalkDir(kaynak, func(yol string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		goreli, rerr := filepath.Rel(kaynak, yol)
+		if rerr != nil {
+			return nil
+		}
+		dst := filepath.Join(hedef, goreli)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		if b, serr := os.Stat(dst); serr == nil && !b.IsDir() {
+			return nil
+		}
+		perm := os.FileMode(0o644)
+		if info, ierr := d.Info(); ierr == nil {
+			if p := info.Mode().Perm(); p != 0 {
+				perm = p
+			}
+		}
+		return dosyaKopyala(yol, dst, perm)
+	})
+}

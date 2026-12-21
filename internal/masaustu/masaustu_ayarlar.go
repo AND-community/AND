@@ -70,8 +70,13 @@ func masaustuAyarlariKaydet(dir string, a masaustuAyarlari) error {
 }
 
 func (u *Uygulama) arkaPlanDestekli() bool {
-	_, ok := u.pen.(arkaPlanPenceresi)
-	return ok
+	if _, ok := u.pen.(arkaPlanPenceresi); !ok {
+		return false
+	}
+	if k, ok := u.pen.(arkaPlanKontrollu); ok {
+		return k.arkaPlanDestekli()
+	}
+	return true
 }
 
 func (u *Uygulama) masaustuAyarYaniti() map[string]bool {

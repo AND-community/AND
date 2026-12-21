@@ -12,13 +12,19 @@ import (
 
 // oykunuculer, Linux'ta denenecek terminal öykünücüleridir ve programı
 // çalıştırmak için bekledikleri bayraktır.
-var oykunuculer = [][2]string{
+var oykunuculer = [][]string{
 	{"x-terminal-emulator", "-e"},
 	{"gnome-terminal", "--"},
 	{"konsole", "-e"},
 	{"xfce4-terminal", "-x"},
+	{"ghostty", "-e"},
+	{"foot", "-e"},
+	{"wezterm", "start", "--"},
 	{"kitty", "--"},
 	{"alacritty", "-e"},
+	{"tilix", "-e"},
+	{"mate-terminal", "-x"},
+	{"lxterminal", "-e"},
 	{"xterm", "-e"},
 }
 
@@ -32,7 +38,10 @@ func konsoldaBaslat(cmd *exec.Cmd) (func() error, error) {
 			if err != nil {
 				continue
 			}
-			k := exec.Command(yol, append([]string{t[1]}, cmd.Args...)...)
+			args := make([]string, 0, len(t)-1+len(cmd.Args))
+			args = append(args, t[1:]...)
+			args = append(args, cmd.Args...)
+			k := exec.Command(yol, args...)
 			k.Dir, k.Env = cmd.Dir, cmd.Env
 			if err := k.Start(); err != nil {
 				continue

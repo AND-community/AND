@@ -176,7 +176,7 @@ func (s *sunucu) koru(h http.Handler) http.Handler {
 			s.ac(w, r)
 			return
 		}
-		if r.Method == http.MethodPost && r.URL.Path == "/devir/eklenti" &&
+		if r.Method == http.MethodPost && (r.URL.Path == "/devir/eklenti" || r.URL.Path == "/devir/one-getir") &&
 			r.Header.Get("Origin") == "" && esit(r.Header.Get("X-AND-Devir"), s.devirAnahtari) {
 			r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 			h.ServeHTTP(w, r)

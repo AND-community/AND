@@ -44,9 +44,15 @@ type pencere interface {
 
 // arkaPlanPenceresi, kapatma düğmesine (X) basıldığında uygulamayı sonlandırmak
 // yerine sistem tepsisine gizlenebilen masaüstü pencerelerinin isteğe bağlı
-// arayüzüdür (bkz. pencere_windows.go).
+// arayüzüdür (bkz. pencere_windows.go, pencere_linux.go).
 type arkaPlanPenceresi interface {
 	arkaPlandaTut(etkin bool)
+}
+
+// arkaPlanKontrollu, çalışma zamanında sistem tepsisi kütüphanesinin var olup
+// olmadığını bildiren isteğe bağlı arayüzdür (ör. Linux'ta AppIndicator3).
+type arkaPlanKontrollu interface {
+	arkaPlanDestekli() bool
 }
 
 // Uygulama, açık bir masaüstü arayüzüdür.

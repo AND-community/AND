@@ -22,6 +22,8 @@ func TestGirisBaglantisi(t *testing.T) {
 		{[]string{"--giris", ornekGirisBaglantisi}, ornekGirisBaglantisi},
 		{[]string{"--giris=" + ornekGirisBaglantisi}, ornekGirisBaglantisi},
 		{[]string{"--masaustu", "--giris", ornekGirisBaglantisi}, ornekGirisBaglantisi},
+		{[]string{ornekGirisBaglantisi}, ornekGirisBaglantisi},
+		{[]string{"--masaustu", ornekGirisBaglantisi}, ornekGirisBaglantisi},
 		{[]string{"--giris"}, ""},
 		{[]string{"--terminal"}, ""},
 		{nil, ""},
@@ -29,6 +31,16 @@ func TestGirisBaglantisi(t *testing.T) {
 		if got := girisBaglantisi(c.args); got != c.want {
 			t.Errorf("girisBaglantisi(%q) = %q, beklenen %q", c.args, got, c.want)
 		}
+	}
+}
+
+func TestEklentiPaketiArgumani_FileURI(t *testing.T) {
+	got := eklentiPaketiArgumani([]string{"--masaustu", "file:///tmp/my%20plugin.and"})
+	if !strings.HasSuffix(filepath.ToSlash(got), "/tmp/my plugin.and") {
+		t.Fatalf("file URI çözülemedi: %q", got)
+	}
+	if eklentiPaketiArgumani([]string{"file:///tmp/not-a-plugin.txt"}) != "" {
+		t.Fatal(".and olmayan file URI yok sayılmalıydı")
 	}
 }
 
