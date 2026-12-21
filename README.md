@@ -53,9 +53,9 @@ A user's identity is an Ed25519 key pair derived from 128 bits of entropy (the e
 | Private messages | Direct P2P messages over a libp2p stream (`/and/dm/1.1.0`; older versions `/and/dm/1.0.0`) |
 | File transfer | Resumable chunked transfer (`/and/file/2.0.0`) with a consent dialog |
 | Moderation | Flexible bans (1 hour to permanent) and unbans, delegable and revocable moderator certificates, an Admin Panel plugin and an audit history |
-| Dynamic plugins | Standalone programs with their own permissions; the official plugins are optional and installed with one click in Settings › Plugins or with `and plugin install <name>`; others with `and plugin install` (folder, archive or https address), or write your own with the public SDK and `and plugin new` — see [PLUGINS.md](PLUGINS.md) |
-| Automatic updates | Official release builds update themselves in the background from GitHub Releases, together with the official plugins you installed, only if the release's signature is valid; builds made from source never replace themselves. AND checks 30 seconds after it starts and then every 6 hours (15 minutes after a failed attempt; a download is abandoned only after 60 seconds without data). The new version starts when AND fully quits: in the desktop app closing the window only hides it in the tray, so use **Restart now** in the update banner or Quit |
-| Desktop interface | The default: AND opens in its own window (WebView2 on Windows, the default browser elsewhere) and draws plugins that support it with its own components — see [Desktop interface](#desktop-interface) |
+| Dynamic plugins | Standalone programs with their own permissions plus sandboxed `.and` (WebAssembly/WASI) bundles; the official plugins are optional and installed with one click in Settings › Plugins or with `and plugin install <name>` (`admin`, `DeltaX`, `gazetez`, `ozel_chat`, `site`); others install from the Showcase or via `and plugin install` (folder, archive or https address) — see [PLUGINS.md](PLUGINS.md) |
+| Automatic updates | Official release builds update themselves in the background from GitHub Releases, together with the official plugins you installed, only if the release's signature is valid (`and update` updates official plugins too); builds made from source never replace themselves. AND checks 30 seconds after it starts and then every 6 hours (15 minutes after a failed attempt; a download is abandoned only after 60 seconds without data). The new version starts when AND fully quits: in the desktop app closing the window only hides it in the tray, so use **Restart now** in the update banner or Quit |
+| Desktop interface | The default: AND opens in its own window (WebView2 + system tray on Windows, CGo-free GTK3/WebKit2GTK + embedded PTY + optional AppIndicator3 tray on Linux, `AND.app` / Chromium `--app` on macOS), draws plugins that support it with its own components, and includes an enhanced notification center — see [Desktop interface](#desktop-interface) |
 | Terminal interface | Full-screen TUI built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) (`and --terminal`); AND, its plugins and the AND Search Engine share one design system (`ui`) |
 | Themes | 10 built-in themes (Classic, Turquoise, Night Purple, Amber, Forest, Rose, Ocean, Sunset, Lavender, Mono), a custom accent colour in the desktop interface, plus theme plugins; the chosen theme also applies to plugins and the VS Code panel |
 | Interface languages | Turkish (default), English, German, Spanish, French, Russian; switch instantly in Settings → Language or with `ctrl+l` on the login screen — see [Interface language](#interface-language) |
@@ -226,18 +226,17 @@ from bringing down the whole node:
 
 ### From a release
 
-Every release on the [Releases](https://github.com/AND-community/AND/releases) page has a ready-to-run
-archive for each platform: `AND-<version>-windows-amd64.zip`, `AND-<version>-linux-amd64.tar.gz`,
-`AND-<version>-linux-arm64.tar.gz`, `AND-<version>-darwin-amd64.tar.gz` and
-`AND-<version>-darwin-arm64.tar.gz`. Extract it anywhere and run `and` (`and.exe` on Windows) in the
-extracted folder; the moderation tool `andmod` is next to it. The archive contains no plugins: install
-the ones you want from **Settings › Plugins › Official plugins** or with `and plugin install <name>`
-(`admin`, `DeltaX`, `ozel_chat`, `site`). AND downloads the plugin built for this computer from its
-own release, checks it against the signed `SHA256SUMS.txt` and puts it into `Eklentiler/<name>/` next
-to `and`, so that folder must be writable. You can check a download against the release's
-`SHA256SUMS.txt`, and that file's signature (`SHA256SUMS.txt.sig`) against the public key in
-[SECURITY.md](SECURITY.md). A release build keeps itself and the plugins you installed up to date
-automatically.
+Every release on the [Releases](https://github.com/AND-community/AND/releases) page includes ready-to-run installers and archives:
+
+- **Windows:** one-click installer `AND-<version>-windows-amd64-kurulum.exe` (Start Menu & Desktop shortcuts, system tray and clean uninstall in Windows Settings) or portable `AND-<version>-windows-amd64.zip`
+- **Linux:** `.deb` packages (`AND-<version>-linux-amd64.deb`, `AND-<version>-linux-arm64.deb`), portable `.tar.gz` archives, or one-command install/update: `wget -qO- https://and-community.vercel.app/install.sh | sh`
+- **macOS:** `AND-<version>-darwin-arm64.tar.gz` / `amd64.tar.gz` (with `AND.app`)
+- **Mobile:** `AND-android.apk` (Android) and unsigned `AND-ios-unsigned.ipa` (iOS, via AltStore/SideStore/Sideloadly/Xcode)
+
+You can also extract a portable archive anywhere and run `and` (`and.exe` on Windows); the moderation tool `andmod` is next to it. Archives contain no plugins: install the ones you want from **Settings › Plugins › Official plugins** or with `and plugin install <name>` (`admin`, `DeltaX`, `gazetez`, `ozel_chat`, `site`). AND downloads the plugin built for this computer from its own release, checks it against the signed `SHA256SUMS.txt` and puts it into `Eklentiler/<name>/` next to `and`; on read-only Linux system installs such as `.deb` (`/usr/bin/and`), it automatically uses `~/.local/share/and/`. You can check a download against the release's `SHA256SUMS.txt`, and that file's signature (`SHA256SUMS.txt.sig`) against the public key in [SECURITY.md](SECURITY.md). A release build keeps itself and the official plugins you installed up to date automatically.
+
+> [!NOTE]
+> **Windows SmartScreen warning:** Because AND is an independent, open-source project without a paid EV/OV Authenticode certificate, Windows may show *"Windows protected your PC"* when opening the installer `.exe`. Click **More info → Run anyway** to continue, and optionally verify the download against `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` using the public key in [SECURITY.md](SECURITY.md).
 
 ### Requirements
 
@@ -427,23 +426,25 @@ a change in one shows up in the other. Only one AND can run on a data directory 
 - **Screens:** login, registration (with the recovery code and its check), restoring from a
   recovery code, taking over the account from another device (see
   [Moving your account to another device](#moving-your-account-to-another-device)), the rules consent, built-in **Forum** (categories, search, topics, replies,
-  `[code]` blocks, new topics, drafts, deleting your own topics, author profiles), Notifications,
-  Settings (profile, account, appearance, language, plugins, sign in to websites, network, and Windows
-  background system tray settings), About AND, and plugins. A Ctrl+K quick-access palette jumps to
-  any screen, category, plugin or topic.
+  `[code]` blocks, new topics, drafts, deleting your own topics, author profiles), **Notifications**
+  (timed Do Not Disturb, in-app and OS sound controls, live search, date grouping and desktop notifications),
+  Settings (profile, account, appearance, language, plugins, sign in to websites, network, and system tray
+  settings), About AND, and plugins. A Ctrl+K quick-access palette jumps to any screen, category, plugin or topic.
 - **Plugins** run inside AND's window, grouped in the sidebar by their category. A plugin whose
-  manifest declares `"ui"` (Private Chat, Site, Admin Panel and DeltaX do) sends its screens
+  manifest declares `"ui"` (Private Chat, Site, Admin Panel, Gazetez and DeltaX do) sends its screens
   to AND, which checks them and draws them with its own components, so they look like the rest of
-  the app on every system. Other plugins are terminal programs: on Windows they run in a terminal
-  inside the window, on Linux in a terminal emulator window, and on macOS they open only from the
-  terminal interface. "Open in a separate window" moves a running plugin to its own terminal window.
+  the app on every system. Portable `.and` (WebAssembly/WASI) plugins run inside an isolated sandbox on
+  every platform. Other plugins are terminal programs: on Windows (ConPTY) and Linux (pure-Go PTY) they
+  run in an embedded terminal inside the window; on macOS they open from the terminal interface.
+  "Open in a separate window" moves a running plugin to its own terminal window.
   Enabled plugins whose permissions you approved start with AND; a green dot marks a running one.
   Permission consent works as in the terminal interface (see [PLUGINS.md](PLUGINS.md)).
 - **Window:** on Windows AND gets its own window through the WebView2 component that ships with
-  Windows 10/11 (no C compiler needed). Closing the window hides AND to the Windows system tray by
-  default so P2P sync and notifications keep running in the background (configurable under
-  **Settings › System**). Without WebView2, and on Linux/macOS, the interface opens
-  in the default browser; closing the tab also closes AND.
+  Windows 10/11 (no C compiler needed) and hides to the system tray by default when closed (configurable
+  under **Settings › System**). On Linux it opens in a CGo-free native GTK3/WebKit2GTK window (dark theme,
+  `860×560` minimum size, external `http`/`https` links opened in the default browser, single-instance
+  focus, and optional `AppIndicator3` system tray; falling back to an isolated Chromium `--app` window or
+  the default browser). On macOS (`AND.app`) it uses a standalone Chromium `--app` window or the default browser.
 - **Security:** the interface is served by a local server listening only on `127.0.0.1` on a
   random port. The window gets a session cookie with a one-time launch code; requests without
   the cookie, from another Host or from another site are refused. Pages are served with a strict

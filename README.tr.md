@@ -53,9 +53,9 @@ Kullanıcı kimliği bir BIP-39 anımsatıcısından (12 sözcük) türetilen Ed
 | Özel mesajlaşma | libp2p stream (`/and/dm/1.1.0`; eski sürümler `/and/dm/1.0.0`) üzerinden P2P doğrudan mesaj |
 | Dosya aktarımı | Yeniden başlatılabilir parçalı aktarım (`/and/file/2.0.0`); onay isteği dialog'u |
 | Moderasyon sistemi | Esnek süreli (1 saat–ömür boyu) ban/unban, devredilebilir/iptal edilebilir moderatör sertifikaları, Yönetici Paneli eklentisi + denetim geçmişi |
-| Dinamik eklenti sistemi | Kendi izinleriyle çalışan bağımsız programlar; resmi eklentiler isteğe bağlıdır, Ayarlar › Eklentiler'den tek tıkla ya da `and eklenti kur <ad>` ile kurulur; diğerleri `and eklenti kur` ile (klasör, arşiv ya da https adresi), ya da herkese açık SDK ve `and eklenti yeni` ile kendin yaz — bkz. [EKLENTILER.md](EKLENTILER.md) |
-| Otomatik güncelleme | Resmi sürümler GitHub Releases'tan, kurduğun resmi eklentilerle birlikte, yalnızca sürümün imzası doğrulanırsa arka planda güncellenir; kaynaktan derlenenler kendini hiç değiştirmez. AND açılıştan 30 saniye sonra, ardından 6 saatte bir bakar (başarısız bir denemeden 15 dakika sonra yeniden dener; indirme ancak 60 saniye hiç veri gelmezse bırakılır). Yeni sürüm AND tamamen kapanınca başlar: masaüstü uygulamasında pencereyi kapatmak onu yalnızca tepsiye gizler; güncelleme şeridindeki **Şimdi yeniden başlat** düğmesini ya da Çıkış'ı kullan |
-| Masaüstü arayüzü | Varsayılan: AND kendi penceresinde açılır (Windows'ta WebView2, öteki sistemlerde varsayılan tarayıcı) ve destekleyen eklentileri kendi bileşenleriyle çizer — bkz. [Masaüstü arayüzü](#masaüstü-arayüzü) |
+| Dinamik eklenti sistemi | Kendi izinleriyle çalışan bağımsız programlar ve yalıtılmış `.and` (WebAssembly/WASI) paketleri; resmi eklentiler isteğe bağlıdır, Ayarlar › Eklentiler'den tek tıkla ya da `and eklenti kur <ad>` ile kurulur (`admin`, `DeltaX`, `gazetez`, `ozel_chat`, `site`). Diğerleri Vitrin'den ya da `and eklenti kur` ile (klasör, arşiv ya da https adresi) kurulur — bkz. [EKLENTILER.md](EKLENTILER.md) |
+| Otomatik güncelleme | Resmi sürümler GitHub Releases'tan, kurduğun resmi eklentilerle birlikte, yalnızca sürümün imzası doğrulanırsa arka planda güncellenir (terminalde `and guncelle` de resmi eklentileri günceller); kaynaktan derlenenler kendini hiç değiştirmez. AND açılıştan 30 saniye sonra, ardından 6 saatte bir bakar (başarısız bir denemeden 15 dakika sonra yeniden dener; indirme ancak 60 saniye hiç veri gelmezse bırakılır). Yeni sürüm AND tamamen kapanınca başlar: masaüstü uygulamasında pencereyi kapatmak onu yalnızca tepsiye gizler; güncelleme şeridindeki **Şimdi yeniden başlat** düğmesini ya da Çıkış'ı kullan |
+| Masaüstü arayüzü | Varsayılan: AND kendi penceresinde açılır (Windows'ta WebView2 + sistem tepsisi, Linux'ta CGo'suz GTK3/WebKit2GTK + gömülü PTY + isteğe bağlı AppIndicator3 tepsisi, macOS'ta `AND.app` / Chromium `--app`), destekleyen eklentileri kendi bileşenleriyle çizer ve gelişmiş bildirim merkezi sunar — bkz. [Masaüstü arayüzü](#masaüstü-arayüzü) |
 | Terminal arayüzü | [Bubbletea](https://github.com/charmbracelet/bubbletea) tabanlı, tam ekran TUI (`and --terminal`); AND, eklentiler ve AND Arama Motoru aynı tasarım sistemini paylaşır (`ui`) |
 | Temalar | 10 yerleşik tema (Klasik, Turkuaz, Gece Moru, Kehribar, Orman, Gül, Okyanus, Gün Batımı, Lavanta, Mono), masaüstü arayüzünde özel vurgu rengi + tema eklentileri; seçilen tema eklentilere ve VS Code paneline de yansır |
 | Arayüz dilleri | Türkçe (varsayılan), English, Deutsch, Español, Français, Русский; Ayarlar → Dil ya da giriş ekranında `ctrl+l` ile anında değişir — bkz. [Arayüz dili](#arayüz-dili) |
@@ -225,18 +225,17 @@ AND ağdan gelen her şeyi güvenilmez kabul eder ve tek bir hatanın bütün d�
 
 ### Hazır sürümden
 
-[Releases](https://github.com/AND-community/AND/releases) sayfasındaki her sürümde, her platform için
-açılıp çalıştırılmaya hazır bir arşiv bulunur: `AND-<sürüm>-windows-amd64.zip`,
-`AND-<sürüm>-linux-amd64.tar.gz`, `AND-<sürüm>-linux-arm64.tar.gz`, `AND-<sürüm>-darwin-amd64.tar.gz`
-ve `AND-<sürüm>-darwin-arm64.tar.gz`. Arşivi herhangi bir yere aç ve açılan klasördeki `and`'ı
-(Windows'ta `and.exe`) çalıştır; moderasyon aracı `andmod` da yanındadır. Arşivde eklenti yoktur:
-istediklerini **Ayarlar › Eklentiler › Resmi eklentiler** bölümünden ya da `and eklenti kur <ad>` ile
-kur (`admin`, `DeltaX`, `ozel_chat`, `site`). AND eklentinin bu bilgisayar için derlenmiş hâlini kendi
-sürümünün yayınından indirir, imzalı `SHA256SUMS.txt`'ye karşı doğrular ve `and`'ın yanındaki
-`Eklentiler/<ad>/` klasörüne koyar; bu yüzden o klasöre yazılabilmelidir. İndirdiğin dosyayı sürümün
-`SHA256SUMS.txt`'sine, o dosyanın imzasını (`SHA256SUMS.txt.sig`) da [SECURITY.md](SECURITY.md)'deki
-genel anahtara karşı denetleyebilirsin. Hazır bir sürüm kendini ve kurduğun eklentileri otomatik
-olarak güncel tutar.
+[Releases](https://github.com/AND-community/AND/releases) sayfasındaki her sürümde hazır kurulum paketleri ve arşivler bulunur:
+
+- **Windows:** tek tıkla kurulum dosyası `AND-<sürüm>-windows-amd64-kurulum.exe` (Başlat Menüsü/Masaüstü kısayolu, sistem tepsisi ve Ayarlar'dan kaldırma) ya da taşınabilir `AND-<sürüm>-windows-amd64.zip`
+- **Linux:** `.deb` paketleri (`AND-<sürüm>-linux-amd64.deb`, `AND-<sürüm>-linux-arm64.deb`), taşınabilir `.tar.gz` arşivleri veya tek komutla kurulum/güncelleme: `wget -qO- https://and-community.vercel.app/kur.sh | sh`
+- **macOS:** `AND-<sürüm>-darwin-arm64.tar.gz` / `amd64.tar.gz` (`AND.app` içinde)
+- **Mobil:** `AND-android.apk` (Android) ve imzasız `AND-ios-unsigned.ipa` (iOS, AltStore/SideStore/Sideloadly/Xcode ile)
+
+Taşınabilir arşivi herhangi bir yere açıp `and`'ı (Windows'ta `and.exe`) çalıştırabilirsin; moderasyon aracı `andmod` da yanındadır. Arşivde eklenti yoktur: istediklerini **Ayarlar › Eklentiler › Resmi eklentiler** bölümünden ya da `and eklenti kur <ad>` ile kur (`admin`, `DeltaX`, `gazetez`, `ozel_chat`, `site`). AND eklentinin bu bilgisayar için derlenmiş hâlini kendi sürümünün yayınından indirir, imzalı `SHA256SUMS.txt`'ye karşı doğrular ve `and`'ın yanındaki `Eklentiler/<ad>/` klasörüne koyar; Linux'ta `.deb` gibi salt-okunur sistem kurulumlarında (`/usr/bin/and`) otomatik olarak `~/.local/share/and/` kullanıcı katmanını kullanır. İndirdiğin dosyayı sürümün `SHA256SUMS.txt`'sine, o dosyanın imzasını (`SHA256SUMS.txt.sig`) da [SECURITY.md](SECURITY.md)'deki genel anahtara karşı denetleyebilirsin. Hazır bir sürüm kendini ve kurduğun resmi eklentileri otomatik olarak güncel tutar.
+
+> [!NOTE]
+> **Windows SmartScreen uyarısı:** AND, ücretli EV/OV kod imzalama sertifikası olmayan bağımsız ve açık kaynaklı bir proje olduğu için kurulum `.exe` dosyasını açarken Windows *"Windows bilgisayarınızı korudu"* uyarısı gösterebilir. Kurulumu sürdürmek için **Ek bilgi → Yine de çalıştır** adımlarını izleyebilir; istersen dosyanın bütünlüğünü yukarıdaki `SHA256SUMS.txt` ve `SHA256SUMS.txt.sig` dosyalarıyla [SECURITY.md](SECURITY.md)'deki anahtara karşı doğrulayabilirsin.
 
 ### Gereksinimler
 
@@ -424,23 +423,28 @@ yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda y
 - **Ekranlar:** giriş, kayıt (kurtarma kodu ve doğrulamasıyla), kurtarma koduyla geri yükleme,
   diğer cihazdaki hesabı alma (bkz. [Hesabı başka bir cihaza almak](#hesabı-başka-bir-cihaza-almak)),
   kurallar onayı, sisteme gömülü **Forum** (kategoriler, arama, konu ve yanıtlar, `[code]` blokları,
-  yeni konu, taslaklar, kendi konusunu silme, yazar profilleri), Bildirimler, Ayarlar (profil, hesap, görünüm,
-  dil, eklentiler, web siteleriyle giriş, ağ ve Windows'ta sistem tepsisinde arka planda çalışma),
+  yeni konu, taslaklar, kendi konusunu silme, yazar profilleri), **Bildirimler** (süreli Rahatsız Etme,
+  uygulama içi/sistem bildirim sesi kontrolü, canlı arama, tarih gruplama ve masaüstü bildirimleri),
+  Ayarlar (profil, hesap, görünüm, dil, eklentiler, web siteleriyle giriş, ağ ve sistem tepsisi ayarları),
   AND hakkında ve eklentiler. Ctrl+K hızlı erişim paleti her ekrana, kategoriye, eklentiye ve konuya
   atlar.
 - **Eklentiler** AND'ın penceresinin içinde çalışır; kenar çubuğunda kategorilerine göre
-  gruplanır. Manifestinde `"ui"` bildiren bir eklenti (Özel Chat, Site, Yönetici Paneli ve
+  gruplanır. Manifestinde `"ui"` bildiren bir eklenti (Özel Chat, Site, Yönetici Paneli, Gazetez ve
   DeltaX öyle) ekranlarını AND'a gönderir; AND onları denetleyip kendi bileşenleriyle çizer, böylece
-  her sistemde uygulamanın geri kalanı gibi görünürler. Öteki eklentiler terminal programlarıdır:
-  Windows'ta pencerenin içindeki bir terminalde, Linux'ta bir terminal öykünücüsü penceresinde
-  çalışırlar; macOS'ta yalnızca terminal arayüzünden açılırlar. "Ayrı pencerede aç" çalışan bir
+  her sistemde uygulamanın geri kalanı gibi görünürler. Taşınabilir `.and` (WebAssembly/WASI) eklentileri
+  tüm platformlarda yalıtılmış sanal alanda çalışır. Öteki eklentiler terminal programlarıdır:
+  Windows'ta (ConPTY) ve Linux'ta (saf Go PTY) pencerenin içindeki gömülü terminalde çalışırlar;
+  macOS'ta terminal arayüzünden açılırlar. "Ayrı pencerede aç" çalışan bir
   eklentiyi kendi terminal penceresine taşır. İzinleri onaylanmış açık eklentiler AND'la birlikte
   başlar; çalışan eklentinin yanında yeşil bir nokta durur. İzin onayı terminal arayüzündekiyle
   aynıdır (bkz. [EKLENTILER.md](EKLENTILER.md)).
 - **Pencere:** Windows'ta AND'ın kendi penceresi, Windows 10/11 ile gelen WebView2 bileşeniyle
-  açılır (C derleyicisi gerekmez). Pencere `X` ile kapatıldığında varsayılan olarak Windows sistem
-  tepsisine gizlenip arka planda çalışmayı sürdürür (**Ayarlar › Sistem**'den kapatılabilir).
-  WebView2 yoksa ve Linux/macOS'ta arayüz varsayılan tarayıcıda açılır; sekme kapatılınca AND da kapanır.
+  açılır (C derleyicisi gerekmez) ve `X` ile kapatıldığında varsayılan olarak sistem tepsisinde
+  arka planda çalışmayı sürdürür (**Ayarlar › Sistem**'den kapatılabilir). Linux'ta CGo gerektirmeyen
+  yerli GTK3/WebKit2GTK penceresi açılır (koyu tema, minimum `860×560` boyut, dış `http`/`https`
+  bağlantılarını sistem tarayıcısında açma, tek örnek pencere odaklama ve `AppIndicator3` kuruluysa
+  sistem tepsisi; yoksa yalıtılmış Chromium `--app` penceresi ya da varsayılan tarayıcı kullanılır).
+  macOS'ta (`AND.app`) kurulu Chromium `--app` penceresi ya da varsayılan tarayıcı açılır.
 - **Güvenlik:** Arayüzü yalnızca `127.0.0.1`'de, rastgele bir portta dinleyen yerel bir sunucu
   sunar. Pencere tek kullanımlık bir açılış koduyla oturum çerezi alır; çerezsiz, başka bir
   Host'tan ya da başka bir siteden gelen istekler reddedilir. Sayfalar sıkı bir içerik güvenliği
