@@ -356,7 +356,7 @@ func TestSendFile_PipelinedMultiChunk(t *testing.T) {
 	const totalLen = 6*chunkBytes + 123456
 	data := make([]byte, totalLen)
 	for i := range data {
-		data[i] = byte((i*31 + (i >> 8)*17) & 0xff)
+		data[i] = byte((i*31 + (i>>8)*17) & 0xff)
 	}
 
 	srcPath := filepath.Join(t.TempDir(), "coklu.bin")

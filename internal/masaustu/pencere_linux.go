@@ -19,13 +19,13 @@ import (
 )
 
 const (
-	gTypeBoolean                 uintptr = 20
-	wkPolicyDecisionNewWindow    uint32  = 1
-	appIndicatorCategoryApp      int32   = 0
-	appIndicatorStatusPassive    int32   = 0
-	appIndicatorStatusActive     int32   = 1
-	linuxEnAzGenislik            int32   = 860
-	linuxEnAzYukseklik           int32   = 560
+	gTypeBoolean              uintptr = 20
+	wkPolicyDecisionNewWindow uint32  = 1
+	appIndicatorCategoryApp   int32   = 0
+	appIndicatorStatusPassive int32   = 0
+	appIndicatorStatusActive  int32   = 1
+	linuxEnAzGenislik         int32   = 860
+	linuxEnAzYukseklik        int32   = 560
 )
 
 // MevcutPencereyiGoster, Linux'ta tek örnek pencere odaklama loopback devir
@@ -128,32 +128,32 @@ type webkitBaglama struct {
 	webkitSettingsSmooth      func(settings uintptr, enabled int32)
 
 	// İsteğe bağlı koyu tema (GTK Settings + GObject non-variadic property setter)
-	koyuTemaVar            bool
-	gtkSettingsGetDefault  func() uintptr
-	gObjectSetProperty     func(obj uintptr, name string, val *gValue)
-	gValueInit             func(val *gValue, gtype uintptr) uintptr
-	gValueSetBoolean       func(val *gValue, v int32)
-	gValueUnset            func(val *gValue)
+	koyuTemaVar           bool
+	gtkSettingsGetDefault func() uintptr
+	gObjectSetProperty    func(obj uintptr, name string, val *gValue)
+	gValueInit            func(val *gValue, gtype uintptr) uintptr
+	gValueSetBoolean      func(val *gValue, v int32)
+	gValueUnset           func(val *gValue)
 
 	// İsteğe bağlı dış bağlantı yönlendirmesi (decide-policy)
-	disBaglantiVar                  bool
-	wkNavDecisionGetAction          func(decision uintptr) uintptr
-	wkNavActionGetRequest           func(action uintptr) uintptr
-	wkURIRequestGetURI              func(req uintptr) string
-	wkPolicyDecisionIgnore          func(decision uintptr)
+	disBaglantiVar         bool
+	wkNavDecisionGetAction func(decision uintptr) uintptr
+	wkNavActionGetRequest  func(action uintptr) uintptr
+	wkURIRequestGetURI     func(req uintptr) string
+	wkPolicyDecisionIgnore func(decision uintptr)
 
 	// İsteğe bağlı sistem tepsisi (AppIndicator3)
-	tepsiDestekli            bool
-	gtkWidgetHide            func(widget uintptr)
-	gtkMenuNew               func() uintptr
-	gtkMenuItemNewWithLabel  func(label string) uintptr
-	gtkSeparatorMenuItemNew  func() uintptr
-	gtkMenuShellAppend       func(shell, child uintptr)
-	appIndicatorNew          func(id, iconName string, category int32) uintptr
-	appIndicatorSetStatus    func(ind uintptr, status int32)
-	appIndicatorSetIconFull  func(ind uintptr, iconName, iconDesc string)
-	appIndicatorSetTitle     func(ind uintptr, title string)
-	appIndicatorSetMenu      func(ind, menu uintptr)
+	tepsiDestekli           bool
+	gtkWidgetHide           func(widget uintptr)
+	gtkMenuNew              func() uintptr
+	gtkMenuItemNewWithLabel func(label string) uintptr
+	gtkSeparatorMenuItemNew func() uintptr
+	gtkMenuShellAppend      func(shell, child uintptr)
+	appIndicatorNew         func(id, iconName string, category int32) uintptr
+	appIndicatorSetStatus   func(ind uintptr, status int32)
+	appIndicatorSetIconFull func(ind uintptr, iconName, iconDesc string)
+	appIndicatorSetTitle    func(ind uintptr, title string)
+	appIndicatorSetMenu     func(ind, menu uintptr)
 }
 
 type webkitIs struct {

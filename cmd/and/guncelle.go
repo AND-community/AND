@@ -12,10 +12,10 @@ import (
 )
 
 var (
-	guncelleDenetleFn         = updater.Check
-	guncelleBilgiFn           = updater.BilgiSor
-	guncelleUygulaFn          = updater.Apply
-	guncelleEklentiUygulaFn   = updater.ApplyPlugins
+	guncelleDenetleFn          = updater.Check
+	guncelleBilgiFn            = updater.BilgiSor
+	guncelleUygulaFn           = updater.Apply
+	guncelleEklentiUygulaFn    = updater.ApplyPlugins
 	guncelleEklentiHedefleriFn = func() []updater.EklentiHedefi {
 		dir, err := veriDiziniYolu()
 		if err != nil {
