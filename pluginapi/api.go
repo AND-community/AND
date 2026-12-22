@@ -640,6 +640,10 @@ type Server struct {
 	chat        ChatBackend
 	mb          ModerationBackend
 	themeCh     chan<- ThemeReq
+	// dosyaYoklama ve onayYoklama, eklentilerin dosya bildirimi ve dosya
+	// onayı abonelikleridir (bkz. yoklama.go).
+	dosyaYoklama yoklamalar[FileMsg]
+	onayYoklama  yoklamalar[FileConsentReq]
 	// imzalayici, AND kimliğiyle imzalar (bkz. imza.go, ImzalayiciAyarla).
 	imzalayici func([]byte) []byte
 	// bildirim, AND'ın bildirim merkezidir (bkz. bildirim.go, BildirimMerkeziAyarla).
@@ -1703,16 +1707,7 @@ func (s *Server) getFilePoll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, []FileMsg{})
 		return
 	}
-	ch := s.file.Subscribe()
-	defer s.file.Unsubscribe(ch)
-	select {
-	case msg := <-ch:
-		writeJSON(w, []FileMsg{msg})
-	case <-time.After(5 * time.Second):
-		writeJSON(w, []FileMsg{})
-	case <-r.Context().Done():
-		writeJSON(w, []FileMsg{})
-	}
+	writeJSON(w, yokla(r, &s.dosyaYoklama, s.file.Subscribe, s.file.Unsubscribe, func(FileMsg) bool { return true }))
 }
 
 func (s *Server) getConsentPoll(w http.ResponseWriter, r *http.Request) {
@@ -1720,16 +1715,12 @@ func (s *Server) getConsentPoll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, []FileConsentReq{})
 		return
 	}
-	ch := s.file.SubscribeConsent()
-	defer s.file.UnsubscribeConsent(ch)
-	select {
-	case req := <-ch:
-		writeJSON(w, []FileConsentReq{req})
-	case <-time.After(5 * time.Second):
-		writeJSON(w, []FileConsentReq{})
-	case <-r.Context().Done():
-		writeJSON(w, []FileConsentReq{})
+	// Süresi dolmuş ya da başka bir eklentinin yanıtladığı istek gösterilmez.
+	bekliyor := func(FileConsentReq) bool { return true }
+	if b, ok := s.file.(interface{ ConsentPending(string) bool }); ok {
+		bekliyor = func(q FileConsentReq) bool { return b.ConsentPending(q.TransferID) }
 	}
+	writeJSON(w, yokla(r, &s.onayYoklama, s.file.SubscribeConsent, s.file.UnsubscribeConsent, bekliyor))
 }
 
 func (s *Server) postConsent(w http.ResponseWriter, r *http.Request) {

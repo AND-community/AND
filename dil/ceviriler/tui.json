@@ -8104,5 +8104,33 @@
     "es": "Prueba con otro término de búsqueda o filtro.",
     "fr": "Essayez un autre terme de recherche ou filtre.",
     "ru": "Попробуйте другой запрос или фильтр."
+  },
+  "karşı taraf dosyayı kabul etmedi": {
+    "en": "the other side did not accept the file",
+    "de": "die Gegenseite hat die Datei nicht angenommen",
+    "es": "la otra parte no aceptó el archivo",
+    "fr": "l'autre partie n'a pas accepté le fichier",
+    "ru": "другая сторона не приняла файл"
+  },
+  "karşı tarafa yalnızca röle üzerinden ulaşılıyor ve dosya rölenin veri sınırını aşıyor; doğrudan bağlantı kurulunca yeniden dene": {
+    "en": "the other side can only be reached through a relay and the file exceeds the relay's data limit; try again once there is a direct connection",
+    "de": "die Gegenseite ist nur über ein Relay erreichbar und die Datei überschreitet dessen Datenlimit; versuche es erneut, sobald eine direkte Verbindung besteht",
+    "es": "solo se puede llegar a la otra parte a través de un relé y el archivo supera su límite de datos; inténtalo de nuevo cuando haya una conexión directa",
+    "fr": "l'autre partie n'est joignable que par un relais et le fichier dépasse sa limite de données ; réessayez une fois la connexion directe établie",
+    "ru": "другая сторона доступна только через ретранслятор, а файл превышает его лимит данных; повторите попытку, когда появится прямое соединение"
+  },
+  "dosya gönderilirken değişti; yeniden gönder": {
+    "en": "the file changed while it was being sent; send it again",
+    "de": "die Datei wurde während des Sendens geändert; sende sie erneut",
+    "es": "el archivo cambió mientras se enviaba; envíalo de nuevo",
+    "fr": "le fichier a changé pendant l'envoi ; renvoyez-le",
+    "ru": "файл изменился во время отправки; отправьте его ещё раз"
+  },
+  "karşı taraf dosyayı kaydettiğini doğrulamadı": {
+    "en": "the other side did not confirm that it saved the file",
+    "de": "die Gegenseite hat das Speichern der Datei nicht bestätigt",
+    "es": "la otra parte no confirmó que guardó el archivo",
+    "fr": "l'autre partie n'a pas confirmé l'enregistrement du fichier",
+    "ru": "другая сторона не подтвердила сохранение файла"
   }
 }

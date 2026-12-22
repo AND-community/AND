@@ -101,6 +101,17 @@ func yerineTasi(gecici, yol string) error {
 	return err
 }
 
+// Tasi, eski'yi yeni'nin yerine koyar (yeni varsa değiştirilir) ve taşımayı
+// diske işler; Windows'ta geçici erişim hatalarında yeniden dener. İçeriğin
+// diske işlenmesi (fsync) çağırana aittir.
+func Tasi(eski, yeni string) error {
+	if err := yerineTasi(eski, yeni); err != nil {
+		return err
+	}
+	dizinEsitle(filepath.Dir(yeni))
+	return nil
+}
+
 // dizinEsitle, yeniden adlandırmanın kendisini de diske işler (Unix'te
 // dizin kaydı ayrıca fsync ister; Windows'ta gerekmez ve desteklenmez).
 func dizinEsitle(dizin string) {

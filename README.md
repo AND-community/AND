@@ -152,6 +152,12 @@ Target peer  →  /and/file/2.0.0 stream handler  →  wait for consent (30 s)
                Chunked transfer → disk → notification via GET /api/v1/file/poll
 ```
 
+- A send counts as successful only after the receiver has written the file to disk.
+- An interrupted transfer resumes where it stopped, as long as the file has not changed. Partial
+  transfers wait in `dosyalar/.yarim` and are deleted after 14 days without progress.
+- Relays let only a small amount of data through per connection (128 KiB by default). A larger file
+  needs a direct connection: AND tries to open one, and otherwise says so without asking the receiver.
+
 ### History sync
 
 GossipSub reaches only the peers that are connected at that moment. AND collects the topics, chat

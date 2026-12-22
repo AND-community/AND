@@ -185,6 +185,7 @@ type yetki struct {
 	eklenti string // anahtarın verildiği eklenti; "" ise AND'ın kendisi ya da harici araç
 	tam     bool   // her uç noktaya erişir
 	izinler map[string]bool
+	kimlik  [sha256.Size]byte // anahtarın özeti; anahtarsız erişimde sıfır
 }
 
 func (y yetki) izinli(izin string) bool {
@@ -215,7 +216,8 @@ func (s *Server) yetkiKaydet(anahtar string, y yetki) {
 	if s.yetkiler == nil {
 		s.yetkiler = map[[sha256.Size]byte]yetki{}
 	}
-	s.yetkiler[anahtarOzeti(anahtar)] = y
+	y.kimlik = anahtarOzeti(anahtar)
+	s.yetkiler[y.kimlik] = y
 }
 
 func (s *Server) yetkiBul(anahtar string) (yetki, bool) {
@@ -249,6 +251,10 @@ func (s *Server) EklentiAnahtari(eklenti string, izinler []string) (anahtar stri
 			s.yetkiMu.Lock()
 			delete(s.yetkiler, oz)
 			s.yetkiMu.Unlock()
+			if s.file != nil {
+				s.dosyaYoklama.bitir(oz, s.file.Unsubscribe)
+				s.onayYoklama.bitir(oz, s.file.UnsubscribeConsent)
+			}
 		})
 	}, nil
 }

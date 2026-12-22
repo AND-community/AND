@@ -6,13 +6,14 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,8 +21,8 @@ import (
 	libp2pnet "github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/client"
 
-	"github.com/lucian95511/and/internal/dosya"
 	"github.com/lucian95511/and/internal/guvenli"
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
@@ -39,18 +40,28 @@ import (
 //	        ◄──────────────  ACK
 //	  CHUNK ──────────────►  (repeats; receiver writes each chunk to disk)
 //	        ◄──────────────  ACK
-//	  DONE  ──────────────►  (receiver renames .part → final file)
+//	  DONE  ──────────────►  (receiver syncs, then moves .part → final file)
+//	        ◄──────────────  stream closed (saved) or reset (not saved)
 //
 // On reconnect, receiver loads its state file and sends RESUME with the
 // next missing chunk; sender seeks to that offset and continues.
 //
-// Peak memory = one chunk buffer (512 KB) regardless of file size.
+// The receiver answers a declined transfer by closing the stream instead of
+// sending RESUME.
 
 const (
 	chunkBytes     = 512 * 1024       // 512 KB per chunk — low memory, fine-grained resume
 	chunkTimeout   = 60 * time.Second // per-operation deadline; extended before each read/write
 	pipelineWindow = 4                // 4 × 512 KB = 2 MB in flight for high-latency/relay links
-	stateSaveEvery = 2 * time.Second  // throttle .state atomic rewrites during active transfer
+	stateSaveEvery = 2 * time.Second  // throttle fsync + .state rewrites during active transfer
+
+	// doneTimeout, gönderenin "bitti"den sonra alıcının dosyayı diske işleyip
+	// akışı kapatmasını beklediği süredir; büyük bir dosyanın fsync'i yavaş
+	// bir diskte parça süresinden uzun sürebilir.
+	doneTimeout = 3 * time.Minute
+	// dogrudanSuresi, dosya röleye sığmadığında alıcıya doğrudan bağlanma
+	// denemesinin en uzun süresidir.
+	dogrudanSuresi = 10 * time.Second
 
 	msgINIT   uint8 = 0x01
 	msgRESUME uint8 = 0x02
@@ -67,7 +78,9 @@ type Broker struct {
 	subs             []chan pluginapi.FileMsg
 	consentSubs      []chan pluginapi.FileConsentReq
 	consentObservers []chan pluginapi.FileConsentReq
-	consentPend      map[string]chan bool // transferID → response channel
+	consentPend      map[string]*bekleyenOnay // onay kimliği → bekleyen aktarım
+	redler           map[string]time.Time     // gönderen+aktarım → son red (bkz. redHatirlama)
+	aktif            map[string]*aktifAktarim // yerel kimlik → parçaları yazan akış
 	pendingFiles     []pluginapi.FileMsg
 	lastFileSub      time.Time
 	lastConsentSub   time.Time
@@ -90,19 +103,6 @@ func (b *Broker) authorBanned(pid peer.ID) bool {
 	return mod != nil && mod.IsBanned(pid)
 }
 
-// recvState persists receive progress across reconnects.
-type recvState struct {
-	TransferID  string `json:"transfer_id"`
-	Filename    string `json:"filename"`
-	TotalSize   int64  `json:"total_size"`
-	ChunkSize   uint32 `json:"chunk_size"`
-	TotalChunks uint32 `json:"total_chunks"`
-	NextChunk   uint32 `json:"next_chunk"`
-	PartPath    string `json:"part_path"`
-	SenderName  string `json:"sender_name"`
-	ReceivedAt  int64  `json:"received_at_nano"`
-}
-
 func New(node *network.Node, saveDir string) *Broker {
 	var rate uint64
 	if s := os.Getenv("AND_FILE_RATE_KBPS"); s != "" {
@@ -110,7 +110,9 @@ func New(node *network.Node, saveDir string) *Broker {
 			rate = v
 		}
 	}
-	b := &Broker{node: node, saveDir: saveDir, rateKBPS: rate, consentPend: make(map[string]chan bool)}
+	b := &Broker{node: node, saveDir: saveDir, rateKBPS: rate,
+		consentPend: map[string]*bekleyenOnay{}, redler: map[string]time.Time{}, aktif: map[string]*aktifAktarim{}}
+	b.eskiYarimlariSil(time.Now())
 	node.Host.SetStreamHandler(pluginapi.FileProtocol, b.handleStream)
 	return b
 }
@@ -168,7 +170,7 @@ func (b *Broker) deliver(msg pluginapi.FileMsg) {
 }
 
 func (b *Broker) SubscribeConsent() chan pluginapi.FileConsentReq {
-	ch := make(chan pluginapi.FileConsentReq, 4)
+	ch := make(chan pluginapi.FileConsentReq, onayKanalBoyu)
 	b.mu.Lock()
 	b.lastConsentSub = time.Now()
 	b.consentSubs = append(b.consentSubs, ch)
@@ -192,7 +194,7 @@ func (b *Broker) UnsubscribeConsent(ch chan pluginapi.FileConsentReq) {
 // SubscribeConsentObserver, gelen dosya onay isteklerini yalnızca bildirim
 // amaçlı izler; onay verebilecek etkin bir eklenti olarak sayılmaz.
 func (b *Broker) SubscribeConsentObserver() chan pluginapi.FileConsentReq {
-	ch := make(chan pluginapi.FileConsentReq, 4)
+	ch := make(chan pluginapi.FileConsentReq, onayKanalBoyu)
 	b.mu.Lock()
 	b.consentObservers = append(b.consentObservers, ch)
 	b.mu.Unlock()
@@ -211,43 +213,13 @@ func (b *Broker) UnsubscribeConsentObserver(ch chan pluginapi.FileConsentReq) {
 	}
 }
 
-func (b *Broker) RespondConsent(transferID string, accept bool) {
-	b.mu.Lock()
-	ch, ok := b.consentPend[transferID]
-	if ok {
-		delete(b.consentPend, transferID)
-	}
-	b.mu.Unlock()
-	if ok {
-		select {
-		case ch <- accept:
-		default:
-		}
-	}
-}
-
-func (b *Broker) deliverConsent(req pluginapi.FileConsentReq) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for _, ch := range b.consentSubs {
-		select {
-		case ch <- req:
-		default:
-		}
-	}
-	for _, ch := range b.consentObservers {
-		select {
-		case ch <- req:
-		default:
-		}
-	}
-}
-
-// SendFile streams localPath to peerIDStr in 512 KB chunks.
-// Each chunk is confirmed with an ACK before the next is sent — this
-// prevents overwhelming slow receivers and limits memory to one chunk.
-// If the transfer was interrupted, the receiver reports how many chunks
-// it already has and the sender resumes from that offset automatically.
+// SendFile streams localPath to peerIDStr in 512 KB chunks, a few of which
+// are in flight at a time; each one is acknowledged by the receiver. If the
+// transfer was interrupted, the receiver reports how many chunks it already
+// has and the sender resumes from that offset automatically.
+//
+// nil, alıcının dosyayı diske kaydettiği anlamına gelir. ctx iptal edilince
+// gönderim hangi aşamada olursa olsun durur.
 func (b *Broker) SendFile(ctx context.Context, peerIDStr, senderName, localPath string) error {
 	f, err := os.Open(localPath)
 	if err != nil {
@@ -274,7 +246,7 @@ func (b *Broker) SendFile(ctx context.Context, peerIDStr, senderName, localPath 
 	}
 
 	filename := filepath.Base(localPath)
-	tid := makeTransferID(senderName, filename, size)
+	tid := makeTransferID(senderName, filename, size, info.ModTime())
 	totalChunks := uint32((size + int64(chunkBytes) - 1) / int64(chunkBytes))
 
 	stream, nextChunk, err := b.aktarimiBaslat(ctx, pid, tid, filename, size, totalChunks)
@@ -282,179 +254,265 @@ func (b *Broker) SendFile(ctx context.Context, peerIDStr, senderName, localPath 
 		return err
 	}
 	defer stream.Close()
-	if nextChunk >= totalChunks {
-		return nil // karşı tarafda dosya zaten tam
-	}
+	defer iptaldeSifirla(ctx, stream)()
 
-	if nextChunk > 0 {
-		if _, err := f.Seek(int64(nextChunk)*int64(chunkBytes), io.SeekStart); err != nil {
-			return fmt.Errorf("dosya konumu ayarlanamadı: %w", err)
+	err = b.parcalariGonder(ctx, stream, f, nextChunk, totalChunks)
+	if err == nil {
+		// Okuma sırasında değişen bir dosyanın parçaları birbirini tutmaz:
+		// alıcı onu tamamlamamalı.
+		if son, serr := f.Stat(); serr != nil || son.Size() != size || !son.ModTime().Equal(info.ModTime()) {
+			err = ErrDosyaDegisti
+		} else {
+			err = bitir(stream)
 		}
 	}
+	if err != nil {
+		_ = stream.Reset()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return err
+}
 
-	// ── CHUNKs ────────────────────────────────────────────────────────────
+// iptaldeSifirla, ctx iptal edilince akışı sıfırlar: bloklanmış okuma ve
+// yazmalar hemen döner. Dönen işlev izlemeyi bırakır.
+func iptaldeSifirla(ctx context.Context, s libp2pnet.Stream) func() {
+	birak := context.AfterFunc(ctx, func() { _ = s.Reset() })
+	return func() { birak() }
+}
+
+// parcalariGonder, next'ten başlayarak kalan parçaları gönderir ve hepsinin
+// onayını bekler.
+func (b *Broker) parcalariGonder(ctx context.Context, stream libp2pnet.Stream, f *os.File, next, total uint32) error {
+	if next > total {
+		return fmt.Errorf("geçersiz devam noktası: %d/%d", next, total)
+	}
+	if next == total {
+		return nil // alıcıda bütün parçalar var, yalnızca "bitti" eksik
+	}
+	if _, err := f.Seek(int64(next)*int64(chunkBytes), io.SeekStart); err != nil {
+		return fmt.Errorf("dosya konumu ayarlanamadı: %w", err)
+	}
+
 	// Frame buffer holds the 9-byte CHUNK header + payload so each chunk is
 	// read and written in a single allocation-free syscall pair.
 	frame := make([]byte, 9+chunkBytes)
 	frame[0] = msgCHUNK
-	writeChunkFrame := func(i uint32, n int) error {
+	parcaGonder := func(i uint32) (int, error) {
+		n, err := io.ReadFull(f, frame[9:])
+		if err != nil && (err != io.ErrUnexpectedEOF || i != total-1) {
+			return 0, fmt.Errorf("dosya okunamadı (parça %d): %w", i, err)
+		}
 		binary.BigEndian.PutUint32(frame[1:5], i)
 		binary.BigEndian.PutUint32(frame[5:9], uint32(n))
 		touchWrite(stream)
-		_, err := stream.Write(frame[:9+n])
-		return err
+		if _, err := stream.Write(frame[:9+n]); err != nil {
+			return 0, fmt.Errorf("CHUNK yazılamadı (parça %d): %w", i, err)
+		}
+		return n, nil
+	}
+	onayBekle := func(i uint32) error {
+		touchRead(stream)
+		acked, err := readACK(stream)
+		if err != nil {
+			return fmt.Errorf("ACK okunamadı (parça %d): %w", i, err)
+		}
+		if acked != i {
+			return fmt.Errorf("yanlış ACK: beklenen %d, alınan %d", i, acked)
+		}
+		return nil
 	}
 
-	if b.rateKBPS == 0 && totalChunks-nextChunk > 1 {
-		sem := make(chan struct{}, pipelineWindow)
-		ackErr := make(chan error, 1)
-		go func() {
-			for expected := nextChunk; expected < totalChunks; expected++ {
-				touchRead(stream)
-				acked, err := readACK(stream)
-				if err != nil {
-					ackErr <- fmt.Errorf("ACK okunamadı (parça %d): %w", expected, err)
-					return
-				}
-				if acked != expected {
-					ackErr <- fmt.Errorf("yanlış ACK: beklenen %d, alınan %d", expected, acked)
-					return
-				}
-				<-sem
-			}
-			ackErr <- nil
-		}()
-
-		for i := nextChunk; i < totalChunks; i++ {
-			n, err := io.ReadFull(f, frame[9:9+chunkBytes])
-			if err != nil && err != io.ErrUnexpectedEOF {
-				_ = stream.Reset()
-				<-ackErr
-				return fmt.Errorf("dosya okunamadı (parça %d): %w", i, err)
-			}
-			select {
-			case sem <- struct{}{}:
-			case err := <-ackErr:
+	if b.rateKBPS > 0 {
+		for i := next; i < total; i++ {
+			basla := time.Now()
+			n, err := parcaGonder(i)
+			if err != nil {
 				return err
-			case <-ctx.Done():
-				_ = stream.Reset()
-				<-ackErr
-				return ctx.Err()
 			}
-			if err := writeChunkFrame(i, n); err != nil {
-				_ = stream.Reset()
-				<-ackErr
-				return fmt.Errorf("CHUNK yazılamadı (parça %d): %w", i, err)
+			if err := onayBekle(i); err != nil {
+				return err
 			}
+			b.throttle(ctx, n, basla)
 		}
-		if err := <-ackErr; err != nil {
+		return nil
+	}
+
+	yolda := make(chan struct{}, pipelineWindow)
+	onaylar := make(chan error, 1)
+	go func() {
+		for i := next; i < total; i++ {
+			if err := onayBekle(i); err != nil {
+				_ = stream.Reset() // yazma beklemede kalmasın
+				onaylar <- err
+				return
+			}
+			<-yolda
+		}
+		onaylar <- nil
+	}()
+	for i := next; i < total; i++ {
+		select {
+		case yolda <- struct{}{}:
+		case err := <-onaylar:
 			return err
 		}
-	} else {
-		for i := nextChunk; i < totalChunks; i++ {
-			chunkStart := time.Now()
-
-			n, err := io.ReadFull(f, frame[9:9+chunkBytes])
-			if err != nil && err != io.ErrUnexpectedEOF {
-				return fmt.Errorf("dosya okunamadı (parça %d): %w", i, err)
-			}
-
-			if err := writeChunkFrame(i, n); err != nil {
-				return fmt.Errorf("CHUNK yazılamadı (parça %d): %w", i, err)
-			}
-
-			touchRead(stream)
-			acked, err := readACK(stream)
-			if err != nil {
-				return fmt.Errorf("ACK okunamadı (parça %d): %w", i, err)
-			}
-			if acked != i {
-				return fmt.Errorf("yanlış ACK: beklenen %d, alınan %d", i, acked)
-			}
-
-			b.throttle(stream, n, chunkStart)
+		if _, err := parcaGonder(i); err != nil {
+			_ = stream.Reset()
+			<-onaylar
+			return err
 		}
 	}
+	return <-onaylar
+}
 
-	// ── DONE ──────────────────────────────────────────────────────────────
-	touchWrite(stream)
-	return writeDONE(stream)
+// bitir, "bitti" iletisini gönderir ve alıcının dosyayı kaydetmesini bekler:
+// alıcı kaydedince akışı kapatır, kaydedemezse sıfırlar. Eski alıcılar iki
+// durumda da kapatır.
+func bitir(s libp2pnet.Stream) error {
+	touchWrite(s)
+	if err := writeDONE(s); err != nil {
+		return fmt.Errorf("%w: %w", ErrDogrulanmadi, err)
+	}
+	_ = s.CloseWrite()
+	_ = s.SetReadDeadline(time.Now().Add(doneTimeout))
+	switch _, err := readByte(s); {
+	case errors.Is(err, io.EOF):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%w: %w", ErrDogrulanmadi, err)
+	default:
+		return ErrDogrulanmadi
+	}
 }
 
 // aktarimiBaslat, pid'le bir aktarım akışı açar, INIT yazar ve RESUME'u
 // okur; akışı ve alıcının istediği ilk parçayı döndürür.
 //
 // Aynı hesap birden çok cihazda açık olabilir (Peer ID kimlik anahtarından
-// türer): pid'e birden çok doğrudan bağlantı varsa dosyayı kabul eden ilk
-// cihaz seçilir. Onayı gösterecek eklentisi olmayan (ör. DeltaX'siz bir
-// telefon) ya da aktarımı reddeden cihaz akışı RESUME göndermeden kapatır;
-// o zaman sıradaki bağlantı denenir. Eskiden libp2p'nin seçtiği tek
-// bağlantı reddeden cihaza gidince aktarım hiç ulaşmıyordu.
+// türer): pid'e birden çok bağlantı varsa dosyayı kabul eden ilk cihaz
+// seçilir. Onayı gösterecek eklentisi olmayan (ör. DeltaX'siz bir telefon)
+// ya da aktarımı reddeden cihaz akışı RESUME göndermeden kapatır; o zaman
+// sıradaki bağlantı denenir. Yanıt vermiş bir bağlantı yeniden denenmez:
+// kullanıcı reddettiği dosyayı ikinci kez görürdü.
+//
+// Önce doğrudan bağlantılar, sonra dosya sığıyorsa röle bağlantıları
+// denenir. Hiçbirinden yanıt alınamazsa eş bir kez yeniden çevrilir.
 func (b *Broker) aktarimiBaslat(ctx context.Context, pid peer.ID, tid, filename string, size int64, totalChunks uint32) (libp2pnet.Stream, uint32, error) {
-	baslat := func(s libp2pnet.Stream) (uint32, error) {
-		// ── INIT ──────────────────────────────────────────────────────────
+	ctx = libp2pnet.WithAllowLimitedConn(ctx, "file-transfer")
+	baslat := func(c libp2pnet.Conn) (libp2pnet.Stream, uint32, error) {
+		s, err := network.BaglantidanAkisAc(ctx, c, protocol.ID(pluginapi.FileProtocol))
+		if err != nil {
+			return nil, 0, err
+		}
+		defer iptaldeSifirla(ctx, s)()
 		touch(s)
 		if err := writeINIT(s, tid, filename, size, chunkBytes, totalChunks, time.Now().UTC()); err != nil {
-			return 0, fmt.Errorf("INIT yazılamadı: %w", err)
+			_ = s.Reset()
+			return nil, 0, fmt.Errorf("INIT yazılamadı: %w", err)
 		}
-		// ── RESUME ────────────────────────────────────────────────────────
 		touch(s)
 		next, err := readRESUME(s)
 		if err != nil {
-			return 0, fmt.Errorf("RESUME okunamadı: %w", err)
+			_ = s.Reset()
+			if errors.Is(err, io.EOF) {
+				return nil, 0, ErrKabulEdilmedi
+			}
+			return nil, 0, fmt.Errorf("RESUME okunamadı: %w", err)
 		}
-		return next, nil
+		return s, next, nil
 	}
 
-	// Önce doğrudan bağlantılar denenir; yoksa ya da hepsi başarısız olursa
-	// röle (circuit relay) üzerinden aktarım denenir.
-	if baglantilar := b.node.AcikBaglantilar(pid, false); len(baglantilar) > 0 {
-		var sonHata error
+	var sonHata error
+	yanitladi := map[string]bool{}
+	for tur := range 3 {
+		sigmadi := false
+		baglantilar := b.node.AcikBaglantilar(pid, true)
+		slices.SortStableFunc(baglantilar, func(x, y libp2pnet.Conn) int {
+			return sinirliSirasi(x) - sinirliSirasi(y)
+		})
 		for _, c := range baglantilar {
-			s, err := network.BaglantidanAkisAc(ctx, c, protocol.ID(pluginapi.FileProtocol))
-			if err != nil {
-				sonHata = err
+			if yanitladi[c.ID()] {
 				continue
 			}
-			next, err := baslat(s)
+			if !roleyeSigar(c.Stat(), size) {
+				sigmadi = true
+				continue
+			}
+			s, next, err := baslat(c)
 			if err == nil {
 				return s, next, nil
 			}
-			_ = s.Reset()
-			sonHata = err
 			if ctx.Err() != nil {
-				return nil, 0, sonHata
-			}
-		}
-		// Doğrudan denemeler başarısız olduysa röle (limited) bağlantıyı da dene.
-		_ = sonHata
-	}
-
-	b.node.AdresleriHatirla(pid)
-	var stream libp2pnet.Stream
-	var err error
-	for attempt := range 2 {
-		if attempt > 0 {
-			select {
-			case <-ctx.Done():
 				return nil, 0, ctx.Err()
-			case <-time.After(1 * time.Second):
 			}
+			sonHata = err
+			yanitladi[c.ID()] = errors.Is(err, ErrKabulEdilmedi)
 		}
-		stream, err = b.node.Host.NewStream(libp2pnet.WithAllowLimitedConn(ctx, "file-transfer"), pid, pluginapi.FileProtocol)
-		if err == nil {
+		if errors.Is(sonHata, ErrKabulEdilmedi) {
+			return nil, 0, sonHata
+		}
+		if sigmadi {
+			sonHata = ErrRoleSiniri
+		}
+		if tur == 2 || (tur == 1 && !sigmadi) {
+			break
+		}
+		if err := b.baglan(ctx, pid, sigmadi); err != nil {
+			if ctx.Err() != nil {
+				return nil, 0, ctx.Err()
+			}
+			if !sigmadi {
+				sonHata = fmt.Errorf("peer'a bağlanılamadı: %w", err)
+			}
 			break
 		}
 	}
-	if err != nil {
-		return nil, 0, fmt.Errorf("peer'a bağlanılamadı: %w", err)
+	if sonHata == nil {
+		sonHata = fmt.Errorf("peer'a bağlanılamadı")
 	}
-	next, err := baslat(stream)
-	if err != nil {
-		_ = stream.Reset()
-		return nil, 0, err
+	return nil, 0, sonHata
+}
+
+// baglan, pid'e bağlantı kurar. dogrudan ise açık röle bağlantısına
+// bakılmaz, rölesiz bir bağlantı denenir.
+func (b *Broker) baglan(ctx context.Context, pid peer.ID, dogrudan bool) error {
+	if dogrudan {
+		dctx, iptal := context.WithTimeout(libp2pnet.WithForceDirectDial(ctx, "file-transfer"), dogrudanSuresi)
+		defer iptal()
+		return b.node.Host.Connect(dctx, peer.AddrInfo{ID: pid})
 	}
-	return stream, next, nil
+	b.node.AdresleriHatirla(pid)
+	err := b.node.Host.Connect(ctx, peer.AddrInfo{ID: pid})
+	if err == nil {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Second):
+	}
+	return b.node.Host.Connect(ctx, peer.AddrInfo{ID: pid})
+}
+
+func sinirliSirasi(c libp2pnet.Conn) int {
+	if c.Stat().Limited {
+		return 1
+	}
+	return 0
+}
+
+// roleyeSigar, size baytlık bir dosyanın bağlantıdan geçip geçemeyeceğidir.
+// Röleler bir bağlantıdan yön başına belli miktarda veri geçirir (libp2p'nin
+// varsayılanı 128 KiB) ve aşılınca bağlantıyı özel mesajlarla birlikte
+// keser. Çerçeveler, şifreleme ve el sıkışma için pay bırakılır.
+func roleyeSigar(st libp2pnet.ConnStats, size int64) bool {
+	sinir, ok := st.Extra[client.StatLimitData].(uint64)
+	if !st.Limited || !ok || sinir == 0 {
+		return true
+	}
+	return uint64(size)+uint64(size)/32+8<<10 <= sinir
 }
 
 func (b *Broker) handleStream(s libp2pnet.Stream) {
@@ -480,101 +538,72 @@ func (b *Broker) handleStream(s libp2pnet.Stream) {
 	if !validChunkLayout(totalSize, cs, totalChunks) {
 		return
 	}
-	senderName := s.Conn().RemotePeer().String()
+	gonderen := s.Conn().RemotePeer()
+	senderName := gonderen.String()
+	kimlik := yerelKimlik(gonderen, tid)
 
 	if err := os.MkdirAll(b.saveDir, 0o700); err != nil {
 		return
 	}
 
-	// Reject the transfer if the disk cannot fit the file plus a 512 MB safety buffer.
-	// freeBytesAt failure (e.g. unsupported FS) is ignored — we proceed optimistically.
+	// Reject the transfer if the disk cannot fit what is left of the file plus
+	// a 512 MB safety buffer. freeBytesAt failure (e.g. unsupported FS) is
+	// ignored — we proceed optimistically. Sürdürülen aktarımın diskteki
+	// parçaları zaten yer kaplıyor: yalnızca kalanı aranır.
 	const diskBuffer = 512 * 1024 * 1024
-	if free, err := freeBytesAt(b.saveDir); err == nil {
-		if free < uint64(totalSize)+diskBuffer {
-			return
-		}
+	kalan := totalSize
+	if st := b.kayitliDurum(kimlik, name, senderName, totalSize, cs, totalChunks); st != nil {
+		kalan = max(0, totalSize-int64(st.NextChunk)*int64(cs))
 	}
-
-	// ── Kullanıcı onayı ──────────────────────────────────────────────────────
-	// Onay isteği gönderilir ve yanıt beklenir (30 sn). Onayı gösterecek
-	// hiçbir eklenti dinlemiyorsa (hasSubs=false) dosya ASLA sessizce kabul
-	// edilmez — kimse onaylayamayacağı için transfer reddedilir; "dinleyen
-	// yoksa otomatik kabul" davranışı onaysız yazmaya izin veren bir güvenlik
-	// açığıydı.
-	b.mu.Lock()
-	hasSubs := len(b.consentSubs) > 0
-	yakinDinleyici := !b.lastConsentSub.IsZero() && time.Since(b.lastConsentSub) < 15*time.Second
-	b.mu.Unlock()
-	if !hasSubs && yakinDinleyici {
-		// Uzun yoklama (long-poll) istekleri arasındaki kısa boşlukta gelen
-		// aktarımı kaçırmamak için en fazla 2 saniye yeni dinleyiciyi bekle.
-		son := time.Now().Add(2 * time.Second)
-		for time.Now().Before(son) {
-			time.Sleep(25 * time.Millisecond)
-			b.mu.Lock()
-			hasSubs = len(b.consentSubs) > 0
-			b.mu.Unlock()
-			if hasSubs {
-				break
-			}
-		}
-	}
-	if !hasSubs {
-		return
-	}
-	ch := make(chan bool, 1)
-	b.mu.Lock()
-	b.consentPend[tid] = ch
-	b.mu.Unlock()
-
-	b.deliverConsent(pluginapi.FileConsentReq{
-		TransferID: tid,
-		SenderID:   senderName,
-		Filename:   name,
-		Size:       totalSize,
-	})
-
-	accepted := false
-	select {
-	case accepted = <-ch:
-	case <-time.After(30 * time.Second):
-	}
-	if !accepted {
-		b.mu.Lock()
-		delete(b.consentPend, tid)
-		b.mu.Unlock()
+	if free, err := freeBytesAt(b.saveDir); err == nil && free < uint64(kalan)+diskBuffer {
+		log.Printf("dosya aktarımı reddedildi: diskte %d bayt boş, gereken %d", free, uint64(kalan)+diskBuffer)
 		return
 	}
 
-	state, err := b.loadOrCreateState(tid, name, senderName, totalSize, cs, totalChunks, at)
+	if !b.onayIste(gonderen, tid, name, totalSize) {
+		return
+	}
+
+	birak, ok := b.aktarimiDevral(kimlik, func() { _ = s.Reset() })
+	if !ok {
+		return
+	}
+	defer birak()
+
+	state, err := b.loadOrCreateState(kimlik, name, senderName, totalSize, cs, totalChunks, at)
 	if err != nil {
+		log.Printf("dosya aktarımı başlatılamadı: %v", err)
+		return
+	}
+	partFile, err := os.OpenFile(b.partPath(kimlik), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		log.Printf("dosya aktarımı başlatılamadı: %v", err)
 		return
 	}
 
 	// ── RESUME ────────────────────────────────────────────────────────────
 	touch(s)
 	if err := writeRESUME(s, state.NextChunk); err != nil {
+		partFile.Close()
 		return
 	}
 
 	// ── Receive chunks ────────────────────────────────────────────────────
-	partFile, err := os.OpenFile(state.PartPath, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
+	complete := b.receiveChunks(s, state, partFile)
+	if cerr := partFile.Close(); !complete || cerr != nil {
+		// state + .part dosyası kaldı, sonraki bağlantıda devam eder. Akış
+		// kapatılmaz, sıfırlanır: temiz kapanış "kaydedildi" demektir.
+		_ = s.Reset()
 		return
-	}
-
-	finalPath, complete := b.receiveChunks(s, state, partFile)
-	partFile.Close()
-
-	if !complete {
-		return // bağlantı kesildi; state + .part dosyası kaldı, sonraki bağlantıda devam eder
 	}
 
 	// ── Finalize ──────────────────────────────────────────────────────────
-	if err := os.Rename(state.PartPath, finalPath); err != nil {
+	finalPath, err := b.tamamla(state)
+	if err != nil {
+		log.Printf("alınan dosya kaydedilemedi: %v", err)
+		_ = s.Reset()
 		return
 	}
-	b.deleteState(state.TransferID)
 	b.deliver(pluginapi.FileMsg{
 		From:       state.SenderName,
 		Filename:   name,
@@ -584,23 +613,23 @@ func (b *Broker) handleStream(s libp2pnet.Stream) {
 	})
 }
 
-// receiveChunks handles the CHUNK/ACK loop until DONE.
-// Returns (finalPath, true) on success, ("", false) on interrupted transfer.
-func (b *Broker) receiveChunks(s libp2pnet.Stream, state *recvState, f *os.File) (string, bool) {
+// receiveChunks handles the CHUNK/ACK loop until DONE. true, bütün
+// parçaların gelip diske işlendiği anlamına gelir.
+func (b *Broker) receiveChunks(s libp2pnet.Stream, state *recvState, f *os.File) bool {
 	cs := state.ChunkSize
 	buf := make([]byte, chunkBytes)
 	lastSave := time.Now()
 	dirty := false
 	defer func() {
 		if dirty {
-			b.saveState(state)
+			_ = b.ilerlemeyiKaydet(state, f)
 		}
 	}()
 	for {
 		touchRead(s)
 		mtype, err := readByte(s)
 		if err != nil {
-			return "", false
+			return false
 		}
 
 		switch mtype {
@@ -608,112 +637,43 @@ func (b *Broker) receiveChunks(s libp2pnet.Stream, state *recvState, f *os.File)
 			// Gönderen "bitti" dese de dosya ancak bütün parçalar geldiyse ve
 			// boyutu onaylanan boyuta eşitse tamamlanmış sayılır.
 			if state.NextChunk != state.TotalChunks {
-				return "", false
+				return false
 			}
 			if info, err := f.Stat(); err != nil || info.Size() != state.TotalSize {
-				return "", false
+				return false
 			}
-			dirty = false
-			return b.uniquePath(state.Filename), true
+			return f.Sync() == nil
 
 		case msgCHUNK:
 			idx, data, err := readCHUNKBodyInto(s, buf)
 			if err != nil || idx != state.NextChunk || !chunkFits(state, idx, uint32(len(data))) {
-				return "", false
+				return false
 			}
 
 			offset := int64(idx) * int64(cs)
 			if _, err := f.WriteAt(data, offset); err != nil {
-				return "", false
+				return false
 			}
 
 			state.NextChunk = idx + 1
 			dirty = true
 			if time.Since(lastSave) >= stateSaveEvery {
-				b.saveState(state)
+				if err := b.ilerlemeyiKaydet(state, f); err != nil {
+					return false
+				}
 				lastSave = time.Now()
 				dirty = false
 			}
 
 			touchWrite(s)
 			if err := writeACK(s, idx); err != nil {
-				return "", false
+				return false
 			}
 
 		default:
-			return "", false
+			return false
 		}
 	}
-}
-
-// ── State management ──────────────────────────────────────────────────────────
-
-func (b *Broker) statePath(tid string) string {
-	return filepath.Join(b.saveDir, tid+".state")
-}
-
-func (b *Broker) loadOrCreateState(tid, filename, senderName string, totalSize int64, cs, totalChunks uint32, at time.Time) (*recvState, error) {
-	path := b.statePath(tid)
-	if raw, err := os.ReadFile(path); err == nil {
-		var st recvState
-		// Yalnızca AYNI gönderenin AYNI aktarımı kaldığı yerden sürdürülür
-		// (bkz. recvState.matches).
-		if json.Unmarshal(raw, &st) == nil && st.NextChunk > 0 && st.NextChunk <= st.TotalChunks &&
-			st.matches(filename, senderName, totalSize, cs, totalChunks) {
-			// Validate: .part dosyası en az yazılmış kadar büyük olmalı
-			if info, err := os.Stat(st.PartPath); err == nil {
-				expected := int64(st.NextChunk) * int64(st.ChunkSize)
-				if info.Size() >= expected {
-					return &st, nil // geçerli devam noktası
-				}
-			}
-			// Tutarsız durum — sıfırdan başla
-			_ = os.Remove(st.PartPath)
-		}
-	}
-
-	st := &recvState{
-		TransferID:  tid,
-		Filename:    filename,
-		TotalSize:   totalSize,
-		ChunkSize:   cs,
-		TotalChunks: totalChunks,
-		NextChunk:   0,
-		PartPath:    filepath.Join(b.saveDir, tid+".part"),
-		SenderName:  senderName,
-		ReceivedAt:  at.UnixNano(),
-	}
-	// Sıfırdan başlanıyor: aynı kimlikle kalmış eski (başka bir aktarıma ait
-	// olabilecek) bir .part dosyası silinir — üzerine yazılsaydı, eski dosya
-	// daha uzunsa sonunda artık baytlar kalırdı.
-	_ = os.Remove(st.PartPath)
-	b.saveState(st)
-	return st, nil
-}
-
-func (b *Broker) saveState(st *recvState) {
-	raw, _ := json.Marshal(st)
-	_ = dosya.HizliAtomikYaz(b.statePath(st.TransferID), raw, 0o600)
-}
-
-func (b *Broker) deleteState(tid string) {
-	_ = os.Remove(b.statePath(tid))
-}
-
-func (b *Broker) uniquePath(filename string) string {
-	dest := filepath.Join(b.saveDir, filename)
-	if _, err := os.Stat(dest); os.IsNotExist(err) {
-		return dest
-	}
-	ext := filepath.Ext(filename)
-	base := strings.TrimSuffix(filename, ext)
-	for i := 1; i < 1000; i++ {
-		candidate := filepath.Join(b.saveDir, fmt.Sprintf("%s_%d%s", base, i, ext))
-		if _, err := os.Stat(candidate); os.IsNotExist(err) {
-			return candidate
-		}
-	}
-	return filepath.Join(b.saveDir, fmt.Sprintf("%s_%d%s", base, time.Now().UnixNano(), ext))
 }
 
 // ── Protocol helpers ──────────────────────────────────────────────────────────
@@ -734,26 +694,27 @@ func touchWrite(s libp2pnet.Stream) {
 
 // throttle sleeps after a chunk so the transfer stays within rateKBPS.
 // Sleep is capped at 55 s so the receiver's 60 s deadline is never exceeded;
-// touch is called after the sleep to extend the deadline for the next chunk.
-func (b *Broker) throttle(s libp2pnet.Stream, n int, chunkStart time.Time) {
-	if b.rateKBPS == 0 {
+// it ends early when ctx is cancelled.
+func (b *Broker) throttle(ctx context.Context, n int, chunkStart time.Time) {
+	expected := time.Duration(float64(n) / float64(b.rateKBPS*1024) * float64(time.Second))
+	sleep := min(expected-time.Since(chunkStart), 55*time.Second)
+	if sleep <= 0 {
 		return
 	}
-	expected := time.Duration(float64(n) / float64(b.rateKBPS*1024) * float64(time.Second))
-	if sleep := expected - time.Since(chunkStart); sleep > 0 {
-		if sleep > 55*time.Second {
-			sleep = 55 * time.Second
-		}
-		time.Sleep(sleep)
-		touch(s)
+	select {
+	case <-ctx.Done():
+	case <-time.After(sleep):
 	}
 }
 
-// makeTransferID produces a deterministic 32-char hex ID from sender+filename+size.
-// The same file sent by the same sender always gets the same ID, which lets
-// the receiver automatically resume without out-of-band coordination.
-func makeTransferID(senderName, filename string, size int64) string {
-	h := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%d", senderName, filename, size)))
+// makeTransferID produces a deterministic 32-char hex ID from sender, filename,
+// size and modification time. The same file sent by the same sender always
+// gets the same ID, which lets the receiver automatically resume without
+// out-of-band coordination. Değişiklik zamanı da katılır: boyutu aynı kalan
+// ama içeriği değişen bir dosya, eski içeriğin yarım kalan aktarımını
+// sürdürmemeli.
+func makeTransferID(senderName, filename string, size int64, degisim time.Time) string {
+	h := sha256.Sum256(fmt.Appendf(nil, "%s|%s|%d|%d", senderName, filename, size, degisim.UnixNano()))
 	return hex.EncodeToString(h[:16])
 }
 

@@ -352,6 +352,12 @@ The `poll` endpoints are long polls that wait up to 5 seconds and only return wh
 request is open; use `dm/history?from=<last id>` so nothing is missed. Endpoints that publish content are
 rate limited locally (`pluginapi/ratelimit.go`); at human pace you never notice.
 
+The file endpoints differ: `file/poll` and `file/consent-poll` also keep what arrives between two of your
+polls (for up to 45 seconds) and return one item per response; poll again right away to get the next one.
+Consent requests that were already answered or whose 30 seconds ran out are not returned. `transfer_id` is
+only for answering that request and changes every time; don't use it to recognise a file. When `SendFile`
+returns without an error, the receiver has written the file to disk.
+
 ### Own devices
 
 An AND identity is one peer on the network: the user's computer and phone share the same Peer ID, and

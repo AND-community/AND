@@ -152,6 +152,12 @@ Hedef peer  →  /and/file/2.0.0 stream handler  →  consent isteği bekle (30 
                Parçalı aktarım → disk → GET /api/v1/file/poll ile bildirim
 ```
 
+- Gönderim ancak alıcı dosyayı diske yazınca başarılı sayılır.
+- Kesilen aktarım, dosya değişmediyse kaldığı yerden sürer. Yarım aktarımlar `dosyalar/.yarim` altında
+  bekler ve 14 gün ilerlemezse silinir.
+- Röleler bir bağlantıdan az miktarda veri geçirir (varsayılan 128 KiB). Daha büyük bir dosya doğrudan
+  bağlantı ister: AND bunu kurmayı dener, kuramazsa alıcıya sormadan durumu bildirir.
+
 ### Geçmiş senkronizasyonu
 
 GossipSub yalnızca o an bağlı olanlara ulaşır. Çevrimdışıyken yayınlanan konuları, sohbet

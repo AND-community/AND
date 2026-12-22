@@ -147,8 +147,15 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
   boşluklar silinir, aygıt adları (`CON`, `NUL`, `COM1`…) öneklenir.
 - Parça düzeni doğrulanır: parça boyutu ve sayısı bildirilen toplam boyutla tutarlı olmalıdır; hiçbir parça
   onaylanan boyutun ötesine yazılamaz ve dosya ancak bütün parçalar gelip boyutu tuttuğunda tamamlanır.
+- Onay tek bir aktarım içindir: eklentiye verilen onay kimliğini gönderen değil alıcıdaki AND rastgele üretir.
+  Aynı aktarım kimliğiyle ikinci bir dosya başlatan bir eş, birincisi için verilen onayı kullanamaz. Bir eşin
+  aynı anda en fazla 16 bekleyen isteği olabilir ve reddedilen aktarım 5 saniye boyunca yeniden sorulmaz.
 - Yarım kalmış bir aktarım yalnızca aynı gönderen tarafından, aynı ad ve boyutla sürdürülebilir — başka bir
-  eş, bir başkasının yarım aktarımını kendi verisiyle tamamlayamaz.
+  eş, bir başkasının yarım aktarımını kendi verisiyle tamamlayamaz. Yarım parçalar ve devam kayıtları alınan
+  dosyalardan ayrı, `dosyalar/.yarim` altında durur ve yazılacak yol kayıttan okunmaz: adını gönderenin seçtiği
+  bir dosya (ör. `….state`) devam kaydı yerine geçip aktarımı başka bir yola yönlendiremez.
+- Devam noktası ancak o noktaya kadarki veri diske işlendikten sonra yazılır; elektrik kesintisinden sonra
+  sürdürülen aktarım eksik bir parçayı tamam saymaz.
 
 ### Terminal güvenliği
 

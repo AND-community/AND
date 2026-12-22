@@ -15,7 +15,7 @@ import (
 func TestChunkedTransfer(t *testing.T) {
 	// Create a test file with known content (1 MB = 2 chunks of 512 KB)
 	content := bytes.Repeat([]byte("test"), 256*1024) // 1 MB
-	tid := makeTransferID("alice", "file.bin", int64(len(content)))
+	tid := makeTransferID("alice", "file.bin", int64(len(content)), time.Time{})
 
 	// Test encoding/decoding INIT
 	var buf bytes.Buffer
@@ -69,13 +69,15 @@ func TestResumeState(t *testing.T) {
 		ChunkSize:   512 * 1024,
 		TotalChunks: 1953,
 		NextChunk:   1,
-		PartPath:    tmpDir + "/video.mp4.part",
 		SenderName:  "alice",
 		ReceivedAt:  time.Now().UnixNano(),
 	}
 
 	// Create a .part file large enough to pass size validation (NextChunk * ChunkSize bytes).
-	if err := os.WriteFile(st.PartPath, make([]byte, int64(st.NextChunk)*int64(st.ChunkSize)), 0o600); err != nil {
+	if err := os.MkdirAll(broker.yarimDizini(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(broker.partPath(tid), make([]byte, int64(st.NextChunk)*int64(st.ChunkSize)), 0o600); err != nil {
 		t.Fatalf("create part file: %v", err)
 	}
 
@@ -114,13 +116,19 @@ func TestUniquePathHandling(t *testing.T) {
 	broker := &Broker{saveDir: tmpDir}
 
 	// Create first file
-	path1 := broker.uniquePath("test.txt")
+	path1, err := broker.uniquePath("test.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path1, []byte("first"), 0o600); err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}
 
 	// Request path for same filename — should get _1 suffix
-	path2 := broker.uniquePath("test.txt")
+	path2, err := broker.uniquePath("test.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if path2 == path1 {
 		t.Fatal("uniquePath returned same path for existing file")
 	}
@@ -131,7 +139,10 @@ func TestUniquePathHandling(t *testing.T) {
 	}
 
 	// Request again — should get _2 suffix
-	path3 := broker.uniquePath("test.txt")
+	path3, err := broker.uniquePath("test.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if path3 == path1 || path3 == path2 {
 		t.Fatal("uniquePath returned duplicate path")
 	}
@@ -152,10 +163,10 @@ func TestUniquePathHandling(t *testing.T) {
 // TestTransferIDDeterminism verifies that same file from same sender always
 // gets the same transfer ID (enables auto-resume without state server).
 func TestTransferIDDeterminism(t *testing.T) {
-	id1 := makeTransferID("alice", "file.zip", 1000000)
-	id2 := makeTransferID("alice", "file.zip", 1000000)
-	id3 := makeTransferID("alice", "file.zip", 1000001) // different size
-	id4 := makeTransferID("bob", "file.zip", 1000000)   // different sender
+	id1 := makeTransferID("alice", "file.zip", 1000000, time.Time{})
+	id2 := makeTransferID("alice", "file.zip", 1000000, time.Time{})
+	id3 := makeTransferID("alice", "file.zip", 1000001, time.Time{}) // different size
+	id4 := makeTransferID("bob", "file.zip", 1000000, time.Time{})   // different sender
 
 	if id1 != id2 {
 		t.Error("same file+sender should have same transfer ID")

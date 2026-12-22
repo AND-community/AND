@@ -343,6 +343,11 @@ yöntemi vardır.
 kaçırmamak için `dm/history?from=<son kimlik>` kullan. İçerik yayımlayan uçlar yerel olarak hız
 sınırlıdır (`pluginapi/ratelimit.go`); insan temposunda hiç görülmez.
 
+Dosya uçları farklıdır: `file/poll` ve `file/consent-poll` iki yoklaman arasında (en çok 45 sn) geleni de
+saklar ve her yanıtta bir tane verir; almaya devam etmek için hemen yeniden sor. Yanıtlanmış ya da 30
+saniyelik süresi dolmuş onay istekleri verilmez. `transfer_id` yalnızca o isteği yanıtlamak içindir ve her
+istekte değişir; aynı dosyayı tanımak için kullanma. `SendFile` hatasız dönerse alıcı dosyayı diske yazmıştır.
+
 ### Kendi cihazlar
 
 Bir AND kimliği ağda tek eştir: kullanıcının bilgisayarı ve telefonu aynı Peer ID'yi taşır ve libp2p

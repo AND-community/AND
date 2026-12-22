@@ -48,6 +48,7 @@ her eşin cihazına kopyalanır.
 | Kişisel site sayfaları | Senin ve eşlerin cihazları | Ağdaki herkes | Sen silene kadar |
 | Özel mesajlar | `dm_gecmis.bin`; kimliğinden türetilen anahtarla AES-256-GCM şifreli | Sen, alıcı ve `dm` izni verdiğin eklentiler | Son 500 mesaj; `AND_DM_GECMISI=0` ile yalnızca bellekte |
 | Gönderilen ve alınan dosyalar | Alıcının `dosyalar/` dizini | Gönderen ve alıcı | Alıcı silene kadar |
+| Yarım kalan dosya aktarımları | Alıcının `dosyalar/.yarim/` dizini (gelen parçalar; dosyanın adı, boyutu ve gönderenin Peer ID'si) | Yalnızca alıcı | Aktarım tamamlanana kadar; sürdürülmezse 14 gün sonra, AND'ın bir sonraki açılışında silinir |
 | Moderasyon kararları (ban, sertifika) | `bans/`, `active_bans.json` ve eşler | Kararlar ağda herkese açıktır | Kararın süresince; denetim geçmişi yerel olarak tutulur |
 | Ayarlar (tema, dil, eklenti izinleri, kurallar onayı) | `theme.json`, `dil.json`, `plugins_state.json`, `kurallar_onayi.json` | Yalnızca sen | Sen silene kadar |
 | Bilinen eşler | `bilinen_esler.json`: daha önce bağlandığın AND düğümlerinin Peer ID'leri, adresleri ve son görülme zamanları (en çok 256); açılışta onlara önce bağlanmak için | Yalnızca sen | 30 gün görülmeyen silinir |
