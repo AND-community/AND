@@ -69,11 +69,18 @@ type protokolDeneme struct {
 
 func protokolBaslat(t *testing.T) *protokolDeneme {
 	t.Helper()
+	return protokolBaslatModel(t, sayac{}, true)
+}
+
+// protokolBaslatModel, m'yi ayrı bir süreçteymiş gibi (surec) ya da AND'la aynı
+// süreçte çalıştırır.
+func protokolBaslatModel(t *testing.T, m Model, surec bool) *protokolDeneme {
+	t.Helper()
 	gR, gW := io.Pipe()
 	cR, cW := io.Pipe()
 	d := &protokolDeneme{t: t, girdi: gW, satir: make(chan []byte, 16), bitti: make(chan error, 1)}
 	go func() {
-		err := calistir(sayac{}, gR, cW)
+		err := calistir(m, gR, cW, surec)
 		cW.Close()
 		d.bitti <- err
 	}()

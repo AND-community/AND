@@ -48,29 +48,77 @@
 <body>
   <div class="kart">
     <h1>[[html .Etiket]]</h1>
-    <p>Bu arayüz sandbox="allow-scripts" altında izole çalışır ve plugin.wasm ile yalnızca window.AND köprüsü üzerinden haberleşir.</p>
+    <p data-metin="aciklama"></p>
     <div class="satir">
-      <button id="ping">Eklentiye Ping Gönder</button>
-      <button id="dosya">Dosya Seç (AND Aracılı)</button>
+      <button id="ping" data-metin="ping"></button>
+      <button id="dosya" data-metin="dosya"></button>
     </div>
-    <pre id="cikti">Hazır…</pre>
+    <pre id="cikti" data-metin="hazir"></pre>
   </div>
   <script src="_and/sdk.js"></script>
   <script>
+    // Sayfanın metinleri: AND'ın dilinde gösterilir.
+    const METINLER = {
+      tr: {
+        aciklama: 'Bu arayüz sandbox="allow-scripts" altında izole çalışır ve plugin.wasm ile yalnızca window.AND köprüsü üzerinden haberleşir.',
+        ping: "Eklentiye ping gönder", dosya: "Dosya seç (AND üzerinden)", hazir: "Hazır…",
+        dosyaBaslik: "Bir dosya seç", iptal: "Dosya seçimi iptal edildi.", secilen: "Seçilen: %s (%d bayt)",
+      },
+      en: {
+        aciklama: 'This page runs isolated under sandbox="allow-scripts" and talks to plugin.wasm only through the window.AND bridge.',
+        ping: "Ping the plugin", dosya: "Choose a file (through AND)", hazir: "Ready…",
+        dosyaBaslik: "Choose a file", iptal: "File selection cancelled.", secilen: "Selected: %s (%d bytes)",
+      },
+      de: {
+        aciklama: 'Diese Seite läuft isoliert unter sandbox="allow-scripts" und spricht mit plugin.wasm nur über die Brücke window.AND.',
+        ping: "Plugin anpingen", dosya: "Datei auswählen (über AND)", hazir: "Bereit…",
+        dosyaBaslik: "Datei auswählen", iptal: "Dateiauswahl abgebrochen.", secilen: "Ausgewählt: %s (%d Bytes)",
+      },
+      es: {
+        aciklama: 'Esta página se ejecuta aislada con sandbox="allow-scripts" y habla con plugin.wasm solo a través del puente window.AND.',
+        ping: "Enviar ping al plugin", dosya: "Elegir un archivo (mediante AND)", hazir: "Listo…",
+        dosyaBaslik: "Elige un archivo", iptal: "Selección de archivo cancelada.", secilen: "Seleccionado: %s (%d bytes)",
+      },
+      fr: {
+        aciklama: 'Cette page s\'exécute isolée avec sandbox="allow-scripts" et ne communique avec plugin.wasm que par le pont window.AND.',
+        ping: "Envoyer un ping à l'extension", dosya: "Choisir un fichier (via AND)", hazir: "Prêt…",
+        dosyaBaslik: "Choisissez un fichier", iptal: "Sélection de fichier annulée.", secilen: "Sélectionné : %s (%d octets)",
+      },
+      ru: {
+        aciklama: 'Эта страница работает изолированно с sandbox="allow-scripts" и общается с plugin.wasm только через мост window.AND.',
+        ping: "Отправить ping плагину", dosya: "Выбрать файл (через AND)", hazir: "Готово…",
+        dosyaBaslik: "Выберите файл", iptal: "Выбор файла отменён.", secilen: "Выбрано: %s (%d байт)",
+      },
+    };
+    let dil = "tr";
+    const t = (anahtar) => (METINLER[dil] || METINLER.en)[anahtar];
+    function metinleriYaz(kod) {
+      dil = kod || dil;
+      document.documentElement.lang = dil;
+      document.querySelectorAll("[data-metin]").forEach((e) => { e.textContent = t(e.dataset.metin); });
+    }
+    metinleriYaz();
+    // Dil bilinince ve kullanıcı AND'ın dilini her değiştirdiğinde çağrılır;
+    // onLang'ı olmayan eski AND dili temayla birlikte bildirir.
+    if (window.AND.onLang) window.AND.onLang(metinleriYaz);
+    else window.AND.onTheme((tema) => metinleriYaz(tema.dil));
+
     const cikti = document.getElementById("cikti");
-    window.AND.onMessage((msg) => {
-      cikti.textContent = JSON.stringify(msg, null, 2);
-    });
+    function yaz(metin) {
+      cikti.removeAttribute("data-metin"); // artık çevrilen "Hazır…" değil
+      cikti.textContent = metin;
+    }
+    window.AND.onMessage((msg) => yaz(JSON.stringify(msg, null, 2)));
     document.getElementById("ping").addEventListener("click", () => {
       window.AND.send({ olay: "ping", zaman: Date.now() });
     });
     document.getElementById("dosya").addEventListener("click", async () => {
-      const f = await window.AND.openFile({ title: "Bir dosya seç", accept: ".txt,.json,.md" });
+      const f = await window.AND.openFile({ title: t("dosyaBaslik"), accept: ".txt,.json,.md" });
       if (!f || f.iptal) {
-        window.AND.notify("Dosya seçimi iptal edildi.", "bilgi");
+        window.AND.notify(t("iptal"), "bilgi");
         return;
       }
-      cikti.textContent = "Seçilen: " + f.ad + " (" + f.boyut + " bayt)";
+      yaz(t("secilen").replace("%d", f.boyut).replace("%s", () => f.ad));
     });
   </script>
 </body>

@@ -5,7 +5,6 @@ package protokol
 const (
 	ForumKonusu      = "github.com/lucian95511/and/forum"
 	SohbetKonusu     = "github.com/lucian95511/and/chat"
-	SiteKonusu       = "github.com/lucian95511/and/site/1.0.0"
 	ProfilKonusu     = "github.com/lucian95511/and/profile/1.0.0"
 	ModerasyonKonusu = "github.com/lucian95511/and/moderation/1.0.0"
 	VitrinKonusu     = "github.com/lucian95511/and/vitrin/1.0.0"
@@ -15,7 +14,6 @@ const (
 const (
 	ForumSenkronProtokolu  = "/and/sync/1.0.0"
 	SohbetSenkronProtokolu = "/and/chatsync/1.0.0"
-	SiteSenkronProtokolu   = "/and/sitesync/1.0.0"
 	DMProtokolu            = "/and/dm/1.0.0"
 	// DMCokluCihazProtokolu, DMProtokolu ile aynı paketi taşır; paket bir
 	// kimlik ("id") içerir ve alıcı aynı göndericiden aynı kimlikle gelen
@@ -25,9 +23,6 @@ const (
 	// bilen alıcıya mesaj tek bağlantıdan gider.
 	DMCokluCihazProtokolu = "/and/dm/1.1.0"
 	DosyaProtokolu        = "/and/file/2.0.0"
-	// AramaProtokolu, arama motorlarının birbirine sorgu ilettiği protokoldür;
-	// AND düğümleri konuşmaz.
-	AramaProtokolu = "/and-arama-motoru/1.0.0"
 	// EsDegisimProtokolu, AND düğümlerinin birbirine bağlı olduğu öteki AND
 	// düğümlerinin imzalı adres kayıtlarını verdiği protokoldür (eş değişimi):
 	// tek bir AND düğümüne ulaşan, ötekileri DHT'ye gerek kalmadan bulur.

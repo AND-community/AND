@@ -20,6 +20,7 @@ import "time"
 type Gecmis struct {
 	toplam    []time.Time
 	yazarSaat map[string]map[int64]int
+	temizlik  int // yazarSaat bu sayıya ulaşınca süresi geçmiş yazarlar atılır
 }
 
 // Izin, yazarın yazildi anında yazdığı içeriğin kabul edilip edilemeyeceğini
@@ -38,23 +39,24 @@ func (g *Gecmis) Izin(yazar string, yazildi, simdi time.Time, yazarMax, toplamMa
 		return false
 	}
 
+	eskiSinir := simdi.Add(-saklama-time.Hour).Unix() / 3600
+	saat := yazildi.Unix() / 3600
+	if saat < eskiSinir {
+		return false
+	}
 	if g.yazarSaat == nil {
 		g.yazarSaat = map[string]map[int64]int{}
 	}
 	saatler := g.yazarSaat[yazar]
 	if saatler == nil {
+		g.temizle(eskiSinir)
 		saatler = map[int64]int{}
 		g.yazarSaat[yazar] = saatler
 	}
-	eskiSinir := simdi.Add(-saklama-time.Hour).Unix() / 3600
 	for s := range saatler {
 		if s < eskiSinir {
 			delete(saatler, s)
 		}
-	}
-	saat := yazildi.Unix() / 3600
-	if saat < eskiSinir {
-		return false
 	}
 	if saatler[saat] >= yazarMax {
 		return false
@@ -62,4 +64,23 @@ func (g *Gecmis) Izin(yazar string, yazildi, simdi time.Time, yazarMax, toplamMa
 	saatler[saat]++
 	g.toplam = append(g.toplam, simdi)
 	return true
+}
+
+// temizle, kayıtlar son temizlikten beri ikiye katlandıysa bütün sayımları
+// eskiSinir'den önceye ait yazarları atar; böylece maliyeti eklenen yazar
+// başına sabit kalır.
+func (g *Gecmis) temizle(eskiSinir int64) {
+	if len(g.yazarSaat) < max(g.temizlik, 1024) {
+		return
+	}
+	for y, saatler := range g.yazarSaat {
+		surenVar := false
+		for s := range saatler {
+			surenVar = surenVar || s >= eskiSinir
+		}
+		if !surenVar {
+			delete(g.yazarSaat, y)
+		}
+	}
+	g.temizlik = 2 * len(g.yazarSaat)
 }

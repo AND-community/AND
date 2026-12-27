@@ -91,7 +91,7 @@ func yeniDugum(t *testing.T, ctx context.Context, ad string) *dugum {
 	f.RegisterSync(node.Host)
 
 	d := &dugum{id: id, node: node, konu: konu, forum: f, dm: dmmgr.New(node)}
-	d.api = pluginapi.NewServer(kimlikArka{d}, forumArka{f}, nil, d.dm, nil, nil, nil, "", nil)
+	d.api = pluginapi.NewServer(kimlikArka{d}, forumArka{f}, d.dm, nil, nil, nil, "", nil)
 	addr, _, err := d.api.Start(ctx)
 	if err != nil {
 		t.Fatal(err)

@@ -20,6 +20,13 @@ const (
 	// maxSyncPosts zaten tanımlı; bunlar bant genişliği ve bellek için boyut sınırları.
 	maxSyncRequestBytes  = 2 * 1024 * 1024  // istek: postID listesi + tombstone'lar, 2 MB yeterli
 	maxSyncResponseBytes = 48 * 1024 * 1024 // yanıt: max 500 post + reply, 48 MB
+
+	// Eşler bundan çok kimlik taşıyan isteği yanıtlamadan kapatır.
+	enFazlaIstekKonusu = maxSyncPosts * 4
+	enFazlaIstekYaniti = maxSyncPosts * 40
+	istekSilmeButcesi  = 1024 * 1024      // kimlikler en çok ~800 KB tutar
+	yanitIcerikButcesi = 32 * 1024 * 1024 // konular ve yanıtlar
+	yanitSilmeButcesi  = 8 * 1024 * 1024
 )
 
 // SyncProtocol is the libp2p stream protocol AND nodes use to exchange
@@ -59,22 +66,23 @@ func (f *Forum) RegisterSync(h libp2phost.Host) {
 }
 
 // senkronIstegiHazirla, bu düğümün elindeki konu, yanıt ve silme kayıtlarını
-// bir senkron isteği olarak paketler.
+// bir senkron isteği olarak paketler. Eşlerin kabul ettiği sınırlar aşılıyorsa
+// en yeni konular, onların yanıtları ve son silmeler gider.
 func (f *Forum) senkronIstegiHazirla() syncRequest {
-	f.mu.Lock()
-	ids := make([]string, 0, len(f.byID))
-	for id := range f.byID {
-		ids = append(ids, id)
-	}
+	f.mu.RLock()
+	ids := make([]string, 0, min(len(f.posts), enFazlaIstekKonusu))
 	replyIDs := make([]string, 0)
-	for _, rs := range f.replies {
-		for _, r := range rs {
-			replyIDs = append(replyIDs, r.ID)
+	for i := len(f.posts) - 1; i >= 0 && len(ids) < enFazlaIstekKonusu; i-- {
+		id := f.posts[i].ID
+		ids = append(ids, id)
+		rs := f.replies[id]
+		for j := len(rs) - 1; j >= 0 && len(replyIDs) < enFazlaIstekYaniti; j-- {
+			replyIDs = append(replyIDs, rs[j].ID)
 		}
 	}
-	f.mu.Unlock()
+	f.mu.RUnlock()
 	myTombs, _ := f.db.AllTombstoneJSON()
-	return syncRequest{PostIDs: ids, ReplyIDs: replyIDs, Tombstones: myTombs}
+	return syncRequest{PostIDs: ids, ReplyIDs: replyIDs, Tombstones: sigdir(myTombs, istekSilmeButcesi)}
 }
 
 // senkronYanitiHazirla, karşı eşin gönderdiği isteğe göre tombstone'ları
@@ -87,27 +95,8 @@ func (f *Forum) senkronYanitiHazirla(req syncRequest, postSiniri int) syncRespon
 
 	// Gelen tombstone'ları uygula: peer'ın sildiği postları biz de silelim.
 	// Postlar önceden memory'de; tombstone doğrulaması author eşleşmesine bakabilir.
-	// Her tombstone JSON'ı önce kendi-silme (DeleteMsg), doğrulanamazsa
-	// moderatör/kurucu silmesi (ModDeleteMsg) olarak denenir — iki tipin
-	// imza payload biçimleri kesişmediğinden (bkz. deleteMsgPayload/
-	// ModDeletePayload/FounderDeletePayload) biri diğeri gibi yanlışlıkla
-	// kabul edilemez.
 	for _, tsJSON := range req.Tombstones {
-		var d DeleteMsg
-		if json.Unmarshal([]byte(tsJSON), &d) == nil && verifyDeleteMsg(&d) {
-			if f.rl.muted(d.AuthorKey) || f.authorBanned(d.AuthorKey) {
-				continue
-			}
-			// Bilinen silme kotadan düşmez (bkz. silmeBiliniyor).
-			if !f.silmeBiliniyor(d.PostID, d.AuthorKey) && f.silmeKotasiIzin(d.PostID, d.AuthorKey) {
-				f.applyDelete(d.PostID, d.AuthorKey, []byte(tsJSON))
-			}
-			continue
-		}
-		var md ModDeleteMsg
-		if json.Unmarshal([]byte(tsJSON), &md) == nil {
-			f.applyModDelete(&md)
-		}
+		f.silmeKaydiniUygula(tsJSON)
 	}
 
 	have := make(map[string]bool, len(req.PostIDs))
@@ -132,7 +121,6 @@ func (f *Forum) senkronYanitiHazirla(req syncRequest, postSiniri int) syncRespon
 			}
 		}
 	}
-	slices.Reverse(newPosts) // alıcıda kronolojik (eskiden yeniye) sıra korunsun
 	// Eksik konuların tüm yanıtlarını ve (karşı taraf mevcut konularına gelen
 	// çevrimdışı yanıtları da kaçırmış olabileceğinden) sahip olunan konulardaki
 	// eksik yanıtları ekle.
@@ -168,8 +156,44 @@ func (f *Forum) senkronYanitiHazirla(req syncRequest, postSiniri int) syncRespon
 	}
 	f.mu.Unlock()
 
+	newPosts, newReplies = yanitiSigdir(newPosts, newReplies, yanitIcerikButcesi)
+	slices.Reverse(newPosts) // alıcıda kronolojik (eskiden yeniye) sıra korunsun
 	ourTombs, _ := f.db.AllTombstoneJSON()
-	return syncResponse{Posts: newPosts, Replies: newReplies, Tombstones: ourTombs}
+	return syncResponse{Posts: newPosts, Replies: newReplies, Tombstones: sigdir(ourTombs, yanitSilmeButcesi)}
+}
+
+// yanitiSigdir, konuları (en yeniden eskiye sıralı) ve yanıtları toplam kalan
+// bayta sığdırır: önce konular, sonra yanıtları, en son eşin zaten sahip olduğu
+// konulardaki yanıtlar. Sığmayanlar sonraki eşitlemede gider.
+func yanitiSigdir(konular []*Post, yanitlar map[string][]*Reply, kalan butce) ([]*Post, map[string][]*Reply) {
+	sigan := konular[:0]
+	for _, p := range konular {
+		if kalan.al(p) {
+			sigan = append(sigan, p)
+		} else {
+			delete(yanitlar, p.ID)
+		}
+	}
+	siganYanit := make(map[string][]*Reply, len(yanitlar))
+	ekle := func(id string) {
+		var rs []*Reply
+		for _, r := range yanitlar[id] {
+			if kalan.al(r) {
+				rs = append(rs, r)
+			}
+		}
+		if len(rs) > 0 {
+			siganYanit[id] = rs
+		}
+		delete(yanitlar, id)
+	}
+	for _, p := range sigan {
+		ekle(p.ID)
+	}
+	for id := range yanitlar {
+		ekle(id)
+	}
+	return sigan, siganYanit
 }
 
 // handleSyncStream serves an incoming sync request.
@@ -180,6 +204,10 @@ func (f *Forum) handleSyncStream(s libp2pnet.Stream) {
 	// Eşin gönderdiği veri işleyicide bir hatayı tetiklerse yalnızca bu akış
 	// kapanır; düğüm çökmez (bkz. guvenli).
 	defer guvenli.Kurtar("forum senkron akışı", func() { _ = s.Reset() })
+	if !f.esitlemeSinir.Izin(s.Conn().RemotePeer().String()) {
+		_ = s.Reset()
+		return
+	}
 
 	s.SetDeadline(time.Now().Add(syncTimeout)) //nolint:errcheck
 
@@ -188,7 +216,7 @@ func (f *Forum) handleSyncStream(s libp2pnet.Stream) {
 		return
 	}
 	// Anormal büyüklükte postID listesi → bağlantıyı kes.
-	if len(req.PostIDs) > maxSyncPosts*4 || len(req.ReplyIDs) > maxSyncPosts*40 {
+	if len(req.PostIDs) > enFazlaIstekKonusu || len(req.ReplyIDs) > enFazlaIstekYaniti {
 		return
 	}
 
@@ -245,7 +273,12 @@ func (f *Forum) senkronYanitiUygula(resp syncResponse) {
 
 	// Postları önce ekle — ardından tombstone'lar gelecek.
 	// Sıralama önemli: author doğrulaması post memory'de olmasını gerektirir.
+	simdi := time.Now()
 	for _, p := range resp.Posts {
+		// Bilinen ya da geçersiz konu kotadan düşmez.
+		if !konuGecerli(p, simdi) || f.konuBiliniyor(p.ID) {
+			continue
+		}
 		if f.rl.muted(p.AuthorKey) {
 			continue
 		}
@@ -253,6 +286,7 @@ func (f *Forum) senkronYanitiUygula(resp syncResponse) {
 			continue
 		}
 		if verifyPost(p) && f.rl.allowSyncedPost(p.AuthorKey, p.CreatedAt) {
+			p.ExpiresAt = p.CreatedAt.Add(postTTL) // imzalı değil: ağdan alınmaz
 			f.storePost(p)
 		}
 	}
@@ -262,13 +296,16 @@ func (f *Forum) senkronYanitiUygula(resp syncResponse) {
 			if limit >= 200 {
 				break
 			}
+			if !yanitGecerli(r, simdi) || r.PostID != postID || f.yanitGerekmez(r) {
+				continue
+			}
 			if f.rl.muted(r.AuthorKey) {
 				continue
 			}
 			if f.authorBanned(r.AuthorKey) {
 				continue
 			}
-			if r.PostID == postID && verifyReply(r) && f.rl.allowSyncedReply(r.AuthorKey, r.CreatedAt) {
+			if verifyReply(r) && f.rl.allowSyncedReply(r.AuthorKey, r.CreatedAt) {
 				f.storeReply(r)
 				limit++
 			}
@@ -277,17 +314,6 @@ func (f *Forum) senkronYanitiUygula(resp syncResponse) {
 
 	// Peer'ın tombstone'larını uygula (az önce eklediğimiz postlar dahil).
 	for _, tsJSON := range resp.Tombstones {
-		var d DeleteMsg
-		if json.Unmarshal([]byte(tsJSON), &d) == nil && !f.rl.muted(d.AuthorKey) && !f.authorBanned(d.AuthorKey) && verifyDeleteMsg(&d) {
-			// bkz. senkronYanitiHazirla'daki aynı kontrol.
-			if !f.silmeBiliniyor(d.PostID, d.AuthorKey) && f.silmeKotasiIzin(d.PostID, d.AuthorKey) {
-				f.applyDelete(d.PostID, d.AuthorKey, []byte(tsJSON))
-			}
-			continue
-		}
-		var md ModDeleteMsg
-		if json.Unmarshal([]byte(tsJSON), &md) == nil {
-			f.applyModDelete(&md)
-		}
+		f.silmeKaydiniUygula(tsJSON)
 	}
 }

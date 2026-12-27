@@ -161,6 +161,15 @@ func (m appModel) homeStats() []string {
 // binlik, sayıyı etkin dilin binlik ayırıcısıyla yazar (Türkçede 1.204).
 func binlik(n int) string { return dil.Binlik(n) }
 
+// menuAdi, menü öğesinin etkin dildeki adıdır. Eklentilerde manifest'in kendi
+// çevirisi de geçerlidir (bkz. pluginapi.Manifest.GorunenAd).
+func (m appModel) menuAdi(i int) string {
+	if pl := m.pluginByIdx[i]; pl != nil {
+		return pluginui.Safe(pl.Manifest.GorunenAd())
+	}
+	return dil.T(m.menuItems[i])
+}
+
 // homeTree, gruplanmış menü ağacıdır; seçili satır tam genişlikte vurgulanır.
 // h > 0 ise ağaç en fazla h satır tutar: önce gruplar arasındaki boş satırlar
 // düşer, yine sığmazsa seçili öğe görünür kalacak şekilde kaydırılır.
@@ -176,14 +185,15 @@ func (m appModel) homeTree(w, h int) string {
 	var r []string
 	secili := 0
 	var sonGrup string
-	for i, item := range m.menuItems {
+	for i := range m.menuItems {
+		ad := m.menuAdi(i)
 		grup := m.menuGroups[i]
 		if grup != sonGrup {
 			if sonGrup != "" && bosluk {
 				r = append(r, "")
 			}
 			// Öğe ve dal adları kimliktir (handleMenuKey onlara bakar); yalnızca
-			// gösterimde çevrilir. Eklenti adları da katalogda varsa çevrilir.
+			// gösterimde çevrilir (bkz. menuAdi).
 			r = append(r, ui.S.Muted.Bold(true).Render("▾ "+dil.T(grup)))
 			sonGrup = grup
 		}
@@ -199,9 +209,9 @@ func (m appModel) homeTree(w, h int) string {
 			segs[0] = ui.C(dal, colorAccent)
 		}
 		if pl := m.pluginByIdx[i]; pl != nil && !pl.Enabled {
-			segs = append(segs, ui.C(dil.T(item), colorMuted), ui.M(dil.T("  kapalı")))
+			segs = append(segs, ui.C(ad, colorMuted), ui.M(dil.T("  kapalı")))
 		} else {
-			segs = append(segs, ui.T(dil.T(item)))
+			segs = append(segs, ui.T(ad))
 			if pl != nil && pl.Name() == "ozel_chat" {
 				if n := okunmamisDM(); n > 0 {
 					segs = append(segs, ui.C(fmt.Sprintf("  ● %d", n), colorAccent))
@@ -292,7 +302,7 @@ func (m appModel) homeDetailSide(w, h int) string {
 			if !pl.Enabled {
 				nokta = ui.S.Subtle.Render("○")
 			}
-			b.WriteString(ui.Spread(w, nokta+" "+dil.T(pluginui.Safe(pl.Label())), ui.S.Muted.Render(pl.Manifest.Version)) + "\n")
+			b.WriteString(ui.Spread(w, nokta+" "+pluginui.Safe(pl.Manifest.GorunenAd()), ui.S.Muted.Render(pl.Manifest.Version)) + "\n")
 		}
 		return b.String()
 	}
@@ -356,8 +366,8 @@ func (m appModel) homeDetailMain(w, h int) string {
 		if !pl.Enabled {
 			durum = ui.S.Muted.Render(dil.T("○ kapalı"))
 		}
-		baslik(dil.T(label), durum)
-		desc := dil.T(pl.Manifest.Description)
+		baslik(m.menuAdi(m.menuIndex), durum)
+		desc := pluginui.Safe(pl.Manifest.GorunenAciklama())
 		if desc == "" {
 			desc = dil.T("Bu eklenti bir açıklama vermiyor.")
 		}

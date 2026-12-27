@@ -22,7 +22,6 @@ Instagram: **[@andcomunity.tr](https://www.instagram.com/andcomunity.tr/)** · [
 - [Kullanım](#kullanım)
 - [Moderasyon](#moderasyon)
 - [Eklenti Sistemi](#eklenti-sistemi)
-- [Ekosistem](#ekosistem)
 - [Yapılandırma](#yapılandırma)
 - [Katkı](#katkı)
 - [Güvenlik](#güvenlik)
@@ -49,14 +48,13 @@ Kullanıcı kimliği bir BIP-39 anımsatıcısından (12 sözcük) türetilen Ed
 | Ed25519 imzalı içerik | Her konu, yanıt ve moderasyon kararı imzalanır |
 | SQLite yerel depo | WAL modunda yüksek eşzamanlılık, şema versiyonlama |
 | Forum kategorileri | Python, Rust, Go, Siber Güvenlik, Yapay Zeka ve daha fazlası |
-| Kişisel site | Her kullanıcı, birbirinden bağımsız çok sayılı sayfa (slug ile adreslenen) yayınlayabileceği kendi "kişisel site"sini oluşturabilir — imzalı, GossipSub'la yayılan, geriye dönük senkronize edilen (bir sayfanın düzenlenmiş hali dahil) |
 | Özel mesajlaşma | libp2p stream (`/and/dm/1.1.0`; eski sürümler `/and/dm/1.0.0`) üzerinden P2P doğrudan mesaj |
 | Dosya aktarımı | Yeniden başlatılabilir parçalı aktarım (`/and/file/2.0.0`); onay isteği dialog'u |
 | Moderasyon sistemi | Esnek süreli (1 saat–ömür boyu) ban/unban, devredilebilir/iptal edilebilir moderatör sertifikaları, Yönetici Paneli eklentisi + denetim geçmişi |
-| Dinamik eklenti sistemi | Kendi izinleriyle çalışan bağımsız programlar ve yalıtılmış `.and` (WebAssembly/WASI) paketleri; resmi eklentiler isteğe bağlıdır, Ayarlar › Eklentiler'den tek tıkla ya da `and eklenti kur <ad>` ile kurulur (`admin`, `DeltaX`, `gazetez`, `ozel_chat`, `site`). Diğerleri Vitrin'den ya da `and eklenti kur` ile (klasör, arşiv ya da https adresi) kurulur — bkz. [EKLENTILER.md](EKLENTILER.md) |
+| Dinamik eklenti sistemi | Kendi izinleriyle çalışan bağımsız programlar ve yalıtılmış `.and` (WebAssembly/WASI) paketleri; resmi eklentiler isteğe bağlıdır, Ayarlar › Eklentiler'den tek tıkla ya da `and eklenti kur <ad>` ile kurulur (`admin`, `DeltaX`, `gazetez`, `ozel_chat`). Diğerleri Vitrin'den ya da `and eklenti kur` ile (klasör, arşiv ya da https adresi) kurulur — bkz. [EKLENTILER.md](EKLENTILER.md) |
 | Otomatik güncelleme | Resmi sürümler GitHub Releases'tan, kurduğun resmi eklentilerle birlikte, yalnızca sürümün imzası doğrulanırsa arka planda güncellenir (terminalde `and guncelle` de resmi eklentileri günceller); kaynaktan derlenenler kendini hiç değiştirmez. AND açılıştan 30 saniye sonra, ardından 6 saatte bir bakar (başarısız bir denemeden 15 dakika sonra yeniden dener; indirme ancak 60 saniye hiç veri gelmezse bırakılır). Yeni sürüm AND tamamen kapanınca başlar: masaüstü uygulamasında pencereyi kapatmak onu yalnızca tepsiye gizler; güncelleme şeridindeki **Şimdi yeniden başlat** düğmesini ya da Çıkış'ı kullan |
 | Masaüstü arayüzü | Varsayılan: AND kendi penceresinde açılır (Windows'ta WebView2 + sistem tepsisi, Linux'ta CGo'suz GTK3/WebKit2GTK + gömülü PTY + isteğe bağlı AppIndicator3 tepsisi, macOS'ta `AND.app` / Chromium `--app`), destekleyen eklentileri kendi bileşenleriyle çizer ve gelişmiş bildirim merkezi sunar — bkz. [Masaüstü arayüzü](#masaüstü-arayüzü) |
-| Terminal arayüzü | [Bubbletea](https://github.com/charmbracelet/bubbletea) tabanlı, tam ekran TUI (`and --terminal`); AND, eklentiler ve AND Arama Motoru aynı tasarım sistemini paylaşır (`ui`) |
+| Terminal arayüzü | [Bubbletea](https://github.com/charmbracelet/bubbletea) tabanlı, tam ekran TUI (`and --terminal`); AND ve eklentiler aynı tasarım sistemini paylaşır (`ui`) |
 | Temalar | 10 yerleşik tema (Klasik, Turkuaz, Gece Moru, Kehribar, Orman, Gül, Okyanus, Gün Batımı, Lavanta, Mono), masaüstü arayüzünde özel vurgu rengi + tema eklentileri; seçilen tema eklentilere ve VS Code paneline de yansır |
 | Arayüz dilleri | Türkçe (varsayılan), English, Deutsch, Español, Français, Русский; Ayarlar → Dil ya da giriş ekranında `ctrl+l` ile anında değişir — bkz. [Arayüz dili](#arayüz-dili) |
 | AND ile giriş | Web siteleri "AND ile kaydol" düğmesi ekleyebilir: e-posta ya da parola olmadan, her siteye ayrı bir kimlikle ve yalnızca senin onayınla giriş — bkz. [AND ile giriş](#and-ile-giriş) |
@@ -74,7 +72,7 @@ cmd/
 Eklentiler/
   admin/            — yönetici paneli eklentisi (bağımsız binary)
   ozel_chat/        — özel mesajlaşma + dosya aktarımı eklentisi
-  site/             — kişisel site oluşturma/düzenleme eklentisi
+  gazetez/          — okurların kaleminden günlük dijital gazete
   ornek/            — API'nin çoğunu kullanan örnek eklenti
   DeltaX/           — ayrı depo; derlemek için buraya klonlanır (bkz. Kaynaktan derleme)
 
@@ -83,7 +81,7 @@ pluginapi/          — HERKESE AÇIK eklenti SDK'sı: eklenti HTTP API istemcis
 ui/                 — HERKESE AÇIK ortak tasarım sistemi: tema/palet, stiller, tam ekran sayfa iskeleti, bileşenler
 pluginui/           — HERKESE AÇIK eklenti/uzak içerik için ANSI/kontrol karakteri temizliği
 dil/                — HERKESE AÇIK arayüz dilleri (kataloglar, çoğul biçimler, kapsam testleri)
-protokol/           — HERKESE AÇIK, arama motoru ve eklentilerle paylaşılan ağ sabitleri
+protokol/           — HERKESE AÇIK, eklentilerle paylaşılan ağ sabitleri
 
 internal/
   crypto/           — BIP-39 → Ed25519 kimlik, AES-GCM şifreli depolama
@@ -94,7 +92,6 @@ internal/
   moderation/       — kurucu/moderatör sertifikası, esnek süreli ban/unban, denetim
                        geçmişi, ConnectionGater
   profile/          — kullanıcı profili (bio/durum/link/etiket), rol rozetleri
-  site/             — çok sayfalı kişisel site (imzalı sayfa yayını/silme, kendi senkron protokolü)
   peersync/         — geçmiş senkronizasyonunun zamanlaması: hangi eşle, ne zaman (bkz. aşağıda)
   storage/          — SQLite WAL, şema versiyonlama
   pluginmgr/        — eklenti keşfi, başlatma, dışarıdan eklenti kurulumu ve bütünlük denetimi
@@ -160,9 +157,9 @@ Hedef peer  →  /and/file/2.0.0 stream handler  →  consent isteği bekle (30 
 
 ### Geçmiş senkronizasyonu
 
-GossipSub yalnızca o an bağlı olanlara ulaşır. Çevrimdışıyken yayınlanan konuları, sohbet
-mesajlarını ve site sayfalarını AND, eşlerle ayrıca konuştuğu senkron protokolleriyle
-(`/and/sync/1.0.0`, `/and/chatsync/1.0.0`, `/and/sitesync/1.0.0`) geriye dönük toplar.
+GossipSub yalnızca o an bağlı olanlara ulaşır. Çevrimdışıyken yayınlanan konuları ve sohbet
+mesajlarını AND, eşlerle ayrıca konuştuğu senkron protokolleriyle (`/and/sync/1.0.0`,
+`/and/chatsync/1.0.0`) geriye dönük toplar.
 Ne zaman ve kimle senkron yapılacağına `internal/peersync` karar verir:
 
 | Durum | Davranış |
@@ -216,7 +213,7 @@ AND ağdan gelen her şeyi güvenilmez kabul eder ve tek bir hatanın bütün d�
 |---|---|
 | Atomik dosya yazımı (`internal/dosya`) | `identity.dat`, yasaklar, moderasyon geçmişi, eklenti izinleri, tema ve DM geçmişi önce geçici dosyaya yazılır, diske işlenir, sonra yerine taşınır. Yazma sırasında çökme ya da elektrik kesilmesi eski dosyayı bozmaz; yarım kalan geçici dosyalar açılışta silinir |
 | Panik koruması (`internal/guvenli`) | Bir gossip iletisini ya da eşin açtığı akışı işleyen kodda beklenmedik bir hata yalnızca o girdiyi düşürür (yığın izi `and.log`'a yazılır); düğüm çalışmaya devam eder. Arka plan döngülerinden biri durursa arayüz düzgün kapanır ve hata gösterilir — terminal bozuk kalmaz |
-| Fuzz testleri | Forum, sohbet, profil, site ve moderasyon iletileri ile dosya aktarımı çerçeveleri bozuk, rastgele ve saldırganın kendi anahtarıyla geçerli imzalanmış uç değerlerle denenir (`go test -fuzz`) |
+| Fuzz testleri | Forum, sohbet, profil ve moderasyon iletileri ile dosya aktarımı çerçeveleri bozuk, rastgele ve saldırganın kendi anahtarıyla geçerli imzalanmış uç değerlerle denenir (`go test -fuzz`) |
 | SQLite ayarları | `busy_timeout` (5 sn), WAL ve `synchronous=NORMAL` her bağlantıda uygulanır; dosyayı aynı anda kullanan başka bir süreç (ör. `andmod`) hemen "database is locked" almaz. Kapanışta önce arka plan işleri durur, sonra veritabanı kapatılır |
 | Yeniden bağlanma | Uykudan uyanma ya da ağ değişikliğiyle bütün eşler düşerse bootstrap düğümlerine ve bilinen AND eşlerine 15 sn içinde, sonuçsuz kaldıkça katlanan aralıklarla (en çok 5 dk) yeniden bağlanılır; bağlantı gelince ya da son AND eşi ayrılınca beklemeden aranır. Giden kutusunda bekleyen özel mesajlar için alıcı 2 dakikada bir bilinen adresinden çevrilir; alıcının kendiliğinden bağlanması beklenmez |
 | Günlük sınırı | `and.log` çalışırken de 5 MB'ta `and.log.1`'e döner; gürültülü bir kütüphane diski dolduramaz |
@@ -238,7 +235,7 @@ AND ağdan gelen her şeyi güvenilmez kabul eder ve tek bir hatanın bütün d�
 - **macOS:** `AND-<sürüm>-darwin-arm64.tar.gz` / `amd64.tar.gz` (`AND.app` içinde)
 - **Mobil:** `AND-android.apk` (Android) ve imzasız `AND-ios-unsigned.ipa` (iOS, AltStore/SideStore/Sideloadly/Xcode ile)
 
-Taşınabilir arşivi herhangi bir yere açıp `and`'ı (Windows'ta `and.exe`) çalıştırabilirsin; moderasyon aracı `andmod` da yanındadır. Arşivde eklenti yoktur: istediklerini **Ayarlar › Eklentiler › Resmi eklentiler** bölümünden ya da `and eklenti kur <ad>` ile kur (`admin`, `DeltaX`, `gazetez`, `ozel_chat`, `site`). AND eklentinin bu bilgisayar için derlenmiş hâlini kendi sürümünün yayınından indirir, imzalı `SHA256SUMS.txt`'ye karşı doğrular ve `and`'ın yanındaki `Eklentiler/<ad>/` klasörüne koyar; Linux'ta `.deb` gibi salt-okunur sistem kurulumlarında (`/usr/bin/and`) otomatik olarak `~/.local/share/and/` kullanıcı katmanını kullanır. İndirdiğin dosyayı sürümün `SHA256SUMS.txt`'sine, o dosyanın imzasını (`SHA256SUMS.txt.sig`) da [SECURITY.md](SECURITY.md)'deki genel anahtara karşı denetleyebilirsin. Hazır bir sürüm kendini ve kurduğun resmi eklentileri otomatik olarak güncel tutar.
+Taşınabilir arşivi herhangi bir yere açıp `and`'ı (Windows'ta `and.exe`) çalıştırabilirsin; moderasyon aracı `andmod` da yanındadır. Arşivde eklenti yoktur: istediklerini **Ayarlar › Eklentiler › Resmi eklentiler** bölümünden ya da `and eklenti kur <ad>` ile kur (`admin`, `DeltaX`, `gazetez`, `ozel_chat`). AND eklentinin bu bilgisayar için derlenmiş hâlini kendi sürümünün yayınından indirir, imzalı `SHA256SUMS.txt`'ye karşı doğrular ve `and`'ın yanındaki `Eklentiler/<ad>/` klasörüne koyar; Linux'ta `.deb` gibi salt-okunur sistem kurulumlarında (`/usr/bin/and`) otomatik olarak `~/.local/share/and/` kullanıcı katmanını kullanır. İndirdiğin dosyayı sürümün `SHA256SUMS.txt`'sine, o dosyanın imzasını (`SHA256SUMS.txt.sig`) da [SECURITY.md](SECURITY.md)'deki genel anahtara karşı denetleyebilirsin. Hazır bir sürüm kendini ve kurduğun resmi eklentileri otomatik olarak güncel tutar.
 
 > [!NOTE]
 > **Windows SmartScreen uyarısı:** AND, ücretli EV/OV kod imzalama sertifikası olmayan bağımsız ve açık kaynaklı bir proje olduğu için kurulum `.exe` dosyasını açarken Windows *"Windows bilgisayarınızı korudu"* uyarısı gösterebilir. Kurulumu sürdürmek için **Ek bilgi → Yine de çalıştır** adımlarını izleyebilir; istersen dosyanın bütünlüğünü yukarıdaki `SHA256SUMS.txt` ve `SHA256SUMS.txt.sig` dosyalarıyla [SECURITY.md](SECURITY.md)'deki anahtara karşı doğrulayabilirsin.
@@ -264,7 +261,7 @@ go build -o andmod  ./cmd/andmod
 # olarak derlenir (<ad>, plugin.json'daki "name" alanıdır)
 go build -o Eklentiler/admin/and-plugin-admin          ./Eklentiler/admin
 go build -o Eklentiler/ozel_chat/and-plugin-ozel_chat  ./Eklentiler/ozel_chat
-go build -o Eklentiler/site/and-plugin-site            ./Eklentiler/site
+go build -o Eklentiler/gazetez/and-plugin-gazetez      ./Eklentiler/gazetez
 
 # DeltaX ayrı bir depodur; önce Eklentiler/ altına klonla
 git clone https://github.com/AND-community/DeltaX.git   Eklentiler/DeltaX
@@ -435,7 +432,7 @@ yapılan değişiklik ötekinde de görünür. Aynı veri dizininde aynı anda y
   AND hakkında ve eklentiler. Ctrl+K hızlı erişim paleti her ekrana, kategoriye, eklentiye ve konuya
   atlar.
 - **Eklentiler** AND'ın penceresinin içinde çalışır; kenar çubuğunda kategorilerine göre
-  gruplanır. Manifestinde `"ui"` bildiren bir eklenti (Özel Chat, Site, Yönetici Paneli, Gazetez ve
+  gruplanır. Manifestinde `"ui"` bildiren bir eklenti (Özel Chat, Yönetici Paneli, Gazetez ve
   DeltaX öyle) ekranlarını AND'a gönderir; AND onları denetleyip kendi bileşenleriyle çizer, böylece
   her sistemde uygulamanın geri kalanı gibi görünürler. Taşınabilir `.and` (WebAssembly/WASI) eklentileri
   tüm platformlarda yalıtılmış sanal alanda çalışır. Öteki eklentiler terminal programlarıdır:
@@ -600,7 +597,7 @@ terminallerde ayrıntı paneli ve büyük amblem kendiliğinden gizlenir.
 │    └── Özel Chat               │  Son konular                                                      │
 │                                │                                                                   │
 │  ▾ İçerik                      │  ▸ libp2p ile NAT arkasından bağlantı nasıl kurulur?              │
-│    └── Site                    │    Go  ·  zeynep  ·  2 sa önce  ·  3 yanıt                        │
+│    └── Gazetez                 │    Go  ·  zeynep  ·  2 sa önce  ·  3 yanıt                        │
 │                                │                                                                   │
 │  ▾ Yönetim                     │  ▸ Ed25519 imzalarında sık yapılan hatalar                        │
 │    └── Yönetici Paneli         │    Siber Güvenlik  ·  mehmet  ·  5 sa önce                        │
@@ -649,8 +646,6 @@ biçiminde kısayol satırı bulunur. Seçili satır tam genişlikte boyanır ve
 olur; bildirimler tek satırlık `✓`/`✗` biçimindedir. Konu gövdesi gibi uzun yazılar, satırlar göz
 yormasın diye en fazla 100 sütunda sarılır. Bu dil `ui` paketinde tanımlıdır (palet,
 stiller, tam ekran sayfa iskeleti ve bileşenler); eklentiler de aynı paketi kullanır.
-AND Arama Motoru ayrı bir Go modülü olduğu için aynı paleti
-kendi içinde birebir tekrarlar.
 
 Yerleşik temalar:
 
@@ -668,11 +663,19 @@ Yerleşik temalar:
 | Mono | beyaz/gri | Renksiz; ekran görüntüsü ve sunum için |
 
 Masaüstü arayüzünde Ayarlar › Görünüm özel bir vurgu rengi de alır: AND öteki renkleri ondan,
-yazılar okunur kalacak biçimde türetir.
+yazılar okunur kalacak biçimde türetir. Tema pencerenin kendisini de renklendirir: zeminler, çizgiler
+ve başlık çubuğu vurgudan bir iz taşır, ama her tema aynı koyulukta kalır. Yeni tema tıkladığın
+karttan yayılarak gelir, yeniden başlatmak gerekmez.
+
+Masaüstü arayüzündeki hareketler neyin değiştiğini gösterir: seçim işareti yeni satıra kayar, ekranlar
+bulundukları yönden gelir, bildirimler birbirine yer açar. İşletim sisteminde hareketi azaltma
+açıksa hiçbir şey oynamaz.
 
 Her temada seçili satır metni ve ikincil metin koyu bir terminal zemininde en az 4.5:1 kontrast
 verir (WCAG AA). Yalnızca kalın başlıklarda, tuşlarda, amblemde ve çerçevede kullanılan vurgu
-rengi için alt sınır 3:1'dir. Bunlar `ui` testlerinde doğrulanır.
+rengi için alt sınır 3:1'dir. Bunlar `ui` testlerinde doğrulanır; `internal/masaustu` testleri de
+masaüstü arayüzünün kendi zeminlerinde ikincil yazının ve bağlantıların, özel vurgu renkleri dahil,
+aynı 4.5:1'i verdiğini denetler.
 
 Seçilen tema veri dizinindeki `theme.json` dosyasına yazılır ve eklentilere
 `GET /api/v1/theme` ile ulaşır: her eklenti açılışta temayı okuyup kendini aynı renklerle boyar,
@@ -707,9 +710,13 @@ doğrular. Yeni bir metnin eksik çevirilerinin iskeleti şöyle alınır:
 DIL_ISKELET=eksik.json go test ./dil -run Kapsam
 ```
 
-Forum ve AND'ın kendi eklentilerinin hepsi (DeltaX, Özel Chat, Site, Yönetici Paneli,
+Forum ve AND'ın kendi eklentilerinin hepsi (DeltaX, Özel Chat, Gazetez, Yönetici Paneli,
 Örnek Eklenti) AND'ın diliyle açılır: AND etkin dili başlattığı eklentiye `AND_DIL` ile iletir,
-eklenti açılışta `dil.OrtamdanAyarla()` çağırır. Her eklentinin kendi kataloğu kendi klasöründedir:
+eklenti açılışta `dil.OrtamdanAyarla()` çağırır. Dil, eklentiler çalışırken değişirse masaüstü arayüzü
+onlara bildirir; web sayfaları ve menüleriyle birlikte yeniden başlamadan yeni dile geçerler. Geçemeyenleri
+(terminalde çalışan ya da bunu henüz desteklemeyen eklentiler) AND adıyla söyler; onlar yeniden
+başlatılınca geçer. Eklentinin AND'ın listelerindeki adı ve açıklaması `plugin.json`'daki `translations`
+ile çevrilir (bkz. [EKLENTILER.md](EKLENTILER.md#dil-desteği)). Her eklentinin kendi kataloğu kendi klasöründedir:
 
 | Dosya | Görevi |
 |---|---|
@@ -741,17 +748,6 @@ DIL_ISKELET=eksik.json go test ./Eklentiler/<isim> -run CeviriKapsami
 | `n` | yeni konu aç (kategori başına taslaklarla) |
 | `tab` | kategori değiştir |
 | `esc` | ana menüye dön |
-
-### Kişisel site
-
-Kendi çok sayfalı kişisel siteni oluşturmak/düzenlemek artık **Site**
-eklentisiyle yapılır (bkz. [Eklentiler/site/README.md](Eklentiler/site/README.md)
-— klavye kısayolları, doğrulama kuralları) — orada görülen ve düzenlenen
-yalnızca KENDİ sayfalarındır; başka bir kullanıcının sitesi, onun profil
-ekranında (bkz. aşağıdaki profil kısayolları) "Site" bölümü altında
-salt-okunur olarak görünür.
-
-Bir sayfa en fazla 8000 bayt, bir yazarın en fazla 20 sayfası olabilir.
 
 ### Klavye kısayolları — profil ekranı (forum + sohbet)
 
@@ -895,7 +891,7 @@ AND eklentileri **bağımsız yürütülebilir programlardır**. Her eklenti ayr
 4. Eklenti, `AND_API_ADDR` üzerinden AND'a HTTP istekleri göndererek kimlik, forum, DM ve dosya işlemlerini gerçekleştirir.
 5. Terminal arayüzünde eklenti TUI'sı kapandığında AND terminali geri alır.
 
-> Özel Chat, Site, Yönetici Paneli ve DeltaX masaüstü uygulamasında AND'ın kendi arayüzüyle
+> Özel Chat, Gazetez, Yönetici Paneli ve DeltaX masaüstü uygulamasında AND'ın kendi arayüzüyle
 > açılır (arayüz kipi, bkz. EKLENTILER.md).
 
 ### Bağımsız harici araçlar (ör. VS Code eklentisi)
@@ -920,9 +916,9 @@ Bu ikinci dinleyicide bearer token **yoktur** — erişim bir sırla değil doğ
 tarafından (yalnızca aynı kullanıcı) kısıtlanır; pipe/socket adı `AND_DATA_DIR`'den türetilir ve
 gizli değildir (bkz. `and-vscode/src/live/liveAddr.ts` — aynı formülle bağımsızca hesaplar).
 Ayar kapalıysa ve `AND_ENABLE_EXTERNAL_API` ayarlanmadıysa bu dinleyici hiç açılmaz ve mevcut
-davranış hiçbir şekilde değişmez. Kullanım örneği: [and-vscode](and-vscode/README.md)'deki canlı Forum/DM/Sohbet/Ağ/Site paneli ve kişisel site sayfalarının VS Code editöründe düzenlenip yayınlanması.
+davranış hiçbir şekilde değişmez. Kullanım örneği: [and-vscode](and-vscode/README.md)'deki canlı Forum/DM/Sohbet/Ağ paneli.
 
-İçerik yayınlayan/gönderen uç noktalar (forum, site, sohbet, DM, dosya) ayrıca yerel bir hız
+İçerik yayınlayan/gönderen uç noktalar (forum, sohbet, DM, dosya) ayrıca yerel bir hız
 sınırına tabidir (`pluginapi/ratelimit.go`) — token'lı dinleyicideki HERHANGİ bir
 eklenti ya da harici API'deki herhangi bir yerel süreç, düğümün kendi geçerli imzasıyla ağı
 hızlıca doldurabilir; bu katman olmadan böyle bir hata/kötüye kullanım fark edilmeden ağa
@@ -936,17 +932,17 @@ otomatik/hatalı bir kullanımda devreye girip `429 Too Many Requests` döner.
 | `and-plugin-admin` | Yönetici Paneli | Konular/Banlar/Geçmiş sekmeleri (kurucu/moderatör) + Moderatörler sekmesi (yalnızca kurucu) — bkz. [Eklentiler/admin/README.md](Eklentiler/admin/README.md) |
 | `and-plugin-ozel_chat` | Özel Chat | Doğrudan P2P mesajlaşma: konuşma listesi ve okunmamış sayıları, oturum geçmişi, dosya gönderme ve gelen dosya onayı (bkz. [Eklentiler/ozel_chat/README.md](Eklentiler/ozel_chat/README.md)) |
 | `and-plugin-DeltaX` | DeltaX | Özel gruplar + kendi sürüm kontrol sistemi; P2P uçtan uca şifreli senkronizasyon (ayrı depo: [AND-community/DeltaX](https://github.com/AND-community/DeltaX)) |
-| `and-plugin-site` | Site | Kendi çok sayfalı kişisel siteni oluştur/düzenle/sil — rol kısıtlaması yok (bkz. [Eklentiler/site/README.md](Eklentiler/site/README.md)) |
+| `and-plugin-gazetez` | Gazetez | Okurların kaleminden günlük dijital gazete: bugünün sayısı, okur mektupları ve arşiv (bkz. [Eklentiler/gazetez/README.md](Eklentiler/gazetez/README.md)) |
 
 ### Eklenti kurmak
 
-AND'ın resmi eklentileri (`admin`, `DeltaX`, `ozel_chat`, `site`) isteğe bağlıdır ve sürüm arşivinde
+AND'ın resmi eklentileri (`admin`, `DeltaX`, `gazetez`, `ozel_chat`) isteğe bağlıdır ve sürüm arşivinde
 gelmez. İstediklerini Ayarlar › Eklentiler › Resmi eklentiler altındaki **Kur** düğmesiyle ya da komut
 satırından kur:
 
 ```bash
-and eklenti kur site        # resmi bir eklenti, adıyla
-and eklenti kaldir site
+and eklenti kur gazetez     # resmi bir eklenti, adıyla
+and eklenti kaldir gazetez
 ```
 
 AND eklentiyi çalışan AND sürümünün yayınından indirir, sürümün imzalı `SHA256SUMS.txt`'sine karşı
@@ -994,19 +990,6 @@ Manifest, izinler, tüm API uç noktaları, `ui` bileşenleri, çeviriler, `plug
 platformlu paketleme ve lisans için tam rehber: [EKLENTILER.md](EKLENTILER.md) (English:
 [PLUGINS.md](PLUGINS.md)). [Eklentiler/ornek](Eklentiler/ornek/README.md) bu depodaki daha büyük bir
 örnektir.
-
----
-
-## Ekosistem
-
-**[AND Arama Motoru](https://github.com/AND-community/and-arama-motoru)** (kendi deposunda duran ayrı bir sistem; derlemek için AND ile yan yana klonlanır), AND'ın P2P ağına kendi kimliğiyle katılıp forum/sohbet içeriğini yerel bir SQLite FTS5 indeksinde arattıran bağımsız bir eş. AND'ın iç paketlerini kullanmaz, AND'ı bir alt-süreç olarak çalıştırmaz ve AND kapalıyken de çalışabilir — **aynı ağı** (aynı GossipSub konuları, aynı Ed25519 imza biçimi, aynı senkronizasyon protokolleri) konuşan iki ayrı program. Konu adları ve protokol kimlikleri iki programın da kullandığı `protokol/` paketinden gelir (arama motoru onu yan klasördeki AND'dan alır); AND'ın gerçek koduyla üretilen örnek iletiler (`protokol/testdata/`) arama motorunun testlerinde doğrulanır, böylece ileti biçimi bir tarafta değişirse testler kırılır.
-
-Aynı aileden olduklarını gösteren ortak noktalar:
-- Aynı ANSI 256 renk paleti (vurgu/hata/başarı/soluk tonları — bkz. `ui`) ve aynı "AND" blok-harf logosu.
-- Kimlik türetme şeması bire bir aynı (BIP-39 mnemonic → Ed25519), ama iki program birbirinden TAMAMEN bağımsız kimliklere sahiptir.
-- Forum/sohbet/kişisel-site protokollerinin imza payload biçimleri ve GossipSub konu adları bire bir aynı — bu yüzden Arama Motoru, AND'ın ürettiği içeriği doğrulayıp indeksleyebilir. Bu, `protokol/testdata/`'daki örneklerle her test çalışmasında sınanır.
-
-Ayrıntılar için arama motorunun kendi README'sine bak: [AND-community/and-arama-motoru](https://github.com/AND-community/and-arama-motoru).
 
 ---
 

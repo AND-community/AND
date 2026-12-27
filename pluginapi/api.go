@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/protokol"
 	"github.com/lucian95511/and/ui"
 )
@@ -64,6 +65,42 @@ type Manifest struct {
 	// WebUI, paketin /assets/ui/ altındaki izole HTML giriş dosyasının
 	// göreli yoludur (ör. "index.html" veya "assets/ui/index.html").
 	WebUI string `json:"web_ui,omitempty"`
+	// Translations, eklentinin adının ve açıklamasının öteki dillerdeki
+	// karşılıklarıdır (dil kodu → metinler; ör. "en", "de"). AND onları kendi
+	// arayüz diline göre gösterir (bkz. GorunenAd).
+	Translations map[string]ManifestMetni `json:"translations,omitempty"`
+}
+
+// ManifestMetni, manifest'in kullanıcıya gösterilen metinlerinin bir dildeki
+// karşılığıdır; boş alan çevrilmemiş demektir.
+type ManifestMetni struct {
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// GorunenAd, eklentinin etkin arayüz dilindeki adıdır: manifest'in kendi
+// çevirisi, yoksa AND'ın kataloğundaki karşılığı (resmi eklentiler), o da
+// yoksa Label. Etiketsiz eklentide Name'dir.
+func (m Manifest) GorunenAd() string {
+	if c := m.Translations[dil.Etkin()].Label; c != "" {
+		return c
+	}
+	if m.Label == "" {
+		return m.Name
+	}
+	return dil.T(m.Label)
+}
+
+// GorunenAciklama, eklentinin etkin arayüz dilindeki açıklamasıdır (bkz.
+// GorunenAd); açıklaması yoksa boştur.
+func (m Manifest) GorunenAciklama() string {
+	if c := m.Translations[dil.Etkin()].Description; c != "" {
+		return c
+	}
+	if m.Description == "" {
+		return ""
+	}
+	return dil.T(m.Description)
 }
 
 // WebUIYoluTemizle, manifest'teki web_ui yolunu (/assets/ui/ altındaki göreli
@@ -151,51 +188,24 @@ type ProfileBan struct {
 // ProfileInfo, GET /api/v1/profile yanıtıdır: terminaldeki yazar profili
 // ekranının gösterdiği her şey.
 type ProfileInfo struct {
-	Key        string         `json:"key"`
-	Name       string         `json:"name,omitempty"`
-	Role       string         `json:"role,omitempty"`
-	PostCount  int            `json:"post_count"`
-	ReplyCount int            `json:"reply_count"`
-	FirstSeen  time.Time      `json:"first_seen,omitzero"`
-	Ban        *ProfileBan    `json:"ban,omitempty"`
-	Status     string         `json:"status,omitempty"`
-	Tags       []string       `json:"tags,omitempty"`
-	Link       string         `json:"link,omitempty"`
-	GitHubUser string         `json:"github_user,omitempty"`
-	Bio        string         `json:"bio,omitempty"`
-	SitePages  []SitePageInfo `json:"site_pages,omitempty"`
-	RecentChat []ChatMsg      `json:"recent_chat,omitempty"`
+	Key        string      `json:"key"`
+	Name       string      `json:"name,omitempty"`
+	Role       string      `json:"role,omitempty"`
+	PostCount  int         `json:"post_count"`
+	ReplyCount int         `json:"reply_count"`
+	FirstSeen  time.Time   `json:"first_seen,omitzero"`
+	Ban        *ProfileBan `json:"ban,omitempty"`
+	Status     string      `json:"status,omitempty"`
+	Tags       []string    `json:"tags,omitempty"`
+	Link       string      `json:"link,omitempty"`
+	GitHubUser string      `json:"github_user,omitempty"`
+	Bio        string      `json:"bio,omitempty"`
+	RecentChat []ChatMsg   `json:"recent_chat,omitempty"`
 }
 type CreatePostReq struct {
 	Category string `json:"category"`
 	Title    string `json:"title"`
 	Body     string `json:"body"`
-}
-
-// SitePageInfo is one page of the CALLER's OWN personal site — every site
-// endpoint is implicitly scoped to the calling identity (mirrors
-// internal/site.Store's own PublishPage/DeletePage/PagesByAuthor contract),
-// so unlike PostSummary there is no AuthorKey field: it would always equal
-// the caller's own key.
-type SitePageInfo struct {
-	Slug      string    `json:"slug"`
-	Title     string    `json:"title"`
-	Body      string    `json:"body"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-// PublishSitePageReq is the request body for POST /api/v1/site/publish —
-// creates a new page (if Slug is unused) or wholesale-replaces an existing
-// one (if Slug already belongs to the caller); there is no partial update.
-type PublishSitePageReq struct {
-	Slug  string `json:"slug"`
-	Title string `json:"title"`
-	Body  string `json:"body"`
-}
-
-// DeleteSitePageReq is the request body for POST /api/v1/site/delete.
-type DeleteSitePageReq struct {
-	Slug string `json:"slug"`
 }
 
 type SendDMReq struct {
@@ -542,19 +552,6 @@ type ForumBackend interface {
 	CreateReply(ctx context.Context, postID, body string) error
 }
 
-// SiteBackend exposes the caller's OWN personal-site pages to plugins.
-// Every method is implicitly scoped to the calling node's identity — there
-// is no "target author" parameter anywhere, mirroring internal/site.Store's
-// own PublishPage/DeletePage/PagesByAuthor contract, so a plugin built on
-// this can only ever manage its own pages, never someone else's.
-type SiteBackend interface {
-	MyPages() ([]SitePageInfo, error)
-	// PublishPage creates slug (if unused) or wholesale-replaces it (if it
-	// already belongs to the caller) — no partial-update semantics.
-	PublishPage(ctx context.Context, slug, title, body string) error
-	DeletePage(ctx context.Context, slug string) error
-}
-
 type IdentityBackend interface {
 	Name() string
 	PubKeyHex() string
@@ -634,7 +631,6 @@ type Server struct {
 	externalSrv *http.Server
 	id          IdentityBackend
 	f           ForumBackend
-	site        SiteBackend
 	dm          DMBackend
 	file        FileBackend
 	chat        ChatBackend
@@ -670,10 +666,9 @@ type Server struct {
 	// yorumu.
 	// Her biri AYRI bir bütçedir — kasıtlı olarak PAYLAŞTIRILMAZ: hatalı ya
 	// da kötü niyetli TEK bir eklentinin (ör. forum'u kötüye kullanan bir
-	// eklenti) kendi bütçesini tüketmesi, İLGİSİZ bir özelliği (ör. site
-	// sayfası yayınlamak isteyen BAŞKA bir eklenti) hiç etkilememelidir.
+	// eklenti) kendi bütçesini tüketmesi, İLGİSİZ bir özelliği (ör. sohbete
+	// yazan BAŞKA bir eklenti) hiç etkilememelidir.
 	forumLimiter  *localActionLimiter // forum/post, forum/reply
-	siteLimiter   *localActionLimiter // site/publish, site/delete
 	chatLimiter   *localActionLimiter // chat/send
 	dmLimiter     *localActionLimiter // dm/send
 	fileLimiter   *localActionLimiter // file/send
@@ -688,13 +683,10 @@ type Server struct {
 	netLimiter        *localActionLimiter // net/fetch
 }
 
-// site may be nil (e.g. a minimal test server) — every site handler
-// nil-checks it first, matching the dm/file optional-backend convention.
-func NewServer(id IdentityBackend, f ForumBackend, site SiteBackend, dm DMBackend, file FileBackend, chat ChatBackend, mb ModerationBackend, dataDir string, themeCh chan<- ThemeReq) *Server {
+func NewServer(id IdentityBackend, f ForumBackend, dm DMBackend, file FileBackend, chat ChatBackend, mb ModerationBackend, dataDir string, themeCh chan<- ThemeReq) *Server {
 	return &Server{
-		id: id, f: f, site: site, dm: dm, file: file, chat: chat, mb: mb, dataDir: dataDir, themeCh: themeCh,
+		id: id, f: f, dm: dm, file: file, chat: chat, mb: mb, dataDir: dataDir, themeCh: themeCh,
 		forumLimiter:      newLocalActionLimiter(contentActionLimit, localActionsWindow),
-		siteLimiter:       newLocalActionLimiter(contentActionLimit, localActionsWindow),
 		chatLimiter:       newLocalActionLimiter(chatActionLimit, localActionsWindow),
 		dmLimiter:         newLocalActionLimiter(dmActionLimit, localActionsWindow),
 		fileLimiter:       newLocalActionLimiter(fileActionLimit, localActionsWindow),
@@ -777,9 +769,6 @@ func (s *Server) routeTable() []route {
 		{pattern: "/api/v1/forum/changes", handler: onlyMethod(http.MethodGet, s.getForumChanges), allowExternal: true, izin: IzinTemel},
 		{pattern: "/api/v1/forum/delete-own", handler: onlyMethod(http.MethodPost, rateLimited(s.forumLimiter, s.postDeleteOwn)), allowExternal: true, izin: IzinForum},
 		{pattern: "/api/v1/profile", handler: onlyMethod(http.MethodGet, s.getProfile), allowExternal: true, izin: IzinTemel},
-		{pattern: "/api/v1/site/pages", handler: onlyMethod(http.MethodGet, s.getSitePages), allowExternal: true, izin: IzinTemel},
-		{pattern: "/api/v1/site/publish", handler: onlyMethod(http.MethodPost, rateLimited(s.siteLimiter, s.postSitePublish)), allowExternal: true, izin: IzinSite},
-		{pattern: "/api/v1/site/delete", handler: onlyMethod(http.MethodPost, rateLimited(s.siteLimiter, s.postSiteDelete)), allowExternal: true, izin: IzinSite},
 		{pattern: "/api/v1/mod/bans", handler: onlyMethod(http.MethodGet, s.getModBans), allowExternal: true, izin: IzinModerasyon},
 		{pattern: "/api/v1/mod/unban", handler: onlyMethod(http.MethodPost, s.postModUnban), allowExternal: true, izin: IzinModerasyon},
 		{pattern: "/api/v1/mod/ban", handler: onlyMethod(http.MethodPost, s.postModBan), allowExternal: true, izin: IzinModerasyon},
@@ -1216,65 +1205,6 @@ func (s *Server) postDeletePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.f.DeletePost(r.Context(), req.PostID, req.Reason); err != nil {
-		writeErr(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// getSitePages/postSitePublish/postSiteDelete back the "site" plugin
-// (Eklentiler/site) — every call is implicitly scoped to the CALLING
-// node's own identity (bkz. SiteBackend'in doc yorumu), so unlike forum's
-// moderator-only getAllPosts/postDeletePost there is no role check here:
-// managing your own pages requires no more authority than posting to the
-// forum does.
-func (s *Server) getSitePages(w http.ResponseWriter, r *http.Request) {
-	if s.site == nil {
-		writeErr(w, fmt.Errorf("site özelliği kullanılamıyor"))
-		return
-	}
-	pages, err := s.site.MyPages()
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, nonNilSlice(pages))
-}
-
-func (s *Server) postSitePublish(w http.ResponseWriter, r *http.Request) {
-	if s.site == nil {
-		writeErr(w, fmt.Errorf("site özelliği kullanılamıyor"))
-		return
-	}
-	var req PublishSitePageReq
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	if req.Slug == "" {
-		writeBadRequest(w, "slug boş olamaz")
-		return
-	}
-	if err := s.site.PublishPage(r.Context(), req.Slug, req.Title, req.Body); err != nil {
-		writeErr(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) postSiteDelete(w http.ResponseWriter, r *http.Request) {
-	if s.site == nil {
-		writeErr(w, fmt.Errorf("site özelliği kullanılamıyor"))
-		return
-	}
-	var req DeleteSitePageReq
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	if req.Slug == "" {
-		writeBadRequest(w, "slug boş olamaz")
-		return
-	}
-	if err := s.site.DeletePage(r.Context(), req.Slug); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -1902,22 +1832,6 @@ func (c *Client) GetPost(id string) (*PostDetail, error) {
 
 func (c *Client) CreateReply(postID, body string) error {
 	return c.post("/api/v1/forum/reply", CreateReplyReq{PostID: postID, Body: body})
-}
-
-// SitePages returns the CALLER's OWN personal-site pages (bkz. SiteBackend'in doc yorumu).
-func (c *Client) SitePages() ([]SitePageInfo, error) {
-	var v []SitePageInfo
-	return v, c.get("/api/v1/site/pages", &v)
-}
-
-// PublishSitePage creates slug (if unused) or wholesale-replaces it (if it
-// already belongs to the caller).
-func (c *Client) PublishSitePage(slug, title, body string) error {
-	return c.post("/api/v1/site/publish", PublishSitePageReq{Slug: slug, Title: title, Body: body})
-}
-
-func (c *Client) DeleteSitePage(slug string) error {
-	return c.post("/api/v1/site/delete", DeleteSitePageReq{Slug: slug})
 }
 
 func (c *Client) SendChat(message string) error {

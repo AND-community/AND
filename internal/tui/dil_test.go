@@ -44,17 +44,17 @@ func dilTestModeli(t *testing.T, w, h int) appModel {
 			Description: "Eşlerle doğrudan mesajlaş, dosya gönder ve gelen dosya isteklerini onayla",
 			Permissions: []string{pluginapi.IzinDM, pluginapi.IzinDosya}},
 			ExePath: "and-plugin-ozel_chat.exe", Enabled: true},
-		{Manifest: pluginapi.Manifest{Name: "site", Label: "Site", Version: "1.2.0", Author: "AND",
-			Description: "Kendi çok sayfalı kişisel sitenizi oluşturun, düzenleyin ve yayınlayın",
-			Permissions: []string{pluginapi.IzinSite}},
-			ExePath: "and-plugin-site.exe", Enabled: false},
+		{Manifest: pluginapi.Manifest{Name: "gazetez", Label: "Gazetez", Version: "1.0.1", Author: "AND",
+			Description: "Okurların kaleminden günlük dijital gazete — bugünün sayısı, okur mektupları ve arşiv",
+			Permissions: []string{pluginapi.IzinForum}},
+			ExePath: "and-plugin-gazetez.exe", Enabled: false},
 		{Manifest: pluginapi.Manifest{Name: "admin", Label: "Yönetici Paneli", Version: "4.2.0", Author: "AND",
 			Category:    pluginapi.KategoriYonetim,
 			Description: "Konu yönetimi, ban listesi, moderasyon geçmişi ve moderatör atama (kurucu/moderatör yetkisi gerekir)",
 			Permissions: []string{pluginapi.IzinModerasyon}},
 			ExePath: "and-plugin-admin.exe", Enabled: true},
 	}
-	m := newAppModel(context.Background(), id, nil, plugins, "127.0.0.1:1", nil, nil, nil, t.TempDir(), nil, nil)
+	m := newAppModel(context.Background(), id, nil, plugins, "127.0.0.1:1", nil, nil, t.TempDir(), nil, nil)
 	mm, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return mm.(appModel)
 }
@@ -93,7 +93,7 @@ func dilEkranlari(t *testing.T, w, h int) map[string]string {
 	m.syncKurallarVP()
 	ekranlar["kurallar"] = m.View()
 
-	fm := newForumModel(context.Background(), nil, m.identity, nil, nil, m.dataDir, nil, nil)
+	fm := newForumModel(context.Background(), nil, m.identity, nil, m.dataDir, nil, nil)
 	f, _ := fm.Update(boyut)
 	ekranlar["forum_kategoriler"] = f.View()
 
@@ -261,5 +261,37 @@ func TestGirisDilDugmesi(t *testing.T) {
 	}
 	if dil.Etkin() != dil.Kaynak || lm.inputs[fieldPass].Placeholder != "şifre" {
 		t.Errorf("bütün diller dolaşılınca Türkçeye dönmeli: %q", dil.Etkin())
+	}
+}
+
+// Dışarıdan kurulan eklentinin plugin.json'daki kendi çevirileri terminal
+// arayüzünde de kullanılır; ad yalnızca gösterimde çevrilir.
+func TestEklentininKendiAdCevirisi(t *testing.T) {
+	t.Cleanup(func() { dil.Ayarla(dil.Kaynak) })
+	id, err := stdcrypto.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hava := pluginmgr.Plugin{Enabled: true, ExePath: "and-plugin-hava.exe", Manifest: pluginapi.Manifest{
+		Name: "hava", Label: "Hava Durumu", Description: "Bugünün havası",
+		Translations: map[string]pluginapi.ManifestMetni{"en": {Label: "Weather", Description: "Today's weather"}},
+	}}
+	m := newAppModel(context.Background(), id, nil, []pluginmgr.Plugin{hava}, "127.0.0.1:1", nil, nil, t.TempDir(), nil, nil)
+	mm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
+	m = mm.(appModel)
+	for i, pl := range m.pluginByIdx {
+		if pl != nil {
+			m.menuIndex = i
+		}
+	}
+	for kod, beklenen := range map[string][2]string{"tr": {"Hava Durumu", "Bugünün havası"}, "en": {"Weather", "Today's weather"}} {
+		dil.Ayarla(kod)
+		ekran := ansi.Strip(m.View())
+		if strings.Count(ekran, beklenen[0]) < 2 || !strings.Contains(ekran, beklenen[1]) {
+			t.Errorf("%s: ana ekranda %q (menü ve başlık) ve %q yok:\n%s", kod, beklenen[0], beklenen[1], ekran)
+		}
+		if satir := ansi.Strip(m.eklentiSatiri(100, true, hava)); !strings.Contains(satir, beklenen[0]) || !strings.Contains(satir, beklenen[1]) {
+			t.Errorf("%s: ayarlar satırı = %q", kod, satir)
+		}
 	}
 }

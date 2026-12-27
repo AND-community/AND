@@ -27,7 +27,7 @@ same as `and eklenti kur`).
 ## Installing a plugin
 
 ```sh
-and plugin install site                               # one of AND's official plugins, by name
+and plugin install gazetez                            # one of AND's official plugins, by name
 and plugin install ./weather                          # from a folder
 and plugin install weather-1.0.0.zip                  # from a .zip or .tar.gz archive
 and plugin install https://example.org/weather-1.0.0.zip --sha256 <hash-published-by-the-author>
@@ -47,8 +47,9 @@ program's platform, the SHA-256 hashes and the permissions it asks for, and asks
   header; **nothing is executed while installing.**
 - Paths in the archive cannot point outside the package; links, device files and packages over 512 MB
   are rejected. Downloads use https only.
-- A package that uses the name of an official plugin (`admin`, `DeltaX`, `ozel_chat`, `site`) or of a
-  plugin in AND's own folder is refused (e.g. a fake `site`).
+- A package that uses the name of an official plugin (`admin`, `DeltaX`, `gazetez`, `ozel_chat`) or of a
+  plugin in AND's own folder is refused (e.g. a fake `gazetez`). The name `site` stays reserved too:
+  AND's personal site plugin was removed, and a copy left over from an older AND is not loaded.
 
 The plugin is installed into `eklentiler/<name>/` in the data directory (`%APPDATA%\and\eklentiler` on
 Windows, `~/.config/and/eklentiler` on Linux, `~/Library/Application Support/and/eklentiler` on macOS),
@@ -130,6 +131,7 @@ whose hash differs from the installed copy's record.
 | `category` | No | Its section in the menu: `communication`, `content`, `moderation`, `development`, `tools`, `theme`. Empty or unknown values go to "Other". `theme` plugins are not in the menu; they are picked in Settings › Theme |
 | `permissions` | No | Requested permissions ([Permissions](#permissions)); without it only public reads |
 | `min_api` | No | The lowest plugin API version it needs; an older AND neither installs nor starts it |
+| `translations` | No | `label` and `description` in other languages ([Languages](#languages)); AND shows the user's language in its lists and menu |
 
 AND strips control characters and terminal escape sequences from the text fields and ignores unknown
 permissions.
@@ -215,7 +217,8 @@ Enter), `gonder` (form; `Degerler` carries every field, checkboxes as `"1"`/`"0"
 input after 250 ms and a `Canli` text area after 600 ms of quiet; an `Aninda` select), `sekme`, `diyalogKapat` (Esc or ×), `geri` (Esc or Alt+←
 when no dialog is open). A `tikla` from a button inside a form, `geri`, and a dialog's `diyalogKapat` carry the current values of the
 form on the screen (or in the dialog) in `Degerler` (for example for "save as draft" or an unsaved-changes warning); those fields stay as
-the user typed them. `arayuz.Merhaba{Surum, Dil}` is the first message; `arayuz.Gorunurluk{Gorunur}`
+the user typed them. `arayuz.Merhaba{Surum, Dil}` is the first message; `arayuz.DilDegisti{Dil}`
+arrives when the user changes AND's language while the plugin is running (see [Languages](#languages)); `arayuz.Gorunurluk{Gorunur}`
 arrives when the user opens or leaves the plugin's screen (it starts as not visible).
 `arayuz.Bildir(text, status)` shows AND's corner notification.
 
@@ -236,7 +239,7 @@ screens as often as you like (an identical screen is not rewritten, and AND forw
 shown (the plugin's screen shows an error); paginate large lists and shorten large diffs. AND sanitizes
 all text (escape sequences, direction-changing characters).
 
-**Protocol version 4** (`arayuz.Surum`; AND reports it in `Merhaba.Surum`). The manifest's `ui` is the
+**Protocol version 5** (`arayuz.Surum`; AND reports it in `Merhaba.Surum`). The manifest's `ui` is the
 lowest version the plugin needs: a plugin that uses version 2 optionally still writes `1` and checks
 `Merhaba.Surum`. AND ignores message types it does not know (the session keeps running).
 
@@ -262,8 +265,12 @@ lowest version the plugin needs: a plugin that uses version 2 optionally still w
   embedded page on launch), AND looks for it again on the plugin's next screen. The sandboxed page has no
   clipboard access: `AND.copy(text)` has AND write to the clipboard (only right after a user click, at
   most 64 KiB; AND shows the notification).
+- Version 5: when the user changes AND's language, a running plugin receives `{"tur":"dil","dil":"en"}`
+  (`arayuz.DilDegisti`). A plugin that switched writes the same line back after its new screen;
+  `arayuz.Calistir` does this for you. If a plugin does not confirm within a few seconds, AND tells the
+  user that it will switch after a restart.
 
-**Testing:** `arayuz/arayuztest` drives the model without AND (`s.Git(target)`, `s.Menu()`, `s.Web(data)`, `s.WebMesajlari()`):
+**Testing:** `arayuz/arayuztest` drives the model without AND (`s.Git(target)`, `s.DilDegistir("en")`, `s.Menu()`, `s.Web(data)`, `s.WebMesajlari()`):
 
 ```go
 s := arayuztest.Yeni(newModel())
@@ -275,7 +282,7 @@ arayuztest.Denetle(t, s.Ekran()) // would AND accept this screen?
 ## Permissions
 
 The key a plugin receives carries only the permissions listed in `plugin.json` **and** approved by the
-user. Identity, roles, peers, forum posts, personal sites, the general chat and the theme can be read by
+user. Identity, roles, peers, forum posts, the general chat and the theme can be read by
 every plugin without a permission. A request that needs a permission the plugin lacks gets `403`
 (`pluginapi.IsForbidden(err)`).
 
@@ -285,7 +292,6 @@ every plugin without a permission. A request that needs a permission the plugin 
 | `file` | Sending files, seeing and answering incoming file requests (`/api/v1/file/*`) |
 | `chat` | Writing to the general chat (`POST /api/v1/chat/send`) |
 | `forum` | Opening topics, replying and deleting your own topics (`POST /api/v1/forum/post`, `/forum/reply`, `/forum/delete-own`) |
-| `site` | Publishing and deleting pages of the personal site (`/api/v1/site/publish`, `/site/delete`) |
 | `moderation` | Deleting topics, lifting bans and appointing moderators with the founder's or a moderator's authority (`/api/v1/forum/delete`, `/api/v1/mod/*`) |
 | `theme` | Changing AND's theme (`POST /api/v1/theme`) |
 | `sign` | Having the plugin's own data signed with the user's AND identity (`POST /api/v1/sign`); see Signing |
@@ -332,8 +338,6 @@ every endpoint has a `Client` method.
 | `GET /api/v1/profile?key=` | — (what the terminal author profile shows) | `Profile` |
 | `POST /api/v1/forum/post`, `/forum/reply` | `forum` | `CreatePost(category, title, body)`, `CreateReply` |
 | `POST /api/v1/forum/delete` | `moderation` | `DeletePost` |
-| `GET /api/v1/site/pages` | — | `SitePages` (the user's own pages) |
-| `POST /api/v1/site/publish`, `/site/delete` | `site` | `PublishSitePage`, `DeleteSitePage` |
 | `GET /api/v1/chat/all`, `/chat/poll` | — | `AllChat`, `PollChat` |
 | `POST /api/v1/chat/send` | `chat` | `SendChat` |
 | `POST /api/v1/dm/send` | `dm` | `SendDM`, `SendDMQueued` (queued while the recipient is offline) |
@@ -438,6 +442,42 @@ put their translations into `ceviri.json`. The source language is Turkish; every
 into a string. `diltest.Kapsam` catches missing, unused or format-verb-mismatched translations;
 `DIL_ISKELET=missing.json go test` dumps the missing ones into a file.
 
+**When the language changes while the plugin is running.** Plugins run in the background together with
+AND, so when the user changes the language your plugin should switch without a restart:
+
+- In a plugin that uses `arayuz.Calistir`, `dil.T` switches by itself and the screen is redrawn; if you
+  translate while drawing, there is nothing to do. Text you keep already translated in the model (such as
+  notices) and the menu you sent with `arayuz.Menu` stay in the old language: when `arayuz.DilDegisti`
+  arrives, clear the notice and send the menu again.
+
+  ```go
+  case arayuz.DilDegisti:
+      m.notice = ""
+      return m, m.menuCmd()
+  ```
+
+- A portable (`wasmsdk`) plugin adds the method `DilDegisti(o *wasmsdk.Oturum, code string)` and sends its
+  screen again there. Without it, AND says that the plugin needs a restart.
+- A Web UI page reads the language with `AND.lang()` and follows it with `AND.onLang(fn)`: `fn(code)` runs
+  once the language is known and on every change. AND 1.3.10 and older have no `onLang`; there, the `dil`
+  field passed to `AND.onTheme` does the same.
+- A plugin running in a terminal gets the language only at startup (`AND_DIL`).
+
+**Name and description.** `translations` in `plugin.json` translates the name and description shown in
+AND's lists. For a language or field you leave out, `label` and `description` are shown:
+
+```json
+"label": "Weather",
+"description": "Weather for the forum",
+"translations": {
+  "de": { "label": "Wetter", "description": "Wetter für das Forum" },
+  "tr": { "label": "Hava Durumu" }
+}
+```
+
+The skeletons created by `and plugin new` (Go, WebAssembly, Rust, TypeScript, C and Web UI) already handle
+language changes.
+
 ## Testing
 
 `pluginapitest` runs AND's real API server with in-memory data. Endpoints, input validation, rate limits
@@ -507,7 +547,8 @@ The protocol is HTTP and JSON, so a plugin can be written in any language, with 
 program accepted at installation is a **native executable** (PE on Windows, ELF on Linux, Mach-O on
 macOS; not a script), and requests go to `AND_API_ADDR` with the `X-And-Token` header. The JSON fields
 match the types in `pluginapi/api.go`; [and-vscode](and-vscode/README.md) uses the same API from
-TypeScript.
+TypeScript. When a plugin in interface mode receives the line `{"tur":"dil","dil":"en"}`, it writes its
+screen in the new language and sends the same line back as confirmation.
 
 ## License
 

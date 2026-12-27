@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/lucian95511/and/arayuz"
+	"github.com/lucian95511/and/dil"
 )
 
 // Uygulama, taşınabilir (.and / WASM) bir eklentinin uygulaması gereken
@@ -31,6 +32,14 @@ type GitDinleyici interface {
 // isteyen eklentiler için isteğe bağlı arayüzdür.
 type GorunurlukDinleyici interface {
 	Gorunurluk(o *Oturum, gorunur bool)
+}
+
+// DilDinleyici, kullanıcı AND'ın dilini eklenti açıkken değiştirince
+// (protokol >= 5) ekranını ve menüsünü yeni dilde göndermek isteyen eklentiler
+// için isteğe bağlı arayüzdür. Uygulamayan eklenti için AND, yeni dile
+// yeniden başlatılınca geçeceğini kullanıcıya söyler.
+type DilDinleyici interface {
+	DilDegisti(o *Oturum, kod string)
 }
 
 // WebMesajDinleyici, sandboxed assets/ui/ Web UI penceresinden gelen
@@ -73,6 +82,20 @@ func (o *Oturum) Dil() string {
 		return Lang()
 	}
 	return o.dil
+}
+
+// dilAyarla, AND'ın bildirdiği dili oturuma ve (surec) sürece işler.
+func (o *Oturum) dilAyarla(kod string, surec bool) {
+	if kod == "" {
+		return
+	}
+	o.mu.Lock()
+	o.dil = kod
+	o.mu.Unlock()
+	if surec {
+		dil.Ayarla(kod)
+		_ = os.Setenv(dilOrtami, kod)
+	}
 }
 
 func (o *Oturum) satir(v any) {
@@ -194,11 +217,17 @@ func (o *Oturum) DosyaKaydet(ad, turMime string, veri []byte) error {
 func Calistir(u Uygulama) error {
 	cikti := os.Stdout
 	os.Stdout = os.Stderr
-	return CalistirBoru(u, os.Stdin, cikti)
+	return calistir(u, os.Stdin, cikti, true)
 }
 
 // CalistirBoru, uygulamayı verilen okuyucu/yazıcı çifti üzerinde çalıştırır.
 func CalistirBoru(u Uygulama, girdi io.Reader, cikti io.Writer) error {
+	return calistir(u, girdi, cikti, false)
+}
+
+// calistir, AND'ın satırlarını uygulamaya dağıtır. surec: uygulama kendi
+// sürecinde çalışıyor; AND'ın dili sürecin etkin dili (dil.T, Lang) olur.
+func calistir(u Uygulama, girdi io.Reader, cikti io.Writer, surec bool) error {
 	o := yeniOturum(cikti)
 	r := bufio.NewReaderSize(girdi, 64<<10)
 	for {
@@ -210,10 +239,8 @@ func CalistirBoru(u Uygulama, girdi io.Reader, cikti io.Writer) error {
 				if m.Surum > 0 {
 					o.surum = m.Surum
 				}
-				if m.Dil != "" {
-					o.dil = m.Dil
-				}
 				o.mu.Unlock()
+				o.dilAyarla(m.Dil, surec)
 				u.Basla(o, m)
 			case arayuz.Olay:
 				u.Olay(o, m)
@@ -224,6 +251,12 @@ func CalistirBoru(u Uygulama, girdi io.Reader, cikti io.Writer) error {
 			case arayuz.Gorunurluk:
 				if gr, ok := u.(GorunurlukDinleyici); ok {
 					gr.Gorunurluk(o, m.Gorunur)
+				}
+			case arayuz.DilDegisti:
+				o.dilAyarla(m.Dil, surec)
+				if dd, ok := u.(DilDinleyici); ok {
+					dd.DilDegisti(o, m.Dil)
+					o.satir(arayuz.AndMesaji{Tur: arayuz.TurDil, Dil: m.Dil})
 				}
 			case arayuz.WebMesaj:
 				if wm, ok := u.(WebMesajDinleyici); ok {

@@ -76,7 +76,7 @@ func TestGomuluMobilEklentilerTanimli(t *testing.T) {
 	if len(katalog) != len(mobilGomuluListesi) || len(fabrikalar) != len(mobilGomuluListesi) {
 		t.Fatalf("mobil resmi katalog ve fabrika sayısı %d olmalı, gelen: %d / %d", len(mobilGomuluListesi), len(katalog), len(fabrikalar))
 	}
-	for _, ad := range []string{"admin", "gazetez", "ozel_chat", "site"} {
+	for _, ad := range []string{"admin", "gazetez", "ozel_chat"} {
 		if fabrikalar[ad] == nil {
 			t.Errorf("%s mobil katalogda yok", ad)
 		}

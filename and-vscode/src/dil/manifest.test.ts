@@ -32,7 +32,7 @@ const anahtarlar = [...yerTutucular(manifest)].sort();
 const dosyalar = ["package.nls.json", ...DILLER.filter((d) => d.kod !== "en").map((d) => `package.nls.${d.kod}.json`)];
 
 test("manifestin her yer tutucusunun her dilde karşılığı var, fazlası yok", () => {
-  assert.ok(anahtarlar.length > 30, `yalnızca ${anahtarlar.length} yer tutucu bulundu`);
+  assert.ok(anahtarlar.length > 20, `yalnızca ${anahtarlar.length} yer tutucu bulundu`);
   for (const ad of dosyalar) {
     const nls = oku(ad);
     assert.deepEqual(Object.keys(nls).sort(), anahtarlar, ad);

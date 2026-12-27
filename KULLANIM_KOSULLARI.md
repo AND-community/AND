@@ -3,7 +3,7 @@
 **Sürüm 4** · 5 Aralık 2026
 
 AND, merkezi sunucu gerektirmeyen, eşten eşe (P2P) bir forum ve iletişim yazılımıdır. Bu
-koşullar AND ağında (forum, genel sohbet, kişisel site, özel mesaj, dosya aktarımı ve eklentiler)
+koşullar AND ağında (forum, genel sohbet, özel mesaj, dosya aktarımı ve eklentiler)
 paylaştığın içeriklerin ve davranışlarının kurallarını belirler. Özetleri uygulamada
 **AND hakkında › Kurallar** sekmesindedir ve ilk açılışta [Gizlilik Bildirimi](GIZLILIK.md) ile
 birlikte onaya sunulur.

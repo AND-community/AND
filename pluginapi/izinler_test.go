@@ -13,7 +13,7 @@ import (
 // nokta izinsiz (boş) eklenirse ya da hassas bir uç nokta yanlışlıkla
 // herkese açık bırakılırsa bu test başarısız olur.
 func TestRouteTableIzinleri(t *testing.T) {
-	s := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, "", nil)
+	s := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, "", nil)
 	gecerli := map[string]bool{IzinTemel: true}
 	for _, b := range IzinBilgileri {
 		gecerli[b.Ad] = true
@@ -31,7 +31,6 @@ func TestRouteTableIzinleri(t *testing.T) {
 		"/api/v1/mod/revoke":        IzinModerasyon,
 		"/api/v1/mod/unban":         IzinModerasyon,
 		"/api/v1/chat/send":         IzinSohbet,
-		"/api/v1/site/publish":      IzinSite,
 		"/api/v1/theme":             IzinTema,
 		"/api/v1/sign":              IzinImza,
 	}
@@ -88,7 +87,7 @@ func TestEklentiAnahtari_IzinleriUygular(t *testing.T) {
 	t.Cleanup(cancel)
 	dm := &historyDM{kayitlar: []DMRecord{{PeerID: "12D3KooWBob", Text: "gizli"}}}
 	f := &mockForum{}
-	srv := NewServer(&mockID{name: "ben", peerID: "12D3KooWBen"}, f, nil, dm, nil, nil, nil, "", nil)
+	srv := NewServer(&mockID{name: "ben", peerID: "12D3KooWBen"}, f, dm, nil, nil, nil, "", nil)
 	addr, _, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatal(err)

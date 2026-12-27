@@ -51,7 +51,8 @@ resmi olarak temsil ettiğinde de geçerli olur.
 ## Uygulama
 
 Taciz edici, rahatsız edici veya kabul edilemez davranışların örnekleri, proje
-sorumlusuna **doğrudan iletişim yoluyla** bildirilebilir. Tüm şikayetler hızlı ve
+sorumlusuna, [güvenlik politikasındaki](SECURITY.md#nasıl-bildirirsin) adrese konusu
+`[AND Conduct]` ile başlayan bir e-posta göndererek bildirilebilir. Tüm şikayetler hızlı ve
 adil biçimde incelenir.
 
 Proje yöneticileri, şikayeti bildiren kişinin gizliliğini ve güvenliğini korumakla

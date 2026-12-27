@@ -69,10 +69,12 @@ func KullaniciDizini(dataDir string) string {
 }
 
 // yerlesikAdlar, dışarıdan kurulan bir eklentinin alamayacağı adlardır:
-// resmi eklentilerin adları (kurulu olmasalar da) ve AND'ın yanındaki
-// Eklentiler/ klasöründe bulunanlar; testler değiştirir.
+// resmi eklentilerin (kurulu olmasalar da) ve kaldırılmış resmi eklentilerin
+// adları ile AND'ın yanındaki Eklentiler/ klasöründe bulunanlar; testler
+// değiştirir.
 var yerlesikAdlar = func() []string {
 	adlar := append([]string(nil), ResmiAdlar...)
+	adlar = append(adlar, kaldirilanAdlar...)
 	for _, p := range Discover() {
 		adlar = append(adlar, p.Name())
 	}
@@ -242,7 +244,7 @@ func Kaldir(dataDir, ad string) error {
 	}
 	if _, ok := kayitlar[ad]; !ok {
 		for _, y := range yerlesikAdlar() {
-			if strings.EqualFold(y, ad) {
+			if strings.EqualFold(y, ad) && !kaldirilanEklentiMi(y) {
 				return errors.New(dil.F("%s AND'ın kendi klasöründe duruyor; bu komut onu kaldıramaz, Ayarlar › Eklentiler'den kapatabilirsin", y))
 			}
 		}
@@ -346,7 +348,7 @@ func discoverHarici(dataDir string, yerlesik []Plugin) []Plugin {
 			}
 		}
 		_, resmi := ResmiAd(ad)
-		if cakisiyor || resmi || yerlesikEklentiMi(ad) || !GecerliAd(ad) || filepath.Base(k.Program) != k.Program {
+		if cakisiyor || resmi || yuklenmezMi(ad) || !GecerliAd(ad) || filepath.Base(k.Program) != k.Program {
 			continue
 		}
 		klasor := filepath.Join(dizin, ad)
@@ -377,10 +379,7 @@ func Dogrula(p Plugin) error {
 	if !p.Harici {
 		return nil
 	}
-	ad := p.Label()
-	if ad == "" {
-		ad = p.Name()
-	}
+	ad := p.Manifest.GorunenAd()
 	degismis := errors.New(dil.F("%s kurulduktan sonra değişmiş; AND onu başlatmayacak. Eklentiyi yeniden kur: %s", ad, Komut("kur", "<"+dil.T("paket")+">")))
 	if p.kurulum == nil {
 		return degismis

@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -32,6 +33,7 @@ import (
 	"github.com/lucian95511/and/dil"
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/guvenli"
+	"github.com/lucian95511/and/internal/hizsiniri"
 	"github.com/lucian95511/and/internal/moderation"
 	inetwork "github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/pluginmgr"
@@ -56,6 +58,7 @@ const (
 	enFazlaSurum     = 32
 	enFazlaYazar     = 64
 	enFazlaIzinSayi  = 24
+	enFazlaKategori  = 64
 	senkronZamanAsim = 10 * time.Second
 	sonGormeTutma    = time.Hour
 )
@@ -220,6 +223,11 @@ func (k *Kayit) temelHazirla(filtrele bool) error {
 	}
 	k.IndirmeURL = strings.TrimSpace(k.IndirmeURL)
 	k.SHA256 = strings.ToLower(strings.TrimSpace(k.SHA256))
+	// Kaldırma kaydında adres ve özet kullanılmaz ama kayıtla birlikte
+	// saklanıp yayılır: onların da boyu sınırlıdır.
+	if len(k.Kategori) > enFazlaKategori || len(k.IndirmeURL) > enFazlaURLBayt || len(k.SHA256) > sha256.Size*2 {
+		return errors.New("vitrin: çok uzun alan")
+	}
 	if k.Kaldirildi {
 		return nil
 	}
@@ -240,8 +248,9 @@ func (k *Kayit) temelHazirla(filtrele bool) error {
 }
 
 // Dogrula, k kaydının alanlarını temizler ve Ed25519 imzasını doğrular.
-// İleriye dönük uyumluluk için imza doğrulaması bilinmeyen izin/kategoriler
-// ayıklanmadan önce ham imzalı değerler üzerinde çalıştırılır.
+// Bilinmeyen (daha yeni bir sürümün) izin ve kategorileri kayıtta kalır: imza
+// onları da kapsar, ayıklanmış bir kayıt öbür eşlerde ve yeniden başlatınca
+// doğrulanamazdı. Kullanıcıya gösterilirken ayıklanırlar (bkz. gosterilecek).
 func Dogrula(k *Kayit, simdi time.Time) error {
 	if k == nil {
 		return errors.New("vitrin: boş kayıt")
@@ -265,12 +274,18 @@ func Dogrula(k *Kayit, simdi time.Time) error {
 	if !ed25519.Verify(pub, vitrinImzaVerisi(*k), sig) {
 		return errors.New("vitrin: imza doğrulanamadı")
 	}
+	return nil
+}
+
+// gosterilecek, kaydın bu sürümün tanımadığı izin ve kategorilerden
+// arındırılmış bir kopyasıdır.
+func (k Kayit) gosterilecek() Kayit {
 	if k.Kategori != "" {
 		kat, _ := pluginapi.EklentiKategorisiBul(k.Kategori)
 		k.Kategori = kat.Ad
 	}
 	k.Izinler = pluginapi.BilinenIzinler(k.Izinler)
-	return nil
+	return k
 }
 
 // Magaza, merkeziyetsiz uygulama vitrini kayıtlarını tutar, yayınlar ve eşitler.
@@ -287,6 +302,8 @@ type Magaza struct {
 	mod          *moderation.Moderator
 	degisti      chan struct{}
 	senkronSem   chan struct{}
+
+	esitlemeSinir *hizsiniri.Kova // eşitleme isteklerinin eş başına sınırı
 }
 
 // Yeni, db içindeki kayıtları yükleyerek bir Vitrin mağazası oluşturur ve
@@ -303,6 +320,8 @@ func Yeni(id *stdcrypto.Identity, topic *inetwork.Topic, h host.Host, db *storag
 		mod:        mod,
 		degisti:    make(chan struct{}, 1),
 		senkronSem: make(chan struct{}, 4),
+
+		esitlemeSinir: hizsiniri.EsitlemeSiniri(),
 	}
 	if db != nil {
 		raws, err := db.AllVitrin()
@@ -398,7 +417,16 @@ func (m *Magaza) saatTemizleLocked(simdi time.Time) {
 	}
 }
 
+// kabulEt, k doğrulanır ve sınırlara uyarsa onu saklar. agdan, kaydın canlı
+// yayından geldiğini (yerel kullanıcının yayımlamadığını) söyler.
 func (m *Magaza) kabulEt(k *Kayit, agdan bool) bool {
+	return m.kaydiAl(k, agdan, agdan)
+}
+
+// kaydiAl, kabulEt'in ayrıntılı halidir. araliklar, canlı yayının en az bekleme
+// sürelerini uygular; eşitlemede bir yayıncının bütün kayıtları art arda
+// geldiğinden orada aranmaz (sayı sınırları yine geçerlidir).
+func (m *Magaza) kaydiAl(k *Kayit, agdan, araliklar bool) bool {
 	if m.mod != nil && m.mod.IsAuthorBanned(k.Yayinci) {
 		return false
 	}
@@ -418,11 +446,11 @@ func (m *Magaza) kabulEt(k *Kayit, agdan bool) bool {
 	}
 	if agdan {
 		m.saatTemizleLocked(simdi)
-		if son, ok := m.sonGorme[anahtar]; ok && simdi.Sub(son) < minYayinAraligi {
+		if son, ok := m.sonGorme[anahtar]; araliklar && ok && simdi.Sub(son) < minYayinAraligi {
 			m.mu.Unlock()
 			return false
 		}
-		if sonY, ok := m.yayinciSon[k.Yayinci]; ok && simdi.Sub(sonY) < time.Second {
+		if sonY, ok := m.yayinciSon[k.Yayinci]; araliklar && ok && simdi.Sub(sonY) < time.Second {
 			m.mu.Unlock()
 			return false
 		}
@@ -551,6 +579,11 @@ func (m *Magaza) eslerleSenkronla(ctx context.Context) {
 // senkronIsle, gelen eşitleme isteğine en yeni kayıtların listesini yazar.
 func (m *Magaza) senkronIsle(s lpnetwork.Stream) {
 	defer s.Close()
+	defer guvenli.Kurtar("vitrin senkron akışı", func() { _ = s.Reset() })
+	if !m.esitlemeSinir.Izin(s.Conn().RemotePeer().String()) {
+		_ = s.Reset()
+		return
+	}
 	select {
 	case m.senkronSem <- struct{}{}:
 		defer func() { <-m.senkronSem }()
@@ -558,15 +591,30 @@ func (m *Magaza) senkronIsle(s lpnetwork.Stream) {
 		return
 	}
 	_ = s.SetWriteDeadline(time.Now().Add(senkronZamanAsim))
-	liste := m.tumKayitlar()
-	if len(liste) > senkronSinir {
-		liste = liste[:senkronSinir]
+	_, _ = s.Write(senkronYaniti(m.tumKayitlar()))
+}
+
+// senkronYaniti, kayıtların (en yeniden eskiye) alıcının okuyacağı boyuta ve
+// sayıya sığanlarını JSON dizisi olarak yazar. Sınırı aşan bir yanıtı alıcı hiç
+// çözemezdi.
+func senkronYaniti(kayitlar []Kayit) []byte {
+	out := []byte{'['}
+	n := 0
+	for _, k := range kayitlar {
+		raw, err := json.Marshal(k)
+		if err != nil {
+			continue
+		}
+		if n == senkronSinir || len(out)+len(raw)+2 > enFazlaAkisBayt {
+			break
+		}
+		if n > 0 {
+			out = append(out, ',')
+		}
+		out = append(out, raw...)
+		n++
 	}
-	raw, err := json.Marshal(liste)
-	if err != nil {
-		return
-	}
-	_, _ = s.Write(raw)
+	return append(out, ']')
 }
 
 // EsleSenkronla, p eşinden vitrin kayıtlarını çeker, doğrular ve birleştirir.
@@ -593,7 +641,7 @@ func (m *Magaza) EsleSenkronla(ctx context.Context, p peer.ID) error {
 	}
 	for i := range gelen {
 		k := gelen[i]
-		m.kabulEt(&k, true)
+		m.kaydiAl(&k, true, false)
 	}
 	return nil
 }
@@ -727,7 +775,7 @@ func (m *Magaza) Listele(arama string) []Kayit {
 				continue
 			}
 		}
-		out = append(out, k)
+		out = append(out, k.gosterilecek())
 	}
 	return out
 }
@@ -751,5 +799,5 @@ func (m *Magaza) Bul(yayinci, ad string) (Kayit, bool) {
 	cp := *k
 	cp.Izinler = slices.Clone(k.Izinler)
 	m.mu.RUnlock()
-	return cp, true
+	return cp.gosterilecek(), true
 }

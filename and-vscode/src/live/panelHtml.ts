@@ -49,8 +49,6 @@ const ICONS: Record<string, string> = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   forum:
     '<path d="M14 9a2 2 0 0 1-2 2H7l-4 3V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2z"/><path d="M18 9h1a2 2 0 0 1 2 2v9l-4-3h-5a2 2 0 0 1-2-2v-1"/>',
-  globe:
-    '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/>',
 };
@@ -156,7 +154,6 @@ export function renderHtml(webview: { cspSource: string }): string {
   .list:empty { border-top: 0; }
   .list:empty::before, .stream:empty::before { content: attr(data-empty); display: block; padding: 6px 0 14px; color: var(--muted); }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
-  .preview { margin: 4px 0; color: var(--muted); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .title-link { font-weight: 600; cursor: pointer; }
   .post { margin-top: 16px; border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
   .post h2 { margin: 0 0 2px; font-size: 14px; }
@@ -250,7 +247,6 @@ ${forumCss()}
       <button data-tab="chat">${icon("chat")}<span>${h("Sohbet")}</span></button>
       <button data-tab="dm">${icon("mail")}<span>${h("Doğrudan mesaj")}</span><span id="dmCount" class="count"></span></button>
       <button data-tab="forum">${icon("forum")}<span>${h("Forum")}</span></button>
-      <button data-tab="site">${icon("globe")}<span>${h("Site")}</span><span id="siteCount" class="count"></span></button>
       <button data-tab="files">${icon("file")}<span>${h("Dosyalar")}</span></button>
     </nav>
     <div class="rail-foot" id="themeName"></div>
@@ -299,15 +295,6 @@ ${forumCss()}
     </section>
 
 ${forumBolumu(h)}
-
-    <section id="tab-site">
-      <div class="sec-head"><h1>${h("Kişisel site")}</h1><p class="lede">${bicimle(h("Sayfaların VS Code editöründe açılır; %s. Paylaşım kodunu alan kişi sayfayı AND Arama Motoru'ndaki Kodla Git ekranında ya da %s bayrağıyla açabilir."), [`<strong>${h("kaydetmek (Ctrl+S) sayfayı ağa yayınlar")}</strong>`, `<span class="mono">-site</span>`])}</p></div>
-      <div class="composer" style="margin-bottom:14px">
-        <button class="btn primary" id="siteNewBtn">${h("Yeni sayfa")}</button>
-        <button class="btn ghost" id="siteRefreshBtn">${h("Yenile")}</button>
-      </div>
-      <div id="siteBody"><p class="muted">${h("Yükleniyor…")}</p></div>
-    </section>
 
     <section id="tab-files">
       <div class="sec-head"><h1>${h("Dosyalar")}</h1><p class="lede">${h("Bir eşe dosya gönder; gelen istekleri onayla. Alınan dosyalar AND'ın veri dizinine kaydedilir.")}</p></div>
@@ -436,8 +423,6 @@ ${forumBolumu(h)}
     if (!peerId) { showBanner(${j("Önce alıcının Peer ID’sini gir.")}, false); return; }
     vscode.postMessage({ type: 'pickFileToSend', peerId });
   });
-  document.getElementById('siteNewBtn').addEventListener('click', () => vscode.postMessage({ type: 'siteNew' }));
-  document.getElementById('siteRefreshBtn').addEventListener('click', () => vscode.postMessage({ type: 'siteRefresh' }));
 
   // Geçmiş (chatHistory) ile canlı akış (chatMsg) aynı mesajı iki kez getirebilir;
   // zaman damgası iki yolda farklı saat dilimi ofsetiyle yazılabildiğinden metin
@@ -567,26 +552,6 @@ ${forumBolumu(h)}
     document.getElementById('peerIdsList').innerHTML = peers.map(p => '<option value="' + esc(p.peer_id) + '"></option>').join('');
   }
 
-  function renderSite(data) {
-    const body = document.getElementById('siteBody');
-    document.getElementById('siteCount').textContent = data.pages.length + '/' + data.max;
-    document.getElementById('siteNewBtn').disabled = data.pages.length >= data.max;
-    if (!data.pages.length) { body.innerHTML = '<p class="muted">' + esc(${j("Henüz bir sayfan yok. İlk sayfanı oluşturmak için Yeni sayfa’yı kullan.")}) + '</p>'; return; }
-    const sayi = (n) => Number(n).toLocaleString(DIL);
-    body.innerHTML = '<ul class="list">' + data.pages.map(p =>
-      '<li><div class="grow"><div><span class="title-link" tabindex="0" data-site-open="' + esc(p.slug) + '">' + esc(p.title || p.slug) + '</span>' +
-      ' <span class="mono muted">/' + esc(p.slug) + '</span></div>' +
-      (p.preview ? '<p class="preview">' + esc(p.preview) + '</p>' : '') +
-      '<div class="muted">' + th(${j("%s güncellendi, %s / %s bayt")}, esc(new Date(p.updated_at).toLocaleString(DIL)), esc(sayi(p.bytes)), esc(sayi(data.maxBody))) + '</div></div>' +
-      '<div class="actions"><button class="btn secondary sm" data-site-open="' + esc(p.slug) + '">' + esc(${j("Düzenle")}) + '</button>' +
-      '<button class="btn ghost sm" data-site-code="' + esc(p.slug) + '">' + esc(${j("Paylaşım kodu")}) + '</button>' +
-      '<button class="btn ghost sm danger" data-site-delete="' + esc(p.slug) + '">' + esc(${j("Sil")}) + '</button></div></li>'
-    ).join('') + '</ul>';
-    body.querySelectorAll('[data-site-open]').forEach(b => b.addEventListener('click', () => vscode.postMessage({ type: 'siteOpen', slug: b.dataset.siteOpen })));
-    body.querySelectorAll('[data-site-code]').forEach(b => b.addEventListener('click', () => vscode.postMessage({ type: 'siteCopyCode', slug: b.dataset.siteCode })));
-    body.querySelectorAll('[data-site-delete]').forEach(b => b.addEventListener('click', () => vscode.postMessage({ type: 'siteDelete', slug: b.dataset.siteDelete })));
-  }
-
   let pendingConsents = [];
   let receivedFiles = [];
 
@@ -651,12 +616,6 @@ ${forumBetigi(j)}
         break;
       case 'chatMsg':
         if (addChat(msg.data)) appendMsg('chatList', msg.data.from, msg.data.text, msg.data.sent_at);
-        break;
-      case 'sitePages':
-        renderSite(msg.data);
-        break;
-      case 'siteUnavailable':
-        document.getElementById('siteBody').innerHTML = '<p class="muted">' + th(${j("Kişisel site sayfaları alınamadı: %s")}, esc(msg.message)) + '</p>';
         break;
       case 'dmData': {
         const d = msg.data || {};

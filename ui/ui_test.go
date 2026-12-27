@@ -198,7 +198,7 @@ func TestHeader_FitsWidth(t *testing.T) {
 
 func TestWrapAndTruncate(t *testing.T) {
 	kod := "a3f9c2d17e5b4a6f8c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b/hakkimda"
-	for _, line := range strings.Split(Wrap("Link: and-site://"+kod, 30), "\n") {
+	for _, line := range strings.Split(Wrap("Link: https://"+kod, 30), "\n") {
 		if lipgloss.Width(line) > 30 {
 			t.Fatalf("uzun tek sözcük de bölünmeli, satır %q", line)
 		}

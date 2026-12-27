@@ -39,7 +39,6 @@ import (
 var andProtokolleri = []protocol.ID{
 	protokol.ForumSenkronProtokolu,
 	protokol.SohbetSenkronProtokolu,
-	protokol.SiteSenkronProtokolu,
 }
 
 // ANDProtokolleri, bir eşin AND düğümü olduğunu gösteren protokollerdir.

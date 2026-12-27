@@ -9,7 +9,6 @@ import (
 	admin "github.com/lucian95511/and/Eklentiler/admin/eklenti"
 	gazetez "github.com/lucian95511/and/Eklentiler/gazetez/eklenti"
 	ozelchat "github.com/lucian95511/and/Eklentiler/ozel_chat/eklenti"
-	site "github.com/lucian95511/and/Eklentiler/site/eklenti"
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/internal/masaustu"
 	"github.com/lucian95511/and/internal/pluginmgr"
@@ -25,7 +24,6 @@ var mobilGomuluListesi = []mobilResmiGomulu{
 	{manifest: admin.Manifest, fabrika: admin.New},
 	{manifest: gazetez.Manifest, fabrika: gazetez.New},
 	{manifest: ozelchat.Manifest, fabrika: ozelchat.New},
-	{manifest: site.Manifest, fabrika: site.New},
 }
 
 func mobilGomuluEklentiler(dir string) (kurulu, katalog []pluginmgr.Plugin, fabrikalar map[string]func(*pluginapi.Client, string) arayuz.Model) {

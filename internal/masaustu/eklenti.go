@@ -84,11 +84,7 @@ func kategorisi(p pluginmgr.Plugin) (string, int) {
 // etiketi, eklentinin etkin dildeki görünen adıdır; manifest metinleri
 // eklentinin kendi beyanıdır ve temizlenerek gösterilir.
 func etiketi(p pluginmgr.Plugin) string {
-	ad := p.Label()
-	if ad == "" {
-		ad = p.Name()
-	}
-	return dil.T(pluginui.Safe(ad))
+	return pluginui.Safe(p.Manifest.GorunenAd())
 }
 
 func izinOzetleri(izinler []string) []izinOzeti {
@@ -128,7 +124,7 @@ func (u *Uygulama) eklentiListesi(w http.ResponseWriter, _ *http.Request, d *cek
 	for _, p := range d.eklentiler {
 		kat, sira := kategorisi(p)
 		bilgi := eklentiBilgisi{
-			Ad: p.Name(), Etiket: etiketi(p), Aciklama: dil.T(pluginui.Safe(p.Manifest.Description)),
+			Ad: p.Name(), Etiket: etiketi(p), Aciklama: pluginui.Safe(p.Manifest.GorunenAciklama()),
 			Surum: pluginui.Safe(p.Manifest.Version), Yazar: pluginui.Safe(p.Manifest.Author),
 			Etkin: p.Enabled, Harici: p.Harici, Resmi: d.resmiMi(p), Wasm: p.WasmMi(), WebUI: p.Manifest.WebUI != "", Tema: p.Manifest.Category == pluginapi.KategoriTema,
 			Izinler: izinOzetleri(p.Manifest.Permissions), Kategori: kat, KategoriKodu: p.Manifest.Category, sira: sira,
@@ -308,7 +304,7 @@ func (u *Uygulama) eklentiAc(w http.ResponseWriter, r *http.Request, d *cekirdek
 				"izinGerekli": true,
 				"baslik":      dil.F("%s şu izinleri istiyor", etiketi(*pl)),
 				"izinler":     izinOzetleri(istenen),
-				"not": dil.T("Her eklenti, herkese açık içeriği (forum, siteler, genel sohbet, kimliğin) izinsiz okuyabilir. ") +
+				"not": dil.T("Her eklenti, herkese açık içeriği (forum, genel sohbet, kimliğin) izinsiz okuyabilir. ") +
 					dil.T("Bu izinleri yalnızca güvendiğin eklentilere ver; Ayarlar › Eklentiler'den istediğin zaman geri alabilirsin."),
 			}
 			if pl.Harici {

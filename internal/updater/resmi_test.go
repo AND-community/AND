@@ -83,8 +83,8 @@ func resmiSurum(t *testing.T, bozuk ...string) *ReleaseInfo {
 	t.Helper()
 	anahtarKur(t, "")
 	return eklentiSurumu(t, map[string][]byte{
-		EklentiAssetAdi("site"):            []byte("site programı"),
-		eklentiManifestAdi("site"):         []byte(`{"name":"site","label":"Site","version":"1.0.0"}`),
+		EklentiAssetAdi("gazetez"):         []byte("gazetez programı"),
+		eklentiManifestAdi("gazetez"):      []byte(`{"name":"gazetez","label":"Gazetez","version":"1.0.0"}`),
 		eklentiManifestAdi("baskaYerde"):   []byte(`{"name":"baskaYerde"}`),
 		"and-plugin-baskaYerde_plan9_mips": []byte("başka platform"),
 	}, bozuk...)
@@ -92,18 +92,18 @@ func resmiSurum(t *testing.T, bozuk ...string) *ReleaseInfo {
 
 func TestResmiEklentiler_YalnizcaBuPlatformIcinOlanlar(t *testing.T) {
 	info := resmiSurum(t)
-	liste, err := ResmiEklentiler(context.Background(), info, []string{"site", "baskaYerde", "olmayan"})
+	liste, err := ResmiEklentiler(context.Background(), info, []string{"gazetez", "baskaYerde", "olmayan"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(liste) != 1 || liste[0].Ad != "site" || !strings.Contains(string(liste[0].Manifest), `"label":"Site"`) {
-		t.Fatalf("yalnızca site listelenmeliydi: %+v", liste)
+	if len(liste) != 1 || liste[0].Ad != "gazetez" || !strings.Contains(string(liste[0].Manifest), `"label":"Gazetez"`) {
+		t.Fatalf("yalnızca gazetez listelenmeliydi: %+v", liste)
 	}
 }
 
 func TestResmiEklentiler_BozukManifestReddedilir(t *testing.T) {
-	info := resmiSurum(t, eklentiManifestAdi("site"))
-	if _, err := ResmiEklentiler(context.Background(), info, []string{"site"}); err == nil {
+	info := resmiSurum(t, eklentiManifestAdi("gazetez"))
+	if _, err := ResmiEklentiler(context.Background(), info, []string{"gazetez"}); err == nil {
 		t.Fatal("özeti tutmayan manifest reddedilmeliydi")
 	}
 }
@@ -111,25 +111,25 @@ func TestResmiEklentiler_BozukManifestReddedilir(t *testing.T) {
 func TestResmiEklentiKur_KurarVeYenidenKurar(t *testing.T) {
 	info := resmiSurum(t)
 	dizin := filepath.Join(t.TempDir(), "Eklentiler")
-	exe, err := ResmiEklentiKur(context.Background(), info, "site", dizin)
+	exe, err := ResmiEklentiKur(context.Background(), info, "gazetez", dizin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ext := filepath.Ext(EklentiAssetAdi("site"))
-	if exe != filepath.Join(dizin, "site", "and-plugin-site"+ext) {
+	ext := filepath.Ext(EklentiAssetAdi("gazetez"))
+	if exe != filepath.Join(dizin, "gazetez", "and-plugin-gazetez"+ext) {
 		t.Fatalf("program yanlış yerde: %s", exe)
 	}
-	if oku(t, exe) != "site programı" || !strings.Contains(oku(t, filepath.Join(dizin, "site", "plugin.json")), `"name":"site"`) {
+	if oku(t, exe) != "gazetez programı" || !strings.Contains(oku(t, filepath.Join(dizin, "gazetez", "plugin.json")), `"name":"gazetez"`) {
 		t.Fatal("program ya da manifest yazılmadı")
 	}
 	// Yeniden kurmak (ör. elle bozulmuş bir kopya) aynı yere yazar.
 	if err := os.WriteFile(exe, []byte("bozulmuş"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ResmiEklentiKur(context.Background(), info, "site", dizin); err != nil {
+	if _, err := ResmiEklentiKur(context.Background(), info, "gazetez", dizin); err != nil {
 		t.Fatal(err)
 	}
-	if oku(t, exe) != "site programı" {
+	if oku(t, exe) != "gazetez programı" {
 		t.Fatal("yeniden kurulum programı yenilemedi")
 	}
 	if _, err := os.Stat(exe + ".new"); !os.IsNotExist(err) {
@@ -138,12 +138,12 @@ func TestResmiEklentiKur_KurarVeYenidenKurar(t *testing.T) {
 }
 
 func TestResmiEklentiKur_BozukProgramHicbirSeyYazmaz(t *testing.T) {
-	info := resmiSurum(t, EklentiAssetAdi("site"))
+	info := resmiSurum(t, EklentiAssetAdi("gazetez"))
 	dizin := t.TempDir()
-	if _, err := ResmiEklentiKur(context.Background(), info, "site", dizin); err == nil {
+	if _, err := ResmiEklentiKur(context.Background(), info, "gazetez", dizin); err == nil {
 		t.Fatal("özeti tutmayan program kurulmamalıydı")
 	}
-	girdiler, _ := os.ReadDir(filepath.Join(dizin, "site"))
+	girdiler, _ := os.ReadDir(filepath.Join(dizin, "gazetez"))
 	if len(girdiler) != 0 {
 		t.Fatalf("başarısız kurulum dosya bırakmamalı: %v", girdiler)
 	}
@@ -153,17 +153,17 @@ func TestResmiEklentiKur_ImzaZorunluykenImzasizSurumKurulmaz(t *testing.T) {
 	info := resmiSurum(t)
 	anahtarKur(t, strings.Repeat("ab", 32)) // sürümde SHA256SUMS.txt.sig yok
 	dizin := t.TempDir()
-	if _, err := ResmiEklentiKur(context.Background(), info, "site", dizin); err == nil {
+	if _, err := ResmiEklentiKur(context.Background(), info, "gazetez", dizin); err == nil {
 		t.Fatal("imzası doğrulanamayan sürümden eklenti kurulmamalıydı")
 	}
-	if _, err := os.Stat(filepath.Join(dizin, "site")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dizin, "gazetez")); !os.IsNotExist(err) {
 		t.Fatal("imzasız sürüm klasör oluşturmamalıydı")
 	}
 }
 
 func TestResmiEklentiKur_GecersizAd(t *testing.T) {
 	info := resmiSurum(t)
-	for _, ad := range []string{"", "..", "../site", `a\b`, ".gizli", "c:x"} {
+	for _, ad := range []string{"", "..", "../gazetez", `a\b`, ".gizli", "c:x"} {
 		if _, err := ResmiEklentiKur(context.Background(), info, ad, t.TempDir()); err == nil {
 			t.Errorf("%q adı reddedilmeliydi", ad)
 		}

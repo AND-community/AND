@@ -28,7 +28,7 @@ func taslakTestModeli(t *testing.T, dataDir string) forumModel {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.Close() })
-	fm := newForumModel(context.Background(), f, id, nil, nil, dataDir, nil, nil)
+	fm := newForumModel(context.Background(), f, id, nil, dataDir, nil, nil)
 	sized, _ := fm.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m := sized.(forumModel)
 	m = m.konuyaGir(&forum.Post{ID: "konu1", Title: "Başlık", Category: "Go"})

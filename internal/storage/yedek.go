@@ -2,7 +2,7 @@ package storage
 
 // yedek.go — veritabanının kaybolmasına karşı korumalar.
 //
-// Forum, sohbet ve site içeriğinin çoğu eşlerden yeniden senkronlanabilir;
+// Forum ve sohbet içeriğinin çoğu eşlerden yeniden senkronlanabilir;
 // ama kendi profilin (profillerin senkron protokolü yok), çevrimdışıyken
 // yazdıkların ve hiçbir eşin almadığı her şey yalnızca bu dosyadadır. Bu
 // yüzden:
@@ -137,7 +137,7 @@ func kurtar(path string, sebep error) (*DB, error) {
 
 // aktarimIfadeleri, bozuk veritabanından okunabilen kayıtları aktarır.
 // Değişmez kayıtlar (konu, yanıt, mesaj, mezar taşı) zaten varsa atlanır;
-// profil ve site sayfalarında yenisi kazanır.
+// profillerde yenisi kazanır.
 var aktarimIfadeleri = []string{
 	`INSERT OR IGNORE INTO main.posts(id,category,author_name,author_key,title,body,created_at,sig,approved,expires_at,permanent_req)
 	 SELECT id,category,author_name,author_key,title,body,created_at,sig,approved,expires_at,permanent_req FROM bozuk.posts`,
@@ -152,13 +152,6 @@ var aktarimIfadeleri = []string{
 	 WHERE excluded.updated_at > profiles.updated_at`,
 	`INSERT OR IGNORE INTO main.chat_messages(id,author_key,author_name,text,sent_at,expires_at,sig)
 	 SELECT id,author_key,author_name,text,sent_at,expires_at,sig FROM bozuk.chat_messages`,
-	`INSERT INTO main.site_pages(author_key,slug,title,body,updated_at,sig)
-	 SELECT author_key,slug,title,body,updated_at,sig FROM bozuk.site_pages WHERE true
-	 ON CONFLICT(author_key,slug) DO UPDATE SET title=excluded.title, body=excluded.body,
-	 	updated_at=excluded.updated_at, sig=excluded.sig
-	 WHERE excluded.updated_at > site_pages.updated_at`,
-	`INSERT OR IGNORE INTO main.site_tombstones(author_key,slug,msg_json)
-	 SELECT author_key,slug,msg_json FROM bozuk.site_tombstones`,
 }
 
 // aktar, bozukYol'daki veritabanından okunabilen kayıtları bu veritabanına
@@ -187,12 +180,10 @@ func (s *DB) aktar(bozukYol string) int {
 		}
 	}
 	// Yedek, bozuk dosyadan gelen bir mezar taşından eski olabilir: silinmiş
-	// bir konu ya da sayfa geri dirilmesin.
+	// bir konu geri dirilmesin.
 	for _, ifade := range []string{
 		`DELETE FROM replies WHERE post_id IN (SELECT post_id FROM tombstones)`,
 		`DELETE FROM posts WHERE id IN (SELECT post_id FROM tombstones)`,
-		`DELETE FROM site_pages WHERE EXISTS (SELECT 1 FROM site_tombstones t
-			WHERE t.author_key = site_pages.author_key AND t.slug = site_pages.slug)`,
 	} {
 		_, _ = conn.ExecContext(ctx, ifade)
 	}

@@ -139,7 +139,7 @@ func TestOnizleme(t *testing.T) {
 		t.Fatal(err)
 	}
 	eklentiler := []pluginmgr.Plugin{
-		{Manifest: pluginapi.Manifest{Name: "site", Label: "Site", Version: "1.0.0", Author: "AND", Category: pluginapi.KategoriIcerik, Description: "Forum konularını kişisel bir web sitesi olarak yayımlar."}, Enabled: true},
+		{Manifest: pluginapi.Manifest{Name: "gazetez", Label: "Gazetez", Version: "1.0.0", Author: "AND", Category: pluginapi.KategoriIcerik, Description: "Okurların kaleminden günlük dijital gazete — bugünün sayısı, okur mektupları ve arşiv"}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat", Version: "1.0.0", Author: "AND", Category: pluginapi.KategoriIletisim, Description: "Uçtan uca şifreli özel mesajlar.", Permissions: []string{pluginapi.IzinDM, pluginapi.IzinBildirim}}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "admin", Label: "Yönetici Paneli", Version: "4.2.0", Author: "AND", Category: pluginapi.KategoriYonetim, Description: "Konu yönetimi, yasaklar ve moderatörler.", Permissions: []string{pluginapi.IzinModerasyon}}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "DeltaX", Label: "DeltaX", Version: "0.9.0", Author: "AND", Category: pluginapi.KategoriGelistirme, Description: "Eşler arası sürüm denetimi."}, Enabled: true},
@@ -229,7 +229,7 @@ func TestOnizleme(t *testing.T) {
 			}
 			sahte.DMGelsin("12D3KooWBerkAbCdEfGhJkLmNpQrStUvWxYz123456789abcdef", "Berk", "Yarın toplantı var mı?")
 		}
-		sn, err := sahte.Baslat(t.TempDir(), pluginapi.IzinDM, pluginapi.IzinDosya, pluginapi.IzinSite,
+		sn, err := sahte.Baslat(t.TempDir(), pluginapi.IzinDM, pluginapi.IzinDosya,
 			pluginapi.IzinForum, pluginapi.IzinModerasyon, pluginapi.IzinSohbet)
 		if err != nil {
 			t.Fatal(err)
@@ -253,17 +253,6 @@ func TestOnizleme(t *testing.T) {
 			sahte.KonuEkle("Genel", "Çalışırken dinlediğiniz albümler", "Paylaşın!", "Elif")
 			if err := sn.Istemci.CreatePost("Genel", "Kendi konum", "Bu konuyu ben açtım; silebilirim."); err != nil {
 				t.Fatal(err)
-			}
-		}
-		if arayuzAdi == "site" {
-			for _, p := range [][3]string{
-				{"home", "Ana Sayfa", "AND'da kendi sitem.\n\n## Neler var\n\n- Projeler\n- Yazılar"},
-				{"projeler", "Projelerim", "## DeltaX\n\nEşler arası sürüm denetimi."},
-				{"blog-ilk", "İlk yazım", "Merhaba dünya."},
-			} {
-				if err := sn.Istemci.PublishSitePage(p[0], p[1], p[2]); err != nil {
-					t.Fatal(err)
-				}
 			}
 		}
 		cmd := exec.Command(arayuzProgrami)
@@ -491,7 +480,7 @@ func onizlemeWebGiris(t *testing.T, ben *stdcrypto.Identity) *webgiris.Servis {
 
 // onizlemeResmi, resmi eklentileri GitHub yerine sahte bir sürümden sunar:
 // Özel Chat ile Yönetici Paneli AND'ın Eklentiler klasöründe kuruludur
-// (Kaldır düğmesi), Site ile DeltaX kurulabilir. Kurulum, "Kuruluyor… %40"
+// (Kaldır düğmesi), Gazetez ile DeltaX kurulabilir. Kurulum, "Kuruluyor… %40"
 // görünsün diye yavaş bir indirme gibi sekiz saniye sürer.
 func onizlemeResmi(t *testing.T, eklentiler []pluginmgr.Plugin) []pluginmgr.Plugin {
 	andDir := t.TempDir()

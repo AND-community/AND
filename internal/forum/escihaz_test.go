@@ -45,11 +45,11 @@ func TestEsCihazSenkron_CiftYonluAyniKimlik(t *testing.T) {
 	defer esTel.Close()
 
 	// PC bir konu açar, telefon başka bir konu açar.
-	pPC, err := pc.CreatePost(ctx, "General", "PC konusu", "Bilgisayardan açıldı")
+	pPC, err := pc.CreatePost(ctx, "Go", "PC konusu", "Bilgisayardan açıldı")
 	if err != nil {
 		t.Fatalf("pc CreatePost: %v", err)
 	}
-	pTel, err := telefon.CreatePost(ctx, "General", "Telefon konusu", "Telefondan açıldı")
+	pTel, err := telefon.CreatePost(ctx, "Go", "Telefon konusu", "Telefondan açıldı")
 	if err != nil {
 		t.Fatalf("telefon CreatePost: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestEsCihazSenkron_FarkliKimlikReddedilir(t *testing.T) {
 	}
 	defer fB.Close()
 
-	if _, err := fA.CreatePost(ctx, "General", "Gizli değil ama farklı kimlik", "içerik"); err != nil {
+	if _, err := fA.CreatePost(ctx, "Go", "Gizli değil ama farklı kimlik", "içerik"); err != nil {
 		t.Fatalf("CreatePost: %v", err)
 	}
 

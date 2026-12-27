@@ -204,7 +204,7 @@ func TestEklentiler_AcilistaKendiligindenBaslar(t *testing.T) {
 	t.Setenv(sahteEklentiDegiskeni, "1")
 	d, _ := cekirdekli(t,
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat", Permissions: []string{"dm"}}, ExePath: os.Args[0], Enabled: true},
-		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "site", Label: "Site", Permissions: []string{"site"}}, ExePath: os.Args[0], Enabled: true},
+		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "gazetez", Label: "Gazetez", Permissions: []string{"forum"}}, ExePath: os.Args[0], Enabled: true},
 	)
 	t.Cleanup(d.u.term.hepsiniDurdur)
 	if err := pluginmgr.IzinOnayla(d.u.dir, "ozel_chat", []string{"dm"}); err != nil {

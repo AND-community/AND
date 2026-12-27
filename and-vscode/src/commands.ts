@@ -232,7 +232,7 @@ export function registerCommands(context: vscode.ExtensionContext, ext: DeltaXEx
   });
 
   reg("and.openLivePanel", () => {
-    showLivePanel(ext.liveConnection, ext.backgroundSync, ext.siteFs, context, {
+    showLivePanel(ext.liveConnection, ext.backgroundSync, context, {
       merkez: ext.dm,
       onDidChange: ext.onDidChangeDM,
       changed: () => ext.dmChanged(),

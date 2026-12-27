@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/lucian95511/and/arayuz"
+	"github.com/lucian95511/and/dil"
 )
 
 type sayac struct{ n int }
@@ -104,6 +105,32 @@ func TestDenetle(t *testing.T) {
 	}
 	if err := denetle(arayuz.Ekran{Govde: &arayuz.Oge{Tur: "grafik3d"}}); err == nil {
 		t.Error("bilinmeyen bileşen geçti")
+	}
+}
+
+// dilli, ekranını etkin dilde çizer ve gelen dil mesajını alt başlıkta gösterir.
+type dilli struct{ gelen string }
+
+func (m dilli) Init() tea.Cmd { return nil }
+func (m dilli) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if v, ok := msg.(arayuz.DilDegisti); ok {
+		m.gelen = v.Dil
+	}
+	return m, nil
+}
+func (m dilli) View() string { return "" }
+func (m dilli) Arayuz() arayuz.Ekran {
+	return arayuz.Ekran{Baslik: dil.T("vazgeç"), AltBaslik: m.gelen}
+}
+
+func TestSurucu_DilDegistir(t *testing.T) {
+	onceki := dil.Etkin()
+	t.Cleanup(func() { dil.Ayarla(onceki) })
+	dil.Ayarla("tr")
+	s := Yeni(dilli{})
+	s.DilDegistir("en")
+	if e := s.Ekran(); e.Baslik != "cancel" || e.AltBaslik != "en" {
+		t.Fatalf("ekran = %+v", e)
 	}
 }
 

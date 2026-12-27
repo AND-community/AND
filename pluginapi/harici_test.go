@@ -17,7 +17,7 @@ func hariciSunucu(t *testing.T, dataDir string, once func(*Server)) *Server {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, dataDir, nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, dataDir, nil)
 	if once != nil {
 		once(srv)
 	}

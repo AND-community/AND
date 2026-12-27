@@ -258,16 +258,17 @@ func IzinleriGeriAl(dataDir, eklenti string) error {
 // daha yeni bir AND ister.
 func Uyumlu(p Plugin) error {
 	if p.Manifest.MinAPI > pluginapi.APIVersion {
-		return fmt.Errorf("%s daha yeni bir AND istiyor (eklenti API %d, bu AND %d); AND'ı güncelle",
-			p.Label(), p.Manifest.MinAPI, pluginapi.APIVersion)
+		return errors.New(dil.F("%s daha yeni bir AND istiyor (eklenti API %d, bu AND %d); AND'ı güncelle",
+			p.Manifest.GorunenAd(), p.Manifest.MinAPI, pluginapi.APIVersion))
 	}
 	return nil
 }
 
-// yerlesikEklentiMi, artık AND çekirdeğine gömülü olduğu için diskte eski bir
-// sürümden kalan aynı adlı eklentinin tekrar yüklenmemesi gereken adları bildirir.
-func yerlesikEklentiMi(ad string) bool {
-	return ad == "forum"
+// yuklenmezMi, diskte eski bir sürümden kalsa da yüklenmemesi gereken adları
+// bildirir: artık AND çekirdeğine gömülü olan "forum" ve AND'dan kaldırılan
+// eklentiler (bkz. kaldirilanAdlar).
+func yuklenmezMi(ad string) bool {
+	return ad == "forum" || kaldirilanEklentiMi(ad)
 }
 
 // discoverEklentiler her alt dizinde plugin.json + and-plugin-<isim>[.exe] arar.
@@ -294,7 +295,7 @@ func discoverEklentiler(eklentilerDir string) []Plugin {
 			continue
 		}
 		sanitizeManifest(&m)
-		if yerlesikEklentiMi(m.Name) {
+		if yuklenmezMi(m.Name) {
 			continue
 		}
 
@@ -332,7 +333,7 @@ func discoverAndDir(dir string) []Plugin {
 		}
 		exeFile := filepath.Join(dir, name)
 		m, err := getManifest(exeFile)
-		if err != nil || yerlesikEklentiMi(m.Name) {
+		if err != nil || yuklenmezMi(m.Name) {
 			continue
 		}
 		plugins = append(plugins, Plugin{Manifest: m, ExePath: exeFile, Enabled: true})
@@ -439,6 +440,7 @@ func sanitizeManifest(m *pluginapi.Manifest) {
 	m.Description = sanitizeManifestText(m.Description)
 	m.Author = sanitizeManifestText(m.Author)
 	m.Category = sanitizeManifestText(m.Category)
+	m.Translations = manifestCevirileriTemizle(m.Translations)
 	// Tanınmayan izin adları hiçbir şeye yetki vermez; onay ekranında da
 	// gösterilmesinler diye burada atılır.
 	m.Permissions = pluginapi.BilinenIzinler(m.Permissions)
@@ -470,6 +472,24 @@ func sanitizeManifest(m *pluginapi.Manifest) {
 			m.WebUI = ""
 		}
 	}
+}
+
+// manifestCevirileriTemizle, manifest'in ad ve açıklama çevirilerini aynı
+// kurallarla temizler; tanınmayan dilleri ve boş kalanları atar.
+func manifestCevirileriTemizle(ham map[string]pluginapi.ManifestMetni) map[string]pluginapi.ManifestMetni {
+	var temiz map[string]pluginapi.ManifestMetni
+	for _, d := range dil.Diller {
+		m := ham[d.Kod]
+		m.Label, m.Description = sanitizeManifestText(m.Label), sanitizeManifestText(m.Description)
+		if m == (pluginapi.ManifestMetni{}) {
+			continue
+		}
+		if temiz == nil {
+			temiz = map[string]pluginapi.ManifestMetni{}
+		}
+		temiz[d.Kod] = m
+	}
+	return temiz
 }
 
 func sanitizeManifestText(s string) string {

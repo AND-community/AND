@@ -15,6 +15,29 @@ static int32_t and_api_cagir(uint32_t a, uint32_t b) { (void)a; (void)b; return 
 static int32_t and_api_oku(uint32_t a, uint32_t b) { (void)a; (void)b; return -1; }
 #endif
 
+/* AND'ın dili; "merhaba" ve "dil" satırlarıyla gelir ("dil":"en"). */
+static char dil[3] = "tr";
+
+static void dil_oku(const char *satir) {
+    const char *p = strstr(satir, "\"dil\":\"");
+    if (p == NULL) return;
+    p += strlen("\"dil\":\"");
+    if (p[0] >= 'a' && p[0] <= 'z' && p[1] >= 'a' && p[1] <= 'z' && p[2] == '"') {
+        dil[0] = p[0];
+        dil[1] = p[1];
+    }
+}
+
+/* t, metnin AND'ın dilindeki karşılığıdır. */
+static const char *t(const char *tr, const char *en, const char *de, const char *es, const char *fr, const char *ru) {
+    if (strcmp(dil, "en") == 0) return en;
+    if (strcmp(dil, "de") == 0) return de;
+    if (strcmp(dil, "es") == 0) return es;
+    if (strcmp(dil, "fr") == 0) return fr;
+    if (strcmp(dil, "ru") == 0) return ru;
+    return tr;
+}
+
 static void ekrani_ciz(void) {
     const char *req = "{\"method\":\"GET\",\"path\":\"/api/v1/identity\",\"body\":\"\"}";
     int32_t n = and_api_cagir((uint32_t)(uintptr_t)req, (uint32_t)strlen(req));
@@ -28,15 +51,29 @@ static void ekrani_ciz(void) {
             free(buf);
         }
     }
-    printf("{\"tur\":\"ekran\",\"ekran\":{\"baslik\":%s,\"altBaslik\":\"C WASI .and\",\"araclar\":[{\"tur\":\"dugme\",\"id\":\"yenile\",\"metin\":\"Yenile\",\"varyant\":\"birincil\"}],\"govde\":{\"tur\":\"metin\",\"metin\":\"C WebAssembly eklentisi calisiyor.\"}}}\n",
-           [[printf "%q" (jsonStr .Etiket)]]);
+    printf("{\"tur\":\"ekran\",\"ekran\":{\"baslik\":%s,\"altBaslik\":\"C WASI .and\",\"araclar\":[{\"tur\":\"dugme\",\"id\":\"yenile\",\"metin\":\"%s\",\"varyant\":\"birincil\"}],\"govde\":{\"tur\":\"metin\",\"metin\":\"%s\"}}}\n",
+           [[printf "%q" (jsonStr .Etiket)]],
+           t("Yenile", "Refresh", "Aktualisieren", "Actualizar", "Actualiser", "Обновить"),
+           t("C WebAssembly eklentisi çalışıyor.", "The C WebAssembly plugin is running.", "Das C-WebAssembly-Plugin läuft.",
+             "El plugin de C (WebAssembly) está funcionando.", "L'extension C (WebAssembly) fonctionne.", "Плагин на C (WebAssembly) работает."));
+
     fflush(stdout);
 }
 
 int main(void) {
     char satir[8192];
     while (fgets(satir, sizeof(satir), stdin) != NULL) {
-        if (strstr(satir, "\"merhaba\"") != NULL || strstr(satir, "\"yenile\"") != NULL) {
+        if (strstr(satir, "\"tur\":\"merhaba\"") != NULL) {
+            dil_oku(satir);
+            ekrani_ciz();
+        } else if (strstr(satir, "\"tur\":\"dil\"") != NULL) {
+            /* Kullanıcı AND'ın dilini değiştirdi: ekran yeni dilde çizilir ve
+               aynı satır geri yazılarak AND'a geçildiği bildirilir. */
+            dil_oku(satir);
+            ekrani_ciz();
+            printf("{\"tur\":\"dil\",\"dil\":\"%s\"}\n", dil);
+            fflush(stdout);
+        } else if (strstr(satir, "\"yenile\"") != NULL) {
             ekrani_ciz();
         } else if (strstr(satir, "\"webMesaj\"") != NULL) {
             printf("{\"tur\":\"webMesaj\",\"veri\":{\"durum\":\"ok\",\"kaynak\":\"c\"}}\n");

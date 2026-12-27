@@ -31,6 +31,10 @@ const (
 	esCihazIlanAraligi   = 15 * time.Second
 	esCihazDegisimAralik = 500 * time.Millisecond
 	esCihazUnutmaSuresi  = 3 * time.Minute
+
+	// Aynı anda işlenen gelen bağlantı tavanları.
+	esCihazAdresBasina = 4
+	esCihazToplam      = 32
 )
 
 type esCihazKaydi struct {
@@ -48,8 +52,10 @@ type EsCihazSenkron struct {
 	port  int
 	kapat sync.Once
 
-	mu       sync.Mutex
-	cihazlar map[string]*esCihazKaydi
+	mu         sync.Mutex
+	cihazlar   map[string]*esCihazKaydi
+	acik       map[string]int // adres başına işlenen gelen bağlantı
+	acikToplam int
 }
 
 // EsCihazSenkronBaslat, rastgele bir TCP portunda aynı-kimlik forum senkron
@@ -68,6 +74,7 @@ func (f *Forum) EsCihazSenkronBaslat(ctx context.Context) (*EsCihazSenkron, erro
 		ln:       ln,
 		port:     tcpAddr.Port,
 		cihazlar: make(map[string]*esCihazKaydi),
+		acik:     make(map[string]int),
 	}
 	go e.kabulDongusu(ctx)
 	go func() {
@@ -167,16 +174,53 @@ func (e *EsCihazSenkron) cihazlaSenkronla(ctx context.Context, cihazID, adres st
 	_ = e.Senkronla(ctx, adres)
 }
 
+// kabulDongusu, gelen bağlantıları işler. Kapı yerel ağdaki herkese açık
+// olduğundan aynı anda bir adresten en çok esCihazAdresBasina, toplamda
+// esCihazToplam bağlantı işlenir; fazlası hemen kapatılır.
 func (e *EsCihazSenkron) kabulDongusu(ctx context.Context) {
 	for {
 		conn, err := e.ln.Accept()
 		if err != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
 				return
 			}
-			return
+			// Geçici hata (ör. açık dosya sınırı) eşitlemeyi kalıcı durdurmasın.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Second):
+			}
+			continue
 		}
-		go e.gelenIsle(conn)
+		adres, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
+		if !e.baglantiAl(adres) {
+			_ = conn.Close()
+			continue
+		}
+		go func() {
+			defer e.baglantiBirak(adres)
+			e.gelenIsle(conn)
+		}()
+	}
+}
+
+func (e *EsCihazSenkron) baglantiAl(adres string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.acikToplam >= esCihazToplam || e.acik[adres] >= esCihazAdresBasina {
+		return false
+	}
+	e.acik[adres]++
+	e.acikToplam++
+	return true
+}
+
+func (e *EsCihazSenkron) baglantiBirak(adres string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.acikToplam--
+	if e.acik[adres]--; e.acik[adres] == 0 {
+		delete(e.acik, adres)
 	}
 }
 

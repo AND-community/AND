@@ -13,7 +13,7 @@ func TestKV_DepolamaVeEklentiYalitimi(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, t.TempDir(), nil)
 	addr, _, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestKV_IzolasyonYoluVeBozukDosyaKurtarma(t *testing.T) {
 	t.Cleanup(cancel)
 
 	veriKok := t.TempDir()
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, veriKok, nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, veriKok, nil)
 	addr, _, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatal(err)

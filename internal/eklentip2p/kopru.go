@@ -28,6 +28,8 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
+	"github.com/lucian95511/and/internal/guvenli"
+	"github.com/lucian95511/and/internal/hizsiniri"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/protokol"
@@ -41,6 +43,12 @@ const (
 	enBuyukZarfBayt      = 72 * 1024
 	enBuyukYukBayt       = 48 * 1024
 	saatSapmasi          = 5 * time.Minute
+
+	// Bir göndericinin bir ad alanındaki hız sınırı. AND bir eklentinin
+	// dakikada en çok 30 ileti yayımlamasına izin verir (bkz. pluginapi
+	// p2pLimiter); birkaç cihazı olan biri de bu sınıra takılmaz.
+	gonderenPatlama = 60
+	gonderenDolum   = time.Second
 )
 
 type zarf struct {
@@ -63,8 +71,10 @@ type abonelik struct {
 type alanKutusu struct {
 	kanallar map[string]*abonelik
 	mesajlar []pluginapi.AppP2PMessage
-	gorulen  map[string]time.Time
-	sonSeq   uint64
+	// gorulen ve gorulenSira, son alanBasiGorulenSinir iletinin kimlikleridir.
+	gorulen     map[string]struct{}
+	gorulenSira []string
+	sonSeq      uint64
 }
 
 // Kopru, eklentilerin P2P kanal ve doğrudan ileti köprüsüdür.
@@ -74,6 +84,7 @@ type Kopru struct {
 	h      host.Host
 	ps     *pubsub.PubSub
 	id     *stdcrypto.Identity
+	sinir  *hizsiniri.Kova // ad alanı + gönderen başına
 
 	mu      sync.Mutex
 	alanlar map[string]*alanKutusu
@@ -92,6 +103,7 @@ func Yeni(parent context.Context, h host.Host, ps *pubsub.PubSub, id *stdcrypto.
 		h:       h,
 		ps:      ps,
 		id:      id,
+		sinir:   hizsiniri.YeniKova(gonderenPatlama, gonderenDolum),
 		alanlar: map[string]*alanKutusu{},
 	}
 	if h != nil {
@@ -193,7 +205,7 @@ func (k *Kopru) kutuAlLocked(namespace string) *alanKutusu {
 	if kutu == nil {
 		kutu = &alanKutusu{
 			kanallar: map[string]*abonelik{},
-			gorulen:  map[string]time.Time{},
+			gorulen:  map[string]struct{}{},
 		}
 		k.alanlar[namespace] = kutu
 	}
@@ -362,12 +374,13 @@ func (k *Kopru) dinlePubSub(ctx context.Context, expectedNS, expectedCh string, 
 		if k.h != nil && msg.ReceivedFrom == k.h.ID() {
 			continue
 		}
-		k.iletiIsle(msg.Data, expectedNS, expectedCh, false, "")
+		guvenli.Isle("eklenti P2P iletisi", func() { k.iletiIsle(msg.Data, expectedNS, expectedCh, false, "") })
 	}
 }
 
 func (k *Kopru) akisiIsle(s network.Stream) {
 	defer s.Close()
+	defer guvenli.Kurtar("eklenti P2P akışı", func() { _ = s.Reset() })
 	_ = s.SetReadDeadline(time.Now().Add(10 * time.Second))
 	raw, err := io.ReadAll(io.LimitReader(s, enBuyukZarfBayt+1))
 	if err != nil || len(raw) == 0 || len(raw) > enBuyukZarfBayt {
@@ -427,7 +440,6 @@ func (k *Kopru) iletiIsle(raw []byte, expectedNS, expectedCh string, dogrudan bo
 
 	idSum := sha256.Sum256(kanonik)
 	msgID := hex.EncodeToString(idSum[:16])
-	simdi := time.Now()
 
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -442,18 +454,18 @@ func (k *Kopru) iletiIsle(raw []byte, expectedNS, expectedCh string, dogrudan bo
 	} else {
 		kutu = k.kutuAlLocked(z.Namespace)
 	}
-	if len(kutu.gorulen) >= alanBasiGorulenSinir {
-		sinirZaman := simdi.Add(-2 * saatSapmasi)
-		for id, ts := range kutu.gorulen {
-			if ts.Before(sinirZaman) {
-				delete(kutu.gorulen, id)
-			}
-		}
-	}
 	if _, varMi := kutu.gorulen[msgID]; varMi {
 		return
 	}
-	kutu.gorulen[msgID] = simdi
+	if !k.sinir.Izin(z.Namespace + "\x00" + strings.ToLower(z.FromKey)) {
+		return
+	}
+	if len(kutu.gorulenSira) >= alanBasiGorulenSinir {
+		delete(kutu.gorulen, kutu.gorulenSira[0])
+		kutu.gorulenSira = kutu.gorulenSira[1:]
+	}
+	kutu.gorulen[msgID] = struct{}{}
+	kutu.gorulenSira = append(kutu.gorulenSira, msgID)
 	kutu.sonSeq++
 	kutu.mesajlar = append(kutu.mesajlar, pluginapi.AppP2PMessage{
 		Seq:        kutu.sonSeq,

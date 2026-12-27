@@ -28,12 +28,10 @@
     "deltax",
     "vcs",
     "p2p",
-    "source control",
-    "site"
+    "source control"
   ],
   "activationEvents": [
-    "onStartupFinished",
-    "onFileSystem:and-site-edit"
+    "onStartupFinished"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -80,31 +78,6 @@
             "description": "%config.deltax.authorName%"
           }
         }
-      }
-    ],
-    "configurationDefaults": {
-      "[and-site]": {
-        "files.autoSave": "off",
-        "editor.wordWrap": "on"
-      }
-    },
-    "languages": [
-      {
-        "id": "and-site",
-        "aliases": [
-          "%language.and-site%",
-          "and-site"
-        ],
-        "extensions": [
-          ".andsite"
-        ]
-      }
-    ],
-    "grammars": [
-      {
-        "language": "and-site",
-        "scopeName": "text.and-site",
-        "path": "./syntaxes/and-site.tmLanguage.json"
       }
     ],
     "viewsContainers": {
@@ -251,30 +224,6 @@
         "title": "%and.sendFileToPeer%",
         "category": "AND",
         "icon": "$(cloud-upload)"
-      },
-      {
-        "command": "and.site.newPage",
-        "title": "%and.site.newPage%",
-        "category": "AND",
-        "icon": "$(new-file)"
-      },
-      {
-        "command": "and.site.openPage",
-        "title": "%and.site.openPage%",
-        "category": "AND",
-        "icon": "$(globe)"
-      },
-      {
-        "command": "and.site.deletePage",
-        "title": "%and.site.deletePage%",
-        "category": "AND",
-        "icon": "$(trash)"
-      },
-      {
-        "command": "and.site.copyShareCode",
-        "title": "%and.site.copyShareCode%",
-        "category": "AND",
-        "icon": "$(link)"
       }
     ],
     "menus": {
@@ -357,13 +306,6 @@
           "command": "deltax.openChange",
           "when": "false"
         }
-      ],
-      "editor/title": [
-        {
-          "command": "and.site.copyShareCode",
-          "when": "resourceScheme == and-site-edit",
-          "group": "navigation"
-        }
       ]
     }
   },
@@ -372,7 +314,7 @@
     "build": "node esbuild.js --production",
     "watch": "node esbuild.js --watch",
     "typecheck": "tsc -p . --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test out-test/*.test.js out-test/live/*.test.js out-test/live/deltax/*.test.js out-test/live/site/*.test.js out-test/live/forum/*.test.js out-test/dil/*.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test out-test/*.test.js out-test/live/*.test.js out-test/live/deltax/*.test.js out-test/live/forum/*.test.js out-test/dil/*.test.js",
     "package": "vsce package"
   },
   "devDependencies": {

@@ -22,7 +22,7 @@ import (
 // başka bir cihazda ya da şifreni unutursan geri getirmenin tek yolu" diye
 // gösteriliyordu ama arayüzde bu kodu girecek bir yer yoktu — kimlik dosyası
 // kaybolan ya da şifresini unutan kullanıcı kimliğini (ve onunla şifreli DM
-// geçmişini, moderatörlüğünü, site sayfalarını) geri dönüşsüz kaybediyordu.
+// geçmişini, moderatörlüğünü) geri dönüşsüz kaybediyordu.
 
 func tusGir(t *testing.T, m loginModel, tuslar ...tea.KeyMsg) loginModel {
 	t.Helper()

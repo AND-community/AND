@@ -39,6 +39,15 @@ type Merhaba struct {
 	Dil   string
 }
 
+// DilDegisti (sürüm 5), kullanıcının AND'ın arayüz dilini eklenti açıkken
+// değiştirdiğidir. Calistir dili modele iletmeden önce uygular ve ekranı
+// yeniden çizer: metinlerini dil.T ile ekranını çizerken çeviren eklentinin
+// yapması gereken bir şey yoktur. Çevrilmiş metin saklayan ya da AND'a menü
+// gönderen eklenti onları bu mesajda yeniler.
+type DilDegisti struct {
+	Dil string
+}
+
 // Gorunurluk, eklentinin ekranının kullanıcıya görünüp görünmediğidir.
 // Başlangıçta eklenti görünmüyor sayılır.
 type Gorunurluk struct {
@@ -84,7 +93,7 @@ func (d DosyaSecildi) Baytlar() ([]byte, error) {
 }
 
 // AndMesaji, AND'ın eklentinin standart girdisine yazdığı bir satırdır (Tur:
-// merhaba, gorunur, olay, git, webMesaj, dosyaSecildi). Deger, gorunur'da bir
+// merhaba, dil, gorunur, olay, git, webMesaj, dosyaSecildi). Deger, gorunur'da bir
 // JSON bool, olay'da bir JSON dizgesidir.
 type AndMesaji struct {
 	Tur      string            `json:"tur"`
@@ -106,7 +115,7 @@ func Etkin() bool {
 }
 
 // OlayaCevir, AND'ın standart girdiye yazdığı bir JSON satırını olaya
-// (Merhaba, Gorunurluk, Olay ya da Git) çevirir; tanınmayan ya da bozuk
+// (Merhaba, DilDegisti, Gorunurluk, Olay, Git…) çevirir; tanınmayan ya da bozuk
 // satırda (nil, false) döner.
 func OlayaCevir(satir []byte) (any, bool) {
 	satir = bytes.TrimSpace(satir)
@@ -120,6 +129,10 @@ func OlayaCevir(satir []byte) (any, bool) {
 	switch a.Tur {
 	case "merhaba":
 		return Merhaba{Surum: a.Surum, Dil: a.Dil}, true
+	case TurDil:
+		if a.Dil != "" {
+			return DilDegisti{Dil: a.Dil}, true
+		}
 	case "gorunur":
 		var g bool
 		_ = json.Unmarshal(a.Deger, &g)

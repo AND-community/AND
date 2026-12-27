@@ -33,6 +33,8 @@ const eklentiWebSDKJS = `(function(){
   var msgListeners = [];
   var pendingMsgs = [];
   var themeListeners = [];
+  var langListeners = [];
+  var langKnown = false;
   var fileWaiters = Object.create(null);
   var reqSeq = 0;
   var currentLang = "tr";
@@ -74,11 +76,19 @@ const eklentiWebSDKJS = `(function(){
         try { msgListeners[i](d.veri); } catch (_) {}
       }
     } else if (d.tur === "tema") {
-      if (typeof d.dil === "string" && d.dil) currentLang = d.dil;
+      var langChanged = false;
+      if (typeof d.dil === "string" && d.dil) {
+        langChanged = !langKnown || d.dil !== currentLang;
+        currentLang = d.dil;
+        langKnown = true;
+      }
       applyVars(d.degiskenler);
       lastTheme = { degiskenler: d.degiskenler || {}, dil: currentLang };
       for (var j = 0; j < themeListeners.length; j++) {
         try { themeListeners[j](lastTheme); } catch (_) {}
+      }
+      for (var l = 0; langChanged && l < langListeners.length; l++) {
+        try { langListeners[l](currentLang); } catch (_) {}
       }
     } else if (d.tur === "dosyaSonuc" && d.istekId && fileWaiters[d.istekId]) {
       var resolve = fileWaiters[d.istekId];
@@ -114,6 +124,17 @@ const eklentiWebSDKJS = `(function(){
       return function() {
         var idx = themeListeners.indexOf(fn);
         if (idx >= 0) themeListeners.splice(idx, 1);
+      };
+    },
+    onLang: function(fn) {
+      if (typeof fn !== "function") return function() {};
+      langListeners.push(fn);
+      if (langKnown) {
+        try { fn(currentLang); } catch (_) {}
+      }
+      return function() {
+        var idx = langListeners.indexOf(fn);
+        if (idx >= 0) langListeners.splice(idx, 1);
       };
     },
     openFile: function(opts) {

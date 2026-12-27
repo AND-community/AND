@@ -1,10 +1,9 @@
 {
-  "description": "Intégration VS Code entièrement compatible avec l'écosystème AND : gestion de versions DeltaX (groupes, projets, commit/branche/fusion), panneau en direct Forum/MP/Chat/Réseau quand AND est lancé, et modification et publication des pages du site personnel dans l'éditeur.",
+  "description": "Intégration VS Code entièrement compatible avec l'écosystème AND : gestion de versions DeltaX (groupes, projets, commit/branche/fusion) et panneau en direct Forum/MP/Chat/Réseau quand AND est lancé.",
   "config.deltax.dataDir": "Chemin qui remplace `AND_DATA_DIR`. S'il est vide, l'emplacement par défaut utilisé par l'application AND est détecté automatiquement (p. ex. `%APPDATA%\\and` sous Windows).",
   "config.deltax.authorName": "Nom utilisé comme auteur des commits faits depuis VS Code. S'il est vide, le nom d'utilisateur du système d'exploitation est utilisé. Indépendant du pseudonyme de l'application AND.",
   "config.and.language": "Langue de l'interface de l'extension. Avec **Automatique**, le choix de langue d'AND (dans AND : Paramètres → Langue) est suivi ; si AND n'en a pas, la langue d'affichage de VS Code est utilisée. Les titres des commandes et ces paramètres suivent toujours la langue d'affichage de VS Code.",
   "config.and.language.auto": "Automatique (langue d'AND, sinon celle de VS Code)",
-  "language.and-site": "Page de site AND",
   "view.deltaxGroups": "Groupes et projets",
   "viewsWelcome.deltaxGroups": "Aucun groupe DeltaX n'a encore été trouvé pour cette identité AND.\n[Nouveau groupe](command:deltax.createGroup)\n[Actualiser](command:deltax.refresh)",
   "deltax.refresh": "Actualiser",
@@ -27,9 +26,5 @@
   "deltax.openChange": "Afficher la modification",
   "and.openLivePanel": "Panneau en direct (Forum / MP / Chat / Réseau)",
   "and.shareSelectionToForum": "Partager le code sélectionné sur le forum",
-  "and.sendFileToPeer": "Envoyer le fichier à un pair",
-  "and.site.newPage": "Nouvelle page du site",
-  "and.site.openPage": "Ouvrir une page du site…",
-  "and.site.deletePage": "Supprimer une page du site…",
-  "and.site.copyShareCode": "Copier le code de partage du site"
+  "and.sendFileToPeer": "Envoyer le fichier à un pair"
 }

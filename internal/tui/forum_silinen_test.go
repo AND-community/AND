@@ -37,7 +37,7 @@ func silmeTestModeli(t *testing.T) (forumModel, *forum.Forum) {
 			t.Fatal(err)
 		}
 	}
-	fm := newForumModel(context.Background(), f, id, nil, nil, t.TempDir(), nil, nil)
+	fm := newForumModel(context.Background(), f, id, nil, t.TempDir(), nil, nil)
 	sized, _ := fm.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m := sized.(forumModel)
 	m.kategori = "Go"

@@ -62,7 +62,7 @@ func (m appModel) eklentiAc(i int, env []string) (tea.Model, tea.Cmd) {
 		m.izinIstegi = &izinIstegi{
 			eklenti: i,
 			onceki:  m.screen,
-			hata:    dil.F("%s taşınabilir (.and) eklentisi yalnızca masaüstü ve mobil arayüzde açılır.", pl.Label()),
+			hata:    dil.F("%s taşınabilir (.and) eklentisi yalnızca masaüstü ve mobil arayüzde açılır.", pluginui.Safe(pl.Manifest.GorunenAd())),
 		}
 		m.screen = screenIzin
 		return m, nil
@@ -137,11 +137,7 @@ func (m appModel) viewIzin() string {
 		return ui.Page(m.width, m.height, "", "")
 	}
 	pl := m.plugins[ist.eklenti]
-	ad := pl.Label()
-	if ad == "" {
-		ad = pl.Name()
-	}
-	ad = dil.T(pluginui.Safe(ad))
+	ad := pluginui.Safe(pl.Manifest.GorunenAd())
 	olcu := ui.Measure(iw)
 
 	var b strings.Builder
@@ -175,7 +171,7 @@ func (m appModel) viewIzin() string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString(ui.S.Muted.Render(ui.Wrap(dil.T("Her eklenti, herkese açık içeriği (forum, siteler, genel sohbet, kimliğin) izinsiz okuyabilir. ")+
+	b.WriteString(ui.S.Muted.Render(ui.Wrap(dil.T("Her eklenti, herkese açık içeriği (forum, genel sohbet, kimliğin) izinsiz okuyabilir. ")+
 		dil.T("Bu izinleri yalnızca güvendiğin eklentilere ver; Ayarlar › Eklentiler'den istediğin zaman geri alabilirsin."), olcu)) + "\n")
 
 	f := ui.Divider(iw) + "\n" + ui.KeyHints(iw, ui.H("e", dil.T("izin ver ve aç")), ui.H("esc", dil.T("vazgeç")))

@@ -20,7 +20,6 @@ import (
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/profile"
-	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/ui"
 )
@@ -54,7 +53,6 @@ type forumModel struct {
 	dataDir      string
 	forum        *forum.Forum
 	profileStore *profile.Store
-	siteStore    *site.Store
 
 	// mod/modTopic: banlama için moderasyon sistemine erişim, nil olabilir.
 	mod      *moderation.Moderator
@@ -114,7 +112,7 @@ const (
 	fMaxYanit  = 4096
 )
 
-func newForumModel(ctx context.Context, f *forum.Forum, identity *stdcrypto.Identity, profileStore *profile.Store, siteStore *site.Store, dataDir string, mod *moderation.Moderator, modTopic *network.Topic) forumModel {
+func newForumModel(ctx context.Context, f *forum.Forum, identity *stdcrypto.Identity, profileStore *profile.Store, dataDir string, mod *moderation.Moderator, modTopic *network.Topic) forumModel {
 	ya := textarea.New()
 	ya.Placeholder = dil.T("yanıtını buraya yaz…")
 	ya.SetHeight(6)
@@ -145,7 +143,6 @@ func newForumModel(ctx context.Context, f *forum.Forum, identity *stdcrypto.Iden
 		dataDir:        dataDir,
 		forum:          f,
 		profileStore:   profileStore,
-		siteStore:      siteStore,
 		mod:            mod,
 		modTopic:       modTopic,
 		ekran:          fEkKategoriler,
@@ -286,7 +283,7 @@ func (m forumModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case fEkKonu:
 			m.forumKonuVPGuncelle()
 		case fEkProfil:
-			m.konuVP.SetContent(profilMetni(m.konuVP.Width, m.profileStore, m.forum, nil, m.siteStore, m.mod, m.profilKey))
+			m.konuVP.SetContent(profilMetni(m.konuVP.Width, m.profileStore, m.forum, nil, m.mod, m.profilKey))
 		}
 		return m, nil
 
@@ -848,7 +845,7 @@ func (m forumModel) profilAc(onceki forumEkran, authorKey, authorName string) fo
 	if m.mod != nil {
 		_, m.profilIsBanned = m.mod.AuthorBanInfo(authorKey)
 	}
-	m.konuVP.SetContent(profilMetni(m.konuVP.Width, m.profileStore, m.forum, nil, m.siteStore, m.mod, authorKey))
+	m.konuVP.SetContent(profilMetni(m.konuVP.Width, m.profileStore, m.forum, nil, m.mod, authorKey))
 	m.konuVP.GotoTop()
 	return m
 }

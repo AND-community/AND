@@ -9,7 +9,7 @@ import (
 )
 
 // TestAltinOrnekler, forum iletilerinin ağdaki biçimini protokol/testdata'daki
-// örneklere sabitler; arama motoru aynı örnekleri kendi koduyla doğrular.
+// örneklere sabitler: ileti baytı baytına aynı kalmazsa eski sürümler okuyamaz.
 func TestAltinOrnekler(t *testing.T) {
 	p := &Post{
 		Category:   "Go",

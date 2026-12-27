@@ -115,7 +115,7 @@ func uctanYokla(t *testing.T, base, anahtar, yol string) []string {
 func yoklamaSunucusu(t *testing.T) (*yayinDosya, *Server, string) {
 	t.Helper()
 	y := &yayinDosya{bitenler: map[string]bool{}}
-	srv := NewServer(nil, nil, nil, nil, y, nil, nil, "", nil)
+	srv := NewServer(nil, nil, nil, y, nil, nil, "", nil)
 	adres, _, err := srv.Start(t.Context())
 	if err != nil {
 		t.Fatal(err)

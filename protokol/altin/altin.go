@@ -1,7 +1,7 @@
 // Package altin, protokolün "altın" örnek iletileri için test yardımcılarıdır.
 // Örnekler protokol/testdata altında durur: AND'ın kendi kodu onları üretir
 // (ve her test çalışmasında bayt bayt aynısını üretmeye devam etmek zorundadır),
-// AND'ı yeniden gerçekleyen programlar (ör. arama motoru) onları okuyup
+// AND'ı yeniden gerçekleyen programlar onları okuyup
 // imzalarını kendi kodlarıyla doğrular. Böylece "bire bir aynı olmalı"
 // yorumları birer teste dönüşür.
 //
@@ -76,8 +76,7 @@ func Karsilastir(t testing.TB, ad string, got []byte) {
 	want := Oku(t, ad)
 	if !bytes.Equal(got, want) {
 		t.Errorf("%s: AND'ın ürettiği ileti kayıtlı örnekten farklı; ağ protokolü değişmiş olabilir.\n"+
-			"Bilerek değiştirdiysen eski sürümlerle uyumu düşün, sonra %s=1 ile örneği güncelle ve\n"+
-			"arama motorunun da yeni örneği okuyabildiğini doğrula.\n şimdi: %s\n kayıtlı: %s",
+			"Bilerek değiştirdiysen eski sürümlerle uyumu düşün, sonra %s=1 ile örneği güncelle.\n şimdi: %s\n kayıtlı: %s",
 			ad, GuncelleDegiskeni, got, want)
 	}
 }

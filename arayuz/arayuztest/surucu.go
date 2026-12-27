@@ -19,6 +19,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/lucian95511/and/arayuz"
+	"github.com/lucian95511/and/dil"
 )
 
 // komutSuresi, Yurut'un bir komutu beklediği en uzun süredir; dönmeyen
@@ -93,6 +94,15 @@ func (s *Surucu) FormGonder(id string, d map[string]string) tea.Cmd {
 
 func (s *Surucu) SekmeSec(id, deger string) tea.Cmd {
 	return s.Olay(arayuz.Olay{Olay: arayuz.OlaySekme, ID: id, Deger: deger})
+}
+
+// DilDegistir, kullanıcının eklenti açıkken AND'ın dilini değiştirmesidir: kod
+// etkin dil olur ve modele arayuz.DilDegisti gider (bkz. arayuz.Calistir).
+// Etkin dil sürecin ortağıdır; test bitince önceki dile dönmelidir (ör.
+// diltest.HerDilde).
+func (s *Surucu) DilDegistir(kod string) tea.Cmd {
+	dil.Ayarla(kod)
+	return s.Gonder(arayuz.DilDegisti{Dil: kod})
 }
 
 // Git, AND'ın eklentiyi bir hedefe açmasıdır (menü öğesi, Ctrl+K).

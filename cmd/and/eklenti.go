@@ -260,8 +260,8 @@ func eklentiListe(out io.Writer) error {
 			if p.Manifest.Version != "" {
 				surum = "v" + strings.TrimPrefix(p.Manifest.Version, "v")
 			}
-			etiket := p.Label()
-			if etiket == "" {
+			etiket := pluginui.Safe(p.Manifest.GorunenAd())
+			if p.Label() == "" {
 				etiket = dil.T("(menüde görünmez)")
 			}
 			ek := izinAdlari(p.Manifest.Permissions)
@@ -275,7 +275,7 @@ func eklentiListe(out io.Writer) error {
 					}
 				}
 			}
-			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\n", p.Name(), surum, durum, dil.T(pluginui.Safe(etiket)), ek)
+			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\n", p.Name(), surum, durum, etiket, ek)
 		}
 		_ = tw.Flush()
 	}
@@ -319,22 +319,18 @@ func izinAdlari(izinler []string) string {
 // paketOzeti, kurulacak ya da denetlenen paketi kullanıcıya anlatır.
 func paketOzeti(out io.Writer, p *pluginmgr.Paket) {
 	m := p.Manifest
-	etiket := m.Label
-	if etiket == "" {
-		etiket = m.Name
-	}
-	lw := etiketGenisligi(9, "Eklenti", "Yazar", "Açıklama", "Program", "SHA-256", "Paket", "İzinler")
+	lw := etiketGenisligi(9, dil.K("Eklenti"), "Yazar", "Açıklama", "Program", "SHA-256", dil.K("Paket"), dil.K("İzinler"))
 	kv := func(k, v string) { fmt.Fprintf(out, "%-*s %s\n", lw, dil.T(k)+":", v) }
 	surum := ""
 	if m.Version != "" {
 		surum = " v" + strings.TrimPrefix(m.Version, "v")
 	}
-	kv("Eklenti", fmt.Sprintf("%s (%s)%s", etiket, m.Name, surum))
+	kv("Eklenti", fmt.Sprintf("%s (%s)%s", pluginui.Safe(m.GorunenAd()), m.Name, surum))
 	if m.Author != "" {
 		kv("Yazar", m.Author)
 	}
 	if m.Description != "" {
-		kv("Açıklama", m.Description)
+		kv("Açıklama", pluginui.Safe(m.GorunenAciklama()))
 	}
 	kv("Program", fmt.Sprintf("%s  %s  %s", filepath.Base(p.Program), p.Platform, dil.F("%d dosya, %s", p.DosyaSayisi, boyutYazisi(p.Boyut))))
 	if p.Wasm {
@@ -350,7 +346,7 @@ func paketOzeti(out io.Writer, p *pluginmgr.Paket) {
 		kv("Paket", "SHA-256 "+p.ArsivOzeti)
 	}
 	if len(m.Permissions) == 0 {
-		kv("İzinler", dil.T("izin istemiyor: yalnızca herkese açık içeriği (forum, siteler, genel sohbet, kimliğin) okuyabilir"))
+		kv("İzinler", dil.T("izin istemiyor: yalnızca herkese açık içeriği (forum, genel sohbet, kimliğin) okuyabilir"))
 	} else {
 		kv("İzinler", "")
 		for _, iz := range m.Permissions {

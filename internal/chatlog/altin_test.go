@@ -8,7 +8,7 @@ import (
 )
 
 // TestAltinOrnek, sohbet iletisinin ağdaki biçimini protokol/testdata'daki
-// örneğe sabitler; arama motoru aynı örneği kendi koduyla doğrular.
+// örneğe sabitler: ileti baytı baytına aynı kalmazsa eski sürümler okuyamaz.
 func TestAltinOrnek(t *testing.T) {
 	m := &Message{
 		AuthorKey:  altin.AnahtarHex(),

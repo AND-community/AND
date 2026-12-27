@@ -118,10 +118,7 @@ func (u *Uygulama) yeniAdayOlustur(p *pluginmgr.Paket) *paketAday {
 	id := hex.EncodeToString(b[:])
 
 	m := p.Manifest
-	etiket := pluginui.Safe(m.Label)
-	if etiket == "" {
-		etiket = m.Name
-	}
+	etiket := pluginui.Safe(m.GorunenAd())
 	k, _ := pluginapi.EklentiKategorisiBul(m.Category)
 	eski, guncelleme := pluginmgr.Kurulumlar(u.dir)[m.Name]
 	var yeniIzinKodlari []string
@@ -141,7 +138,7 @@ func (u *Uygulama) yeniAdayOlustur(p *pluginmgr.Paket) *paketAday {
 		ID:               id,
 		Ad:               m.Name,
 		Etiket:           etiket,
-		Aciklama:         pluginui.Safe(m.Description),
+		Aciklama:         pluginui.Safe(m.GorunenAciklama()),
 		Surum:            pluginui.Safe(m.Version),
 		Yazar:            pluginui.Safe(m.Author),
 		Kategori:         dil.T(k.Baslik),
@@ -283,10 +280,7 @@ func (u *Uygulama) eklentiGuncelleDenetle(w http.ResponseWriter, r *http.Request
 		hataYaz(w, http.StatusBadRequest, dil.F("Güncelleme paketindeki eklenti adı eşleşmiyor (%s).", p.Manifest.Name))
 		return
 	}
-	etiket := p.Manifest.Label
-	if etiket == "" {
-		etiket = kb.Ad
-	}
+	etiket := p.Manifest.GorunenAd()
 	if p.Ozet == kb.Ozet && p.Manifest.Version == kb.Surum && (kb.ArsivOzeti == "" || p.ArsivOzeti == kb.ArsivOzeti) {
 		_ = p.Kapat()
 		jsonYaz(w, map[string]any{

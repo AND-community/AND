@@ -3,6 +3,7 @@ package eklenti
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/arayuz/arayuztest"
+	"github.com/lucian95511/and/dil"
 )
 
 func TestTakvimHesaplari(t *testing.T) {
@@ -97,6 +99,30 @@ func TestFirestoreIstemci_BaskiVeArsiv(t *testing.T) {
 	// Bugünün yayımlanmamış günü (20790) arşivden ayıklanmalı.
 	if len(arsiv) != 1 || arsiv[0].YazimGunu != 20789 || arsiv[0].Begeni != 5 {
 		t.Fatalf("arşiv = %+v", arsiv)
+	}
+}
+
+// AND'ın dili Gazetez açıkken değişince yan menü de ekrandaki hata da yeni
+// dile geçer.
+func TestArayuz_AcikkenDilDegisir(t *testing.T) {
+	onceki := dil.Etkin()
+	t.Cleanup(func() { dil.Ayarla(onceki) })
+	dil.Ayarla("tr")
+	m := yeniModelZamanla(denemeKaynagi{}, func() time.Time { return time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC) })
+	s := arayuztest.Yeni(m)
+	s.Yurut(s.Gonder(arayuz.Merhaba{Surum: arayuz.Surum, Dil: "tr"}), 2)
+	s.Gonder(baskiGeldiMsg{yazimGunu: m.yazimGunu, err: errors.New("timeout")})
+	hata := func() string { return strings.Join(arayuztest.Metinler(s.Ekran()), "\n") }
+	if !strings.Contains(hata(), "Gazetez'e ulaşılamadı: timeout") {
+		t.Fatalf("hata görünmüyor: %q", hata())
+	}
+
+	s.Yurut(s.DilDegistir("en"), 2)
+	if menu := s.Menu(); len(menu) != 3 || menu[0].Etiket != dil.T("Bugünün Gazetesi") || menu[0].Etiket == "Bugünün Gazetesi" {
+		t.Errorf("menü yeni dile geçmedi: %+v", menu)
+	}
+	if strings.Contains(hata(), "ulaşılamadı") || !strings.Contains(hata(), "timeout") {
+		t.Errorf("hata yeni dile geçmedi: %q", hata())
 	}
 }
 

@@ -1,5 +1,9 @@
 # Katkı Rehberi
 
+> **English:** a shorter guide in English is in the
+> [organization's contributing guide](https://github.com/AND-community/.github/blob/main/CONTRIBUTING.md).
+> Issues and pull requests in English are welcome.
+
 AND projesine katkıda bulunmak istediğin için teşekkürler.  
 Bu belge; hata bildirme, özellik önerme ve kod katkısı süreçlerini açıklar.
 
@@ -46,7 +50,7 @@ Hata bildirirken şunları belirt:
 5. **Gerçekleşen davranış** — ne oldu; varsa hata mesajı veya panic çıktısı
 6. **Standart hata çıktısı** — `./and` başlatılırken `stderr`'de görünen mesajlar
 
-Kimlik bilgilerini (`identity.dat`, 12 kelimelik anımsatıcı, `founder.key`) **asla** paylaşma.
+Kimlik bilgilerini (`identity.dat`, kurtarma kodu, `founder.key`) **asla** paylaşma.
 
 ---
 
@@ -92,7 +96,7 @@ go build -o andmod       ./cmd/andmod
 # Eklentiler kendi klasörlerine, plugin.json'ın yanına derlenir
 go build -o Eklentiler/admin/and-plugin-admin          ./Eklentiler/admin
 go build -o Eklentiler/ozel_chat/and-plugin-ozel_chat  ./Eklentiler/ozel_chat
-go build -o Eklentiler/site/and-plugin-site            ./Eklentiler/site
+go build -o Eklentiler/gazetez/and-plugin-gazetez      ./Eklentiler/gazetez
 ```
 
 DeltaX ayrı bir depodur; nasıl kurulacağı README'nin

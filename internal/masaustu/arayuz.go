@@ -17,6 +17,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os/exec"
 	"slices"
@@ -71,6 +72,9 @@ type arayuzOturumu struct {
 	zamanlayici *time.Timer
 	// menu, eklentinin son bildirdiği menüdür (sürüm 2; bkz. arayuz.TurMenu).
 	menu []arayuz.MenuOgesi
+	// dil, eklentinin ekranının dilidir: açıldığı ya da en son onayladığı dil
+	// (bkz. eklenti_dil.go).
+	dil string
 	// bilinmeyenGunlendi: tanınmayan mesaj türü bu oturumda bir kez günlüklendi.
 	bilinmeyenGunlendi bool
 
@@ -114,7 +118,7 @@ func (y *arayuzler) baslat(ad, etiket string, cmd *exec.Cmd, geriAl func()) (*ar
 	}
 	var b [8]byte
 	_, _ = rand.Read(b[:])
-	o := &arayuzOturumu{id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket, cmd: cmd, geriAl: geriAl,
+	o := &arayuzOturumu{id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket, cmd: cmd, geriAl: geriAl, dil: dil.Etkin(),
 		giris: giris, bittiC: make(chan struct{}), kuyruk: make(chan []byte, kuyrukBoyu)}
 	go o.yazici()
 	y.mu.Lock()
@@ -135,7 +139,7 @@ func (y *arayuzler) icBaslat(ad, etiket string, m arayuz.Model, geriAl func()) (
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	o := &arayuzOturumu{
-		id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket, geriAl: geriAl,
+		id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket, geriAl: geriAl, dil: dil.Etkin(),
 		giris: andYazar, bittiC: make(chan struct{}), kuyruk: make(chan []byte, kuyrukBoyu),
 	}
 	go o.yazici()
@@ -167,7 +171,7 @@ func (y *arayuzler) wasmBaslat(ad, etiket string, ayar wasmeklenti.OturumAyar, g
 	mem := &atomic.Uint64{}
 	o := &arayuzOturumu{
 		id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket,
-		iptal: cancel, geriAl: geriAl, wasmBellek: mem,
+		iptal: cancel, geriAl: geriAl, wasmBellek: mem, dil: dil.Etkin(),
 		giris: andYazar, bittiC: make(chan struct{}), kuyruk: make(chan []byte, kuyrukBoyu),
 	}
 	ayar.BellekBayt = mem
@@ -310,6 +314,10 @@ func (y *arayuzler) isle(o *arayuzOturumu, satir []byte) {
 		o.menu = m.Menu
 		o.mu.Unlock()
 		y.yayin.gonder("menu", map[string]any{"id": o.id, "ad": o.ad, "ogeler": m.Menu})
+	case m.Tur == arayuz.TurDil:
+		o.mu.Lock()
+		o.dil = m.Dil
+		o.mu.Unlock()
 	case m.Tur == arayuz.TurWebMesaj:
 		y.yayin.gonder("webMesaj", map[string]any{"id": o.id, "veri": m.WebVeri})
 	case m.Tur == arayuz.TurDosyaAc && m.DosyaAc != nil:
@@ -449,6 +457,13 @@ func (y *arayuzler) calisan(ad string) *arayuzOturumu {
 		}
 	}
 	return nil
+}
+
+// oturumlar, bitmiş olanlar dahil bütün arayüz oturumlarıdır.
+func (y *arayuzler) oturumlar() []*arayuzOturumu {
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	return slices.Collect(maps.Values(y.liste))
 }
 
 func (y *arayuzler) bul(id string) *arayuzOturumu {

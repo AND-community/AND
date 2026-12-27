@@ -529,7 +529,7 @@ func TestEklentiler_KategoriyeGoreBolumlenir(t *testing.T) {
 	d, _ := cekirdekli(t,
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "hava", Label: "Hava"}, Enabled: true},
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "DeltaX", Label: "DeltaX", Category: pluginapi.KategoriGelistirme}, Enabled: true},
-		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "site", Label: "Site", Category: pluginapi.KategoriIcerik}, Enabled: true},
+		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "gazetez", Label: "Gazetez", Category: pluginapi.KategoriIcerik}, Enabled: true},
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat", Category: pluginapi.KategoriIletisim}, Enabled: true},
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "notlar", Label: "Notlar", Category: pluginapi.KategoriIcerik}, Enabled: true},
 		pluginmgr.Plugin{Manifest: pluginapi.Manifest{Name: "gece", Label: "Gece Teması", Category: pluginapi.KategoriTema}, Enabled: true},
@@ -545,13 +545,13 @@ func TestEklentiler_KategoriyeGoreBolumlenir(t *testing.T) {
 	}
 
 	menu := ozetle(jsonCoz(t, d.al("/api/oturum"))["menu"].([]any))
-	want := []string{"İletişim/Özel Chat", "İçerik/Notlar", "İçerik/Site", "Geliştirme/DeltaX", "Diğer/Hava"}
+	want := []string{"İletişim/Özel Chat", "İçerik/Gazetez", "İçerik/Notlar", "Geliştirme/DeltaX", "Diğer/Hava"}
 	if strings.Join(menu, ", ") != strings.Join(want, ", ") {
 		t.Errorf("menü = %v\n  istenen %v", menu, want)
 	}
 
 	hepsi := ozetle(jsonCoz(t, d.al("/api/eklentiler"))["eklentiler"].([]any))
-	want = []string{"İletişim/Özel Chat", "İçerik/Notlar", "İçerik/Site", "Yönetim/Yönetici Paneli", "Geliştirme/DeltaX", "Görünüm/Gece Teması", "Diğer/Hava"}
+	want = []string{"İletişim/Özel Chat", "İçerik/Gazetez", "İçerik/Notlar", "Yönetim/Yönetici Paneli", "Geliştirme/DeltaX", "Görünüm/Gece Teması", "Diğer/Hava"}
 	if strings.Join(hepsi, ", ") != strings.Join(want, ", ") {
 		t.Errorf("ayarlar = %v\n  istenen %v", hepsi, want)
 	}
@@ -598,7 +598,7 @@ func TestEklentiler_KendiligindenBaslayacaklar(t *testing.T) {
 	disari.Harici = true // kurulum kaydı yok: Dogrula reddeder
 	d, _ := cekirdekli(t,
 		eklenti("ozel_chat", "Özel Chat", "dm", "file"),
-		eklenti("site", "Site", "site"), // izni onaylanmadı
+		eklenti("gazetez", "Gazetez", "forum"), // izni onaylanmadı
 		kapali,
 		eklenti("gizli", "", "forum"), // etiketsiz: menüde görünmez
 		tema,
@@ -785,7 +785,8 @@ func TestArayuzModulleriBaglanti(t *testing.T) {
 			usedUi[m[1]] = true
 		}
 
-		if ad == "web/uygulama.js" {
+		// hareket.js uygulama.js'ten önce yüklenir ve hiçbir modüle dayanmaz.
+		if ad == "web/uygulama.js" || ad == "web/hareket.js" {
 			continue
 		}
 		dm := destRe.FindStringSubmatch(s)

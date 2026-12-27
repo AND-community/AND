@@ -147,22 +147,15 @@ func TestOzelMesaj(t *testing.T) {
 	}
 }
 
-func TestSohbetSiteTema(t *testing.T) {
+func TestSohbetVeTema(t *testing.T) {
 	and := Yeni()
-	c := and.Test(t, pluginapi.IzinSohbet, pluginapi.IzinSite, pluginapi.IzinTema)
+	c := and.Test(t, pluginapi.IzinSohbet, pluginapi.IzinTema)
 
 	if err := c.SendChat("herkese selam"); err != nil {
 		t.Fatal(err)
 	}
 	if g := and.SohbetGecmisi(); len(g) != 1 || g[0].From != VarsayilanKimlik.Ad {
 		t.Fatalf("sohbet = %+v", g)
-	}
-
-	if err := c.PublishSitePage("hakkimda", "Hakkımda", "merhaba"); err != nil {
-		t.Fatal(err)
-	}
-	if s := and.SiteSayfalari(); len(s) != 1 || s[0].Slug != "hakkimda" {
-		t.Fatalf("sayfalar = %+v", s)
 	}
 
 	if err := c.SetTheme(pluginapi.ThemeReq{ThemeName: "Orman"}); err != nil {

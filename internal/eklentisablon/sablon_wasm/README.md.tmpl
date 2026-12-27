@@ -12,3 +12,7 @@ and eklenti paketle .
 ```
 
 Install the generated `[[.Ad]].and` file from **Settings › Plugins** (or double-click on Windows, or tap the `.and` file on Android).
+
+## Languages
+
+The Turkish text in the code is the key; `ceviri.json` holds its English, German, Spanish, French and Russian translations, and `go test ./...` reports missing ones. When the user changes AND's language while the plugin is running, AND calls `DilDegisti` and the screen is redrawn in the new language. The name and description shown in AND's lists come from `translations` in `plugin.json`.

@@ -88,7 +88,7 @@ func (s *DB) Close() error { return s.db.Close() }
 // geri alınabilir. Ağdan gelen içerik böyle kaybolsa eşlerden yeniden gelir;
 // kullanıcının kendi yazdığı (belki henüz hiçbir eşe ulaşmamış) içerik ise
 // başka hiçbir yerde yoktur. Bu yüzden kendi yazma yolları (konu, yanıt,
-// silme, sohbet, profil, site) yerel yazmadan sonra bunu çağırır.
+// silme, sohbet, profil) yerel yazmadan sonra bunu çağırır.
 // PASSIVE checkpoint kimseyi beklemez: checkpoint'e başlamadan önce WAL'ı
 // fsync eder, sonra yapabildiği kadar çerçeveyi veritabanına aktarır.
 func (s *DB) Kalicilastir() error {
@@ -280,6 +280,8 @@ var migrations = []migration{
 		);
 		CREATE INDEX IF NOT EXISTS idx_chat_messages_sent ON chat_messages(sent_at);
 	`},
+	// Kaldırılan kişisel site sisteminin tabloları. Adım numaraları değişmesin
+	// diye durur; artık hiçbir kod okumaz ve yazmaz.
 	{version: 13, sql: `
 		CREATE TABLE IF NOT EXISTS site_pages (
 			author_key TEXT NOT NULL,
@@ -360,8 +362,9 @@ func (s *DB) DeleteTombstone(postID string) error {
 	return err
 }
 
+// AllTombstoneJSON, saklanan silme kayıtlarını eklenme sırasıyla döner.
 func (s *DB) AllTombstoneJSON() ([]string, error) {
-	rows, err := s.db.Query(`SELECT msg_json FROM tombstones`)
+	rows, err := s.db.Query(`SELECT msg_json FROM tombstones ORDER BY rowid`)
 	if err != nil {
 		return nil, err
 	}
@@ -623,90 +626,6 @@ func (s *DB) AllProfiles() ([]RawProfile, error) {
 		}
 		p.UpdatedAt = time.Unix(0, ts).UTC()
 		out = append(out, p)
-	}
-	return out, rows.Err()
-}
-
-// RawSitePage is one page of a peer's self-published multi-page "kişisel
-// site" (see internal/site) — unlike RawProfile (one row per author, whole-
-// record replace), a peer may have several RawSitePage rows, one per Slug,
-// mirroring RawPost's per-item shape rather than RawProfile's per-author
-// shape.
-type RawSitePage struct {
-	AuthorKey, Slug, Title, Body, Sig string
-	UpdatedAt                         time.Time
-}
-
-// UpsertSitePage stores p, replacing any previous page with the same
-// (AuthorKey, Slug). Callers must ensure p.UpdatedAt is newer than what's
-// already stored — this method does not itself enforce "newer wins" (same
-// contract as UpsertProfile).
-func (s *DB) UpsertSitePage(p RawSitePage) error {
-	_, err := s.db.Exec(
-		`INSERT INTO site_pages(author_key,slug,title,body,updated_at,sig) VALUES(?,?,?,?,?,?)
-		 ON CONFLICT(author_key,slug) DO UPDATE SET title=excluded.title, body=excluded.body,
-		 	updated_at=excluded.updated_at, sig=excluded.sig`,
-		p.AuthorKey, p.Slug, p.Title, p.Body, p.UpdatedAt.UnixNano(), p.Sig,
-	)
-	return err
-}
-
-func (s *DB) AllSitePages() ([]RawSitePage, error) {
-	rows, err := s.db.Query(`SELECT author_key,slug,title,body,updated_at,sig FROM site_pages`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []RawSitePage
-	for rows.Next() {
-		var p RawSitePage
-		var ts int64
-		if err := rows.Scan(&p.AuthorKey, &p.Slug, &p.Title, &p.Body, &ts, &p.Sig); err != nil {
-			return nil, err
-		}
-		p.UpdatedAt = time.Unix(0, ts).UTC()
-		out = append(out, p)
-	}
-	return out, rows.Err()
-}
-
-// DeleteSitePageWithTombstone removes the (authorKey, slug) page and records
-// its tombstone in a single transaction — mirrors DeletePostWithTombstone's
-// rationale: doing the two writes separately could crash between them and
-// leave a "deleted but no tombstone" row a later sync would resurrect.
-func (s *DB) DeleteSitePageWithTombstone(authorKey, slug, msgJSON string) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	if _, err = tx.Exec("DELETE FROM site_pages WHERE author_key=? AND slug=?", authorKey, slug); err != nil {
-		tx.Rollback() //nolint:errcheck
-		return err
-	}
-	if _, err = tx.Exec(
-		`INSERT INTO site_tombstones(author_key,slug,msg_json) VALUES(?,?,?)
-		 ON CONFLICT(author_key,slug) DO UPDATE SET msg_json=excluded.msg_json`,
-		authorKey, slug, msgJSON,
-	); err != nil {
-		tx.Rollback() //nolint:errcheck
-		return err
-	}
-	return tx.Commit()
-}
-
-func (s *DB) AllSiteTombstoneJSON() ([]string, error) {
-	rows, err := s.db.Query(`SELECT msg_json FROM site_tombstones`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var js string
-		if err := rows.Scan(&js); err != nil {
-			return nil, err
-		}
-		out = append(out, js)
 	}
 	return out, rows.Err()
 }

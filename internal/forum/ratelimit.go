@@ -17,12 +17,13 @@ import (
 // Spam protection constants.
 // Yazar başına saatte en fazla bu kadar mesaj kabul edilir; geri kalanlar düşürülür.
 const (
-	rlPostWindow     = time.Hour
-	rlMaxPosts       = 10  // saatte en fazla 10 konu (yazar başına)
-	rlGlobalMaxPosts = 200 // saatte en fazla 200 konu (tüm ağdan) — Sybil koruması
-	rlReplyWindow    = time.Hour
-	rlMaxReplies     = 40   // saatte en fazla 40 yanıt
-	rlMaxBodyBytes   = 8192 // ağ katmanında zorunlu tutulan max içerik boyutu (8 KB)
+	rlPostWindow       = time.Hour
+	rlMaxPosts         = 10  // saatte en fazla 10 konu (yazar başına)
+	rlGlobalMaxPosts   = 200 // saatte en fazla 200 konu (tüm ağdan) — Sybil koruması
+	rlReplyWindow      = time.Hour
+	rlMaxReplies       = 40   // saatte en fazla 40 yanıt
+	rlGlobalMaxReplies = 2000 // saatte en fazla 2000 yanıt (tüm ağdan) — Sybil koruması
+	rlMaxBodyBytes     = 8192 // ağ katmanında zorunlu tutulan max içerik boyutu (8 KB)
 
 	// MaxBodyBytes, rlMaxBodyBytes'ın dışa açık takma adıdır — internal/tui
 	// gibi çağıranların, CreatePost/CreateReply'a göndermeden ÖNCE bayt
@@ -49,6 +50,10 @@ const (
 	// rlSaveInterval: dirty state ne sıklıkla diske yazılır.
 	// Her izin verilen mesajda ayrı goroutine yerine tek bir arka plan döngüsü kullanılır.
 	rlSaveInterval = 30 * time.Second
+
+	// enFazlaBosYazar: bellekte tutulan yazar kaydı bu sayıyı geçince,
+	// üzerinde süren bir sayım ya da susturma kalmamış kayıtlar atılır.
+	enFazlaBosYazar = 10000
 
 	// Senkronla gelen geçmiş içerik canlı sayaçlara sayılmaz (bkz.
 	// hizsiniri.Gecmis): yazar başına sınır içeriğin yazıldığı saate göre
@@ -180,6 +185,7 @@ type rateLimiter struct {
 	mu            sync.Mutex
 	authors       map[string]*authorBucket
 	globalPosts   []time.Time // tüm yazarlardan gelen postlar — Sybil koruması
+	globalReplies []time.Time // tüm yazarlardan gelen yanıtlar — Sybil koruması
 	globalDeletes []time.Time // tüm yazarlardan gelen silmeler — Sybil koruması
 	dirty         bool        // true → in-memory state is ahead of the on-disk state
 	dataDir       string
@@ -388,8 +394,13 @@ func (rl *rateLimiter) allowReply(authorKey string, checkCooldown bool) bool {
 	defer rl.mu.Unlock()
 
 	now := time.Now()
-	b := rl.bucket(authorKey)
 	cutoff := now.Add(-rlReplyWindow)
+	rl.globalReplies = keepAfter(rl.globalReplies, cutoff)
+	if len(rl.globalReplies) >= rlGlobalMaxReplies {
+		return false
+	}
+
+	b := rl.bucket(authorKey)
 	b.ReplyTimes = keepAfter(b.ReplyTimes, cutoff)
 
 	maxReplies, cooldown := rlMaxReplies, rlReplyCooldown
@@ -406,6 +417,7 @@ func (rl *rateLimiter) allowReply(authorKey string, checkCooldown bool) bool {
 		}
 	}
 	b.ReplyTimes = append(b.ReplyTimes, now)
+	rl.globalReplies = append(rl.globalReplies, now)
 	rl.dirty = true
 	return true
 }
@@ -508,6 +520,15 @@ func (rl *rateLimiter) save() {
 		fresh := pruneBucket(b, now)
 		if !bucketEmpty(fresh, now) {
 			out[k] = fresh
+		}
+	}
+	// Kayıtlar çoğalmışsa boş olanlar bellekten de kalkar. Az sayıdayken
+	// tutulurlar: silinen yazar yeniden "yeni kimlik" sayılır (bkz. FirstSeen).
+	if len(rl.authors) > enFazlaBosYazar {
+		for k := range rl.authors {
+			if _, dolu := out[k]; !dolu {
+				delete(rl.authors, k)
+			}
 		}
 	}
 	rl.mu.Unlock()

@@ -111,20 +111,6 @@
     "fr": "Peut ouvrir des sujets et publier des réponses en votre nom.",
     "ru": "Может создавать темы и писать ответы от вашего имени."
   },
-  "Kişisel site": {
-    "en": "Personal website",
-    "de": "Persönliche Website",
-    "es": "Sitio personal",
-    "fr": "Site personnel",
-    "ru": "Личный сайт"
-  },
-  "Kişisel sitende sayfa yayınlayabilir ve silebilir.": {
-    "en": "Can publish and delete pages on your personal website.",
-    "de": "Kann Seiten auf deiner persönlichen Website veröffentlichen und löschen.",
-    "es": "Puede publicar y eliminar páginas en tu sitio personal.",
-    "fr": "Peut publier et supprimer des pages sur votre site personnel.",
-    "ru": "Может публиковать и удалять страницы на вашем личном сайте."
-  },
   "Moderasyon": {
     "en": "Moderation",
     "de": "Moderation",
@@ -804,6 +790,41 @@
     "fr": "Thèmes",
     "ru": "Темы"
   },
+  "Yeni dile yeniden başlatılınca geçecek eklentiler: %s": {
+    "en": "Plugins that switch to the new language after a restart: %s",
+    "de": "Plugins, die erst nach einem Neustart zur neuen Sprache wechseln: %s",
+    "es": "Plugins que cambiarán al nuevo idioma al reiniciarse: %s",
+    "fr": "Extensions qui passeront à la nouvelle langue après un redémarrage : %s",
+    "ru": "Плагины, которые перейдут на новый язык после перезапуска: %s"
+  },
+  "%s daha yeni bir AND istiyor (eklenti API %d, bu AND %d); AND'ı güncelle": {
+    "en": "%s needs a newer AND (plugin API %d, this AND %d); update AND",
+    "de": "%s braucht ein neueres AND (Plugin-API %d, dieses AND %d); aktualisiere AND",
+    "es": "%s necesita un AND más nuevo (API de plugins %d, este AND %d); actualiza AND",
+    "fr": "%s a besoin d'un AND plus récent (API d'extension %d, cet AND %d) ; mets AND à jour",
+    "ru": "%s: нужен более новый AND (API плагинов %d, этот AND %d); обнови AND"
+  },
+  "Eklenti": {
+    "en": "Plugin",
+    "de": "Plugin",
+    "es": "Plugin",
+    "fr": "Extension",
+    "ru": "Плагин"
+  },
+  "Paket": {
+    "en": "Package",
+    "de": "Paket",
+    "es": "Paquete",
+    "fr": "Paquet",
+    "ru": "Пакет"
+  },
+  "İzinler": {
+    "en": "Permissions",
+    "de": "Berechtigungen",
+    "es": "Permisos",
+    "fr": "Autorisations",
+    "ru": "Разрешения"
+  },
   "Dil": {
     "en": "Language",
     "de": "Sprache",
@@ -1055,13 +1076,6 @@
     "es": "Aún no ha compartido una descripción.",
     "fr": "Aucune présentation partagée pour l'instant.",
     "ru": "Пользователь пока ничего о себе не рассказал."
-  },
-  "Site · %d sayfa": {
-    "en": "Website · %d page|Website · %d pages",
-    "de": "Website · %d Seite|Website · %d Seiten",
-    "es": "Sitio · %d página|Sitio · %d páginas",
-    "fr": "Site · %d page|Site · %d pages",
-    "ru": "Сайт · %d страница|Сайт · %d страницы|Сайт · %d страниц"
   },
   "Son sohbet mesajları": {
     "en": "Recent chat messages",
@@ -1399,12 +1413,12 @@
     "fr": "%s demande ces autorisations",
     "ru": "%s запрашивает разрешения"
   },
-  "Her eklenti, herkese açık içeriği (forum, siteler, genel sohbet, kimliğin) izinsiz okuyabilir. ": {
-    "en": "Every plugin can read public content (forum, websites, public chat, your identity) without permission. ",
-    "de": "Jedes Plugin kann öffentliche Inhalte (Forum, Websites, öffentlicher Chat, deine Identität) ohne Berechtigung lesen. ",
-    "es": "Cualquier plugin puede leer el contenido público (foro, sitios, chat público, tu identidad) sin permiso. ",
-    "fr": "Toute extension peut lire le contenu public (forum, sites, chat public, votre identité) sans autorisation. ",
-    "ru": "Любой плагин может без разрешения читать общедоступное содержимое (форум, сайты, общий чат, вашу личность). "
+  "Her eklenti, herkese açık içeriği (forum, genel sohbet, kimliğin) izinsiz okuyabilir. ": {
+    "en": "Every plugin can read public content (forum, public chat, your identity) without permission. ",
+    "de": "Jedes Plugin kann öffentliche Inhalte (Forum, öffentlicher Chat, deine Identität) ohne Berechtigung lesen. ",
+    "es": "Cualquier plugin puede leer el contenido público (foro, chat público, tu identidad) sin permiso. ",
+    "fr": "Toute extension peut lire le contenu public (forum, chat public, votre identité) sans autorisation. ",
+    "ru": "Любой плагин может без разрешения читать общедоступное содержимое (форум, общий чат, вашу личность). "
   },
   "Bu izinleri yalnızca güvendiğin eklentilere ver; Ayarlar › Eklentiler'den istediğin zaman geri alabilirsin.": {
     "en": "Only grant these permissions to plugins you trust; you can revoke them at any time in Settings › Plugins.",
@@ -2036,12 +2050,12 @@
     "fr": "Aucun compte, adresse e-mail ou numéro de téléphone n'est demandé. Votre identité est une paire de clés générée sur cet appareil et protégée par votre mot de passe.",
     "ru": "Не нужны ни учётная запись, ни адрес электронной почты, ни номер телефона. Ваша личность — это пара ключей, созданная на этом устройстве и защищённая вашим паролем."
   },
-  "Forum konuları, yanıtlar, genel sohbet mesajları, profilin ve kişisel site sayfaların herkese açıktır: eşlere yayılır ve onların cihazlarında da saklanır.": {
-    "en": "Forum topics, replies, public chat messages, your profile and your personal site pages are public: they spread to peers and are stored on their devices too.",
-    "de": "Forenthemen, Antworten, Nachrichten im öffentlichen Chat, dein Profil und deine persönlichen Seiten sind öffentlich: Sie verbreiten sich an Peers und werden auch auf deren Geräten gespeichert.",
-    "es": "Los temas del foro, las respuestas, los mensajes del chat público, tu perfil y las páginas de tu sitio personal son públicos: se propagan a los pares y también se guardan en sus dispositivos.",
-    "fr": "Les sujets du forum, les réponses, les messages du chat public, votre profil et les pages de votre site personnel sont publics : ils se propagent aux pairs et sont aussi stockés sur leurs appareils.",
-    "ru": "Темы форума, ответы, сообщения в общем чате, ваш профиль и страницы личного сайта публичны: они распространяются по узлам и хранятся также на их устройствах."
+  "Forum konuları, yanıtlar, genel sohbet mesajları ve profilin herkese açıktır: eşlere yayılır ve onların cihazlarında da saklanır.": {
+    "en": "Forum topics, replies, public chat messages and your profile are public: they spread to peers and are stored on their devices too.",
+    "de": "Forenthemen, Antworten, Nachrichten im öffentlichen Chat und dein Profil sind öffentlich: Sie verbreiten sich an Peers und werden auch auf deren Geräten gespeichert.",
+    "es": "Los temas del foro, las respuestas, los mensajes del chat público y tu perfil son públicos: se propagan a los pares y también se guardan en sus dispositivos.",
+    "fr": "Les sujets du forum, les réponses, les messages du chat public et votre profil sont publics : ils se propagent aux pairs et sont aussi stockés sur leurs appareils.",
+    "ru": "Темы форума, ответы, сообщения в общем чате и ваш профиль публичны: они распространяются по узлам и хранятся также на их устройствах."
   },
   "Forum konuları 5 gün, sohbet mesajları 48 saat sonra kendiliğinden silinir. Yayılmış bir içeriğin her eşten silineceği garanti edilemez.": {
     "en": "Forum topics are deleted automatically after 5 days and chat messages after 48 hours. Content that has already spread cannot be guaranteed to disappear from every peer.",
@@ -2869,12 +2883,12 @@
     "fr": "aucune autorisation",
     "ru": "без разрешений"
   },
-  "izin istemiyor: yalnızca herkese açık içeriği (forum, siteler, genel sohbet, kimliğin) okuyabilir": {
-    "en": "none requested: it can only read public content (forum, sites, general chat, your identity)",
-    "de": "keine angefordert: es kann nur öffentliche Inhalte lesen (Forum, Seiten, allgemeiner Chat, deine Identität)",
-    "es": "no pide ninguno: solo puede leer contenido público (foro, sitios, chat general, tu identidad)",
-    "fr": "aucune demandée : elle ne peut lire que le contenu public (forum, sites, chat général, ton identité)",
-    "ru": "не запрашивает: может читать только общедоступное (форум, сайты, общий чат, твою личность)"
+  "izin istemiyor: yalnızca herkese açık içeriği (forum, genel sohbet, kimliğin) okuyabilir": {
+    "en": "none requested: it can only read public content (forum, general chat, your identity)",
+    "de": "keine angefordert: es kann nur öffentliche Inhalte lesen (Forum, allgemeiner Chat, deine Identität)",
+    "es": "no pide ninguno: solo puede leer contenido público (foro, chat general, tu identidad)",
+    "fr": "aucune demandée : elle ne peut lire que le contenu public (forum, chat général, ton identité)",
+    "ru": "не запрашивает: может читать только общедоступное (форум, общий чат, твою личность)"
   },
   "kapalı": {
     "en": "off",
@@ -4115,12 +4129,12 @@
     "fr": "L'extension AND de VS Code",
     "ru": "Расширение AND в VS Code"
   },
-  "Açıkken VS Code'daki AND eklentisi bu AND'a bağlanır: forum, mesajlar, sohbet, site ve DeltaX. Bağlantıya yalnızca bu bilgisayardaki kendi kullanıcı hesabın erişebilir.": {
-    "en": "When on, the AND extension in VS Code connects to this AND: forum, messages, chat, site and DeltaX. Only your own user account on this computer can use the connection.",
-    "de": "Wenn eingeschaltet, verbindet sich die AND-Erweiterung in VS Code mit diesem AND: Forum, Nachrichten, Chat, Website und DeltaX. Nur dein eigenes Benutzerkonto auf diesem Computer kann die Verbindung nutzen.",
-    "es": "Cuando está activada, la extensión AND de VS Code se conecta a este AND: foro, mensajes, chat, sitio y DeltaX. Solo tu propia cuenta de usuario en este ordenador puede usar la conexión.",
-    "fr": "Lorsqu'elle est activée, l'extension AND de VS Code se connecte à cet AND : forum, messages, discussion, site et DeltaX. Seul ton propre compte utilisateur sur cet ordinateur peut utiliser la connexion.",
-    "ru": "Когда включено, расширение AND в VS Code подключается к этому AND: форум, сообщения, чат, сайт и DeltaX. Подключением может пользоваться только ваша учётная запись на этом компьютере."
+  "Açıkken VS Code'daki AND eklentisi bu AND'a bağlanır: forum, mesajlar, sohbet ve DeltaX. Bağlantıya yalnızca bu bilgisayardaki kendi kullanıcı hesabın erişebilir.": {
+    "en": "When on, the AND extension in VS Code connects to this AND: forum, messages, chat and DeltaX. Only your own user account on this computer can use the connection.",
+    "de": "Wenn eingeschaltet, verbindet sich die AND-Erweiterung in VS Code mit diesem AND: Forum, Nachrichten, Chat und DeltaX. Nur dein eigenes Benutzerkonto auf diesem Computer kann die Verbindung nutzen.",
+    "es": "Cuando está activada, la extensión AND de VS Code se conecta a este AND: foro, mensajes, chat y DeltaX. Solo tu propia cuenta de usuario en este ordenador puede usar la conexión.",
+    "fr": "Lorsqu'elle est activée, l'extension AND de VS Code se connecte à cet AND : forum, messages, discussion et DeltaX. Seul ton propre compte utilisateur sur cet ordinateur peut utiliser la connexion.",
+    "ru": "Когда включено, расширение AND в VS Code подключается к этому AND: форум, сообщения, чат и DeltaX. Подключением может пользоваться только ваша учётная запись на этом компьютере."
   },
   "Kimliğinle imzalama": {
     "en": "Signing with your identity",

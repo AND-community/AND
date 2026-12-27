@@ -152,6 +152,8 @@ type mesaj struct {
 	zaman time.Time
 	giden bool
 	olay  bool // dosya alındı/gönderildi gibi yerel bir olay satırı
+	// yaz, olay satırını etkin dilde yeniden kurar (bkz. dilYenile).
+	yaz func() string
 	// bekliyor: giden kutusunda alıcının bağlanmasını bekliyor; basarisiz:
 	// süresi dolup gönderilemedi (bkz. pluginapi.DMRecord).
 	bekliyor, basarisiz bool
@@ -350,6 +352,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case arayuz.Merhaba:
 		m.arayuzKipi = true
 		return m, nil
+	case arayuz.DilDegisti:
+		m.dilYenile()
+		return m, nil
 	case arayuz.Gorunurluk:
 		m.gorunur = msg.Gorunur
 		m.okunduIsaretle()
@@ -466,7 +471,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				continue
 			}
 			ad := pluginui.Safe(f.Filename)
-			m.olayEkle(f.From, dil.F("↓ dosya alındı: %s (%s)", ad, boyutYaz(f.Size)))
+			m.olayEkle(f.From, func() string { return dil.F("↓ dosya alındı: %s (%s)", ad, boyutYaz(f.Size)) })
 			m.bildirim, m.hata = dil.F("%s kaydedildi: %s", ad, pluginui.Safe(f.SavePath)), false
 		}
 		return m, dosyaDinle(m.c)
@@ -492,7 +497,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.bildirim, m.hata = msg.ad+dil.T(" gönderilemedi: ")+msg.err.Error(), true
 			return m, nil
 		}
-		m.olayEkle(msg.peer, dil.F("↑ dosya gönderildi: %s (%s)", msg.ad, boyutYaz(msg.boyut)))
+		m.olayEkle(msg.peer, func() string { return dil.F("↑ dosya gönderildi: %s (%s)", msg.ad, boyutYaz(msg.boyut)) })
 		m.bildirim, m.hata = msg.ad+dil.T(" gönderildi."), false
 		return m, nil
 
@@ -543,8 +548,19 @@ func (m *model) canliEkle(r pluginapi.DMRecord) {
 	}
 }
 
-func (m *model) olayEkle(peerID, metin string) {
-	m.olaylar[peerID] = append(m.olaylar[peerID], mesaj{metin: metin, zaman: m.simdi(), olay: true})
+func (m *model) olayEkle(peerID string, yaz func() string) {
+	m.olaylar[peerID] = append(m.olaylar[peerID], mesaj{metin: yaz(), yaz: yaz, zaman: m.simdi(), olay: true})
+}
+
+// dilYenile, AND'ın dili eklenti açıkken değişince saklanan metinleri yeni
+// dile geçirir: olay satırları yeniden yazılır, eski dildeki bildirim kalkar.
+func (m *model) dilYenile() {
+	m.bildirim, m.hata = "", false
+	for _, olaylar := range m.olaylar {
+		for i := range olaylar {
+			olaylar[i].metin = olaylar[i].yaz()
+		}
+	}
 }
 
 // onaylariTemizle, süresi dolmuş dosya isteklerini düşürür (AND onları

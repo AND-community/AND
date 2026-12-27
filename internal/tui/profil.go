@@ -18,7 +18,6 @@ import (
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/profile"
-	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/ui"
 )
@@ -101,7 +100,7 @@ func issueUnbanCommon(ctx context.Context, mod *moderation.Moderator, modTopic *
 	return ""
 }
 
-func profilMetni(vpWidth int, profileStore *profile.Store, forumStore *forum.Forum, chatStore *chatlog.Store, siteStore *site.Store, mod *moderation.Moderator, authorKey string) string {
+func profilMetni(vpWidth int, profileStore *profile.Store, forumStore *forum.Forum, chatStore *chatlog.Store, mod *moderation.Moderator, authorKey string) string {
 	vw := vpWidth
 	if vw < 10 {
 		vw = 60
@@ -181,28 +180,6 @@ func profilMetni(vpWidth int, profileStore *profile.Store, forumStore *forum.For
 		b.WriteString(ui.S.Muted.Render(dil.T("Henüz bir açıklama paylaşılmamış.")) + "\n")
 	} else {
 		b.WriteString(ui.Wrap(bio, vw) + "\n")
-	}
-
-	// Site: authorKey'in kendi çok sayfalı kişisel sitesi (bkz.
-	// internal/site) — ayrı bir ekran/gezinme YOK, sayfaların tamamı
-	// (başlık + gövde, ikisi de pluginui.Safe() ile sanitize edilmiş)
-	// doğrudan profil metnine gömülür; konuVP/chatViewport zaten
-	// kaydırılabilir olduğundan bu, en basit ve tutarlı gösterim yolu.
-	if siteStore != nil {
-		if pages := siteStore.PagesByAuthor(authorKey); len(pages) > 0 {
-			b.WriteString("\n" + ui.Section(dil.F("Site · %d sayfa", len(pages))) + "\n")
-			for i, p := range pages {
-				if i > 0 {
-					b.WriteString("\n")
-				}
-				baslik := pluginui.Safe(p.Title)
-				if baslik == "" {
-					baslik = p.Slug
-				}
-				b.WriteString(ui.S.Name.Render(baslik) + ui.S.Muted.Render("  /"+p.Slug) + "\n")
-				b.WriteString(ui.Wrap(pluginui.Safe(p.Body), vw) + "\n")
-			}
-		}
 	}
 
 	if chatStore != nil {

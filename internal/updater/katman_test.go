@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -83,7 +84,7 @@ func TestApply_UygularVeYenidenBaslatmaHedefiniKaydeder(t *testing.T) {
 
 	yeniIcerik := []byte("yeni imzali binary v1.2.5")
 	ozet := sha256.Sum256(yeniIcerik)
-	sums := []byte(hex.EncodeToString(ozet[:]) + "  " + AssetName() + "\n")
+	sums := []byte(hex.EncodeToString(ozet[:]) + "  " + AssetName() + "\n" + hex.EncodeToString(ozet[:]) + "  AND-v1.2.5-" + runtime.GOOS + "-" + runtime.GOARCH + ".zip\n")
 	imza := ed25519.Sign(priv, sums)
 
 	mux := http.NewServeMux()

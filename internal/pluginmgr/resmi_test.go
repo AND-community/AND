@@ -57,14 +57,50 @@ func TestResmiAd(t *testing.T) {
 	}
 }
 
+// "site" eklentisi AND'dan kaldırıldı. Eski bir AND'dan Eklentiler/ içinde (ya
+// da AND'ın yanında) kalan kopyası, artık olmayan uçları çağırır; bulunmaz ve
+// başlatılmaz. Adı da ayrılmış kalır: eski sürümlerde resmi olan bir adla
+// dışarıdan paket kurulamaz.
+func TestKaldirilanEklenti_YuklenmezVeAdiAyrilmisKalir(t *testing.T) {
+	andDir := andDizininiKur(t)
+	resmiKur(t, andDir, "site")
+	resmiKur(t, andDir, "gazetez")
+
+	var adlar []string
+	for _, p := range Discover() {
+		adlar = append(adlar, p.Name())
+	}
+	if len(adlar) != 1 || adlar[0] != "gazetez" {
+		t.Fatalf("yalnızca gazetez bulunmalı: %v", adlar)
+	}
+	if ad, ok := ResmiAd("site"); ok {
+		t.Fatalf("kaldırılan eklenti resmi sayılmamalı: %q", ad)
+	}
+
+	dataDir := t.TempDir()
+	m := havaManifest
+	m.Name = "Site"
+	src := paketKlasoru(t, m, testProgrami(t))
+	if _, _, err := Kur(dataDir, hazirla(t, src, dataDir, "")); err == nil {
+		t.Fatal("kaldırılan eklentinin adıyla dışarıdan kurulum reddedilmeli")
+	}
+	yerlesikYok(t)
+	if _, _, err := Kur(dataDir, hazirla(t, src, dataDir, "")); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(discoverHarici(dataDir, nil)); n != 0 {
+		t.Fatalf("kaldırılan adlı dış eklenti atlanmalı, %d bulundu", n)
+	}
+}
+
 // Resmi eklentiler artık AND'la gelmiyor; kurulu olmasalar da adları
-// dışarıdan bir pakete verilemez, yoksa sahte bir "site" resmisinin yerine
+// dışarıdan bir pakete verilemez, yoksa sahte bir "gazetez" resmisinin yerine
 // geçerdi.
 func TestResmiAdlar_KuruluOlmasaDaAyrilmis(t *testing.T) {
 	andDizininiKur(t) // boş: hiçbir eklenti AND'la gelmiyor
 	dataDir := t.TempDir()
 	m := havaManifest
-	m.Name = "Site"
+	m.Name = "Gazetez"
 	src := paketKlasoru(t, m, testProgrami(t))
 	if _, _, err := Kur(dataDir, hazirla(t, src, dataDir, "")); err == nil {
 		t.Fatal("resmi bir eklentinin adıyla dışarıdan kurulum reddedilmeli")
@@ -83,14 +119,14 @@ func TestResmiAdlar_KuruluOlmasaDaAyrilmis(t *testing.T) {
 func TestResmiKaldir(t *testing.T) {
 	andDir := andDizininiKur(t)
 	dataDir := t.TempDir()
-	resmiKur(t, andDir, "site")
+	resmiKur(t, andDir, "gazetez")
 	resmiKur(t, andDir, "hava") // resmi değil
 
-	p := bul(t, "site")
+	p := bul(t, "gazetez")
 	if !ResmiMi(p) {
-		t.Fatal("Eklentiler/site resmi sayılmalı")
+		t.Fatal("Eklentiler/gazetez resmi sayılmalı")
 	}
-	if err := IzinOnayla(dataDir, "site", []string{pluginapi.IzinForum}); err != nil {
+	if err := IzinOnayla(dataDir, "gazetez", []string{pluginapi.IzinForum}); err != nil {
 		t.Fatal(err)
 	}
 	p.Enabled = false
@@ -101,15 +137,15 @@ func TestResmiKaldir(t *testing.T) {
 	if err := ResmiKaldir(dataDir, p); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(andDir, "Eklentiler", "site")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(andDir, "Eklentiler", "gazetez")); !os.IsNotExist(err) {
 		t.Fatal("klasör silinmeli")
 	}
 	for _, q := range Discover() {
-		if q.Name() == "site" {
+		if q.Name() == "gazetez" {
 			t.Fatal("kaldırılan eklenti bulunmamalı")
 		}
 	}
-	if IzinOnayli(dataDir, "site", []string{pluginapi.IzinForum}) || len(loadState(dataDir).Disabled) != 0 {
+	if IzinOnayli(dataDir, "gazetez", []string{pluginapi.IzinForum}) || len(loadState(dataDir).Disabled) != 0 {
 		t.Fatal("izin onayı ve kapalı işareti silinmeli: yeniden kurulunca izin yeniden sorulur")
 	}
 	girdiler, _ := os.ReadDir(filepath.Join(andDir, "Eklentiler"))
@@ -130,21 +166,21 @@ func TestResmiKaldir(t *testing.T) {
 // eklenti, adı resmi olsa da bu yoldan kaldırılmaz.
 func TestResmiMi_YalnizcaEklentilerKlasoru(t *testing.T) {
 	andDir := andDizininiKur(t)
-	exe := filepath.Join(andDir, "and-plugin-site"+exeEki())
+	exe := filepath.Join(andDir, "and-plugin-gazetez"+exeEki())
 	if err := os.WriteFile(exe, []byte("program"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if ResmiMi(Plugin{Manifest: pluginapi.Manifest{Name: "site"}, ExePath: exe}) {
+	if ResmiMi(Plugin{Manifest: pluginapi.Manifest{Name: "gazetez"}, ExePath: exe}) {
 		t.Fatal("AND'ın yanındaki eski düzen resmi kurulum sayılmamalı")
 	}
-	harici := Plugin{Manifest: pluginapi.Manifest{Name: "site"}, ExePath: filepath.Join(andDir, "Eklentiler", "site", "x"), Harici: true}
+	harici := Plugin{Manifest: pluginapi.Manifest{Name: "gazetez"}, ExePath: filepath.Join(andDir, "Eklentiler", "gazetez", "x"), Harici: true}
 	if ResmiMi(harici) {
 		t.Fatal("dışarıdan kurulan eklenti resmi sayılmamalı")
 	}
 }
 
 func TestManifestCoz(t *testing.T) {
-	m, err := ManifestCoz([]byte(`{"name":"site","label":"Si\u001b[2Jte","permissions":["forum","uydurma"]}`))
+	m, err := ManifestCoz([]byte(`{"name":"gazetez","label":"Si\u001b[2Jte","permissions":["forum","uydurma"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}

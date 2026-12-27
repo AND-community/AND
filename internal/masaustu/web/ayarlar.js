@@ -8,8 +8,8 @@
     bildirimAvatari, bildirimGoster, pencereAc, onayla, kopyala,
     neZaman, saat, zamanEtiketi,
     avatar, metinDugumleri, disariAc, govdeCiz, yazarSatiri,
-    D, kok, temaUygula, metinleriUygula,
-    agHaritasi, basla, ciz, baslatiliyorCiz,
+    D, kok, temaDegistir, metinleriUygula, hareket,
+    basla, ciz, baslatiliyorCiz,
     bolumle, kategoriIkonu,
     gezinmeCiz, durumuGuncelle, git, adresiYaz,
     ustCubuk, bosDurum, mobilApkYukle, mobilGuncellemeUygula, cikis,
@@ -37,22 +37,25 @@
 
 
 
-  function ayarlarCiz() {
+  function ayarlarCiz(yon) {
     const liste = ayarSekmeleri();
     if (!liste.some((s) => s[0] === D.ayarSekmesi)) D.ayarSekmesi = "profil";
     sayfaAlani = el("div", { class: "sayfa" });
     bosalt(AND.gorunumAlani,
       ustCubuk("ayarlar", t("Ayarlar")),
-      sekmeler(liste, D.ayarSekmesi, (ad) => { D.ayarSekmesi = ad; adresiYaz(); ayarlarCiz(); }),
+      sekmeler(liste, D.ayarSekmesi, (ad, yon) => { D.ayarSekmesi = ad; adresiYaz(); ayarlarCiz(yon); }),
       sayfaAlani);
-    sayfaCiz();
+    sayfaCiz(yon);
   }
 
-  async function sayfaCiz() {
+  // yon: sekme çubuğunda gidilen yön; yalnızca kullanıcı sekme değiştirince
+  // verilir (canlı yenilemede sayfa kıpırdamaz).
+  async function sayfaCiz(yon) {
     clearInterval(agZamanlayici);
     if (D.gorunum !== "ayarlar" || !sayfaAlani) return;
     const ic = el("div", { class: "sayfa-ic" });
     bosalt(sayfaAlani, ic);
+    if (yon) hareket.ekran(ic, { x: yon * 18 });
     // Yükleme uzarsa (150 ms'den çok) dönen bir gösterge; kısa yüklemelerde
     // ekran kırpışmaz.
     const yukleniyor = setTimeout(() => {
@@ -280,7 +283,7 @@
         svgEl("circle", { class: "aktarma", cx: 90, cy: 14, r: 5 }),
         svgEl("circle", { class: "durak", cx: 130, cy: 26, r: 4, fill: tm.rozet }),
         svgEl("circle", { class: "sen", cx: 90, cy: 26, r: 7, fill: tm.vurgu })));
-    kutu.style.setProperty("--onizleme-vurgu", tm.vurgu);
+    kutu.style.setProperty("--onizleme-ton", tm.ton);
     return kutu;
   }
 
@@ -309,15 +312,21 @@
     gozlemci.observe(izgara);
   }
 
-  // Görünüm sekmesi: solda tema kartları, sağ sütunda özel renk.
+  // Görünüm sekmesi: solda tema kartları, sağ sütunda özel renk. Tema
+  // değişince sekme yeniden çizilmez; temaSecildi seçimi yerinde taşır (odak
+  // ve kaydırma korunur, yeni tema tıklanan kartın üstünden yayılır).
+  let temaIsaretle = null;
+  function temaSecildi(tema) {
+    if (temaIsaretle) temaIsaretle(tema);
+  }
+
   async function gorunumSekmesi(ic) {
     const r = await api("/api/temalar");
-    const ozelEtkin = r.etkin.ad === r.ozelAd;
 
     // Özel renk: renk seçilirken türetilen tema önizlenir, Uygula ile kaydedilir.
-    const renk = el("input", { type: "color", class: "renk-secici", value: r.etkin.vurgu, "aria-label": t("Özel renk") });
-    const kod = el("span", { class: "renk-kodu" }, r.etkin.vurgu);
-    const onizlemeYeri = el("div", { class: "ozel-onizleme" }, temaOnizleme(r.etkin));
+    const renk = el("input", { type: "color", class: "renk-secici", "aria-label": t("Özel renk") });
+    const kod = el("span", { class: "renk-kodu" });
+    const onizlemeYeri = el("div", { class: "ozel-onizleme" });
     let zaman;
     renk.addEventListener("input", () => {
       kod.textContent = renk.value;
@@ -331,36 +340,50 @@
     const uygula = el("button", { class: "dugme birincil" }, ikon("palet"), tb("uygula"));
     uygula.addEventListener("click", async () => {
       try {
-        temaUygula(await api("/api/tema/ozel", { renk: renk.value }));
-        sayfaCiz();
+        temaDegistir(await api("/api/tema/ozel", { renk: renk.value }));
       } catch (e) {
         bildir(e.message, "hata");
       }
     });
 
-    const izgara = el("div", { class: "tema-izgarasi" }, r.temalar.map((tm) => {
-      const etkin = tm.ad === r.etkin.ad;
-      return el("button", { class: "tema-karti" + (etkin ? " etkin" : ""), "aria-pressed": etkin ? "true" : "false", on: { click: () => temaSec(tm.ad) } },
-        temaOnizleme(tm), el("div", { class: "tema-adi" }, tm.etiket, etkin ? ikon("tamam") : null));
-    }));
+    const kartlar = r.temalar.map((tm) => {
+      const secim = el("span", { class: "tema-secim" });
+      const kart = el("button", { class: "tema-karti", on: { click: () => temaSec(tm.ad) } },
+        temaOnizleme(tm), el("div", { class: "tema-adi" }, tm.etiket, secim));
+      return { ad: tm.ad, kart, secim };
+    });
+    const izgara = el("div", { class: "tema-izgarasi" }, kartlar.map((k) => k.kart));
+    const ozelRozet = el("span", { class: "ozel-etkin" }, ikon("tamam"), t("Özel"));
+    const ozelKutu = el("div", { class: "ozel-tema" },
+      onizlemeYeri,
+      el("div", { class: "ozel-denetim" }, el("label", { class: "renk-alani" }, renk, kod), uygula));
+    temaIsaretle = (etkin) => {
+      for (const { ad, kart, secim } of kartlar) {
+        const secili = ad === etkin.ad;
+        kart.classList.toggle("etkin", secili);
+        kart.setAttribute("aria-pressed", String(secili));
+        bosalt(secim, secili ? ikon("tamam") : null);
+      }
+      ozelKutu.classList.toggle("etkin", etkin.ad === r.ozelAd);
+      ozelRozet.classList.toggle("gizli", etkin.ad !== r.ozelAd);
+      renk.value = kod.textContent = etkin.vurgu;
+      bosalt(onizlemeYeri, temaOnizleme(etkin));
+    };
+    temaIsaretle(r.etkin);
     bosalt(ic, el("div", { class: "yanli" },
       el("div", { class: "bolum" }, el("h3", null, t("Tema")),
         el("p", { class: "paragraf soluk" }, t("Tema, terminal arayüzünde ve eklentilerde de geçerlidir.")),
         izgara),
       el("aside", { class: "bolum" },
-        el("div", { class: "bolum-ust" }, el("h3", null, t("Özel renk")),
-          ozelEtkin ? el("span", { class: "ozel-etkin" }, ikon("tamam"), t("Özel")) : null),
+        el("div", { class: "bolum-ust" }, el("h3", null, t("Özel renk")), ozelRozet),
         el("p", { class: "paragraf soluk" }, t("Kendi vurgu rengini seç; AND öteki renkleri okunur kalacak biçimde ondan türetir.")),
-        el("div", { class: "ozel-tema" + (ozelEtkin ? " etkin" : "") },
-          onizlemeYeri,
-          el("div", { class: "ozel-denetim" }, el("label", { class: "renk-alani" }, renk, kod), uygula)))));
+        ozelKutu)));
     izgarayiDengele(izgara, r.temalar.length, { enDar: 130, hedef: 220, enGenis: 300 });
   }
 
   async function temaSec(ad) {
     try {
-      temaUygula(await api("/api/tema", { ad }));
-      sayfaCiz();
+      temaDegistir(await api("/api/tema", { ad }));
     } catch (e) {
       bildir(e.message, "hata");
     }
@@ -580,7 +603,7 @@
         el("div", { class: "eklenti-simgesi" }, ikon("kod")),
         el("div", { class: "bilgi" },
           el("div", { class: "ad" }, t("VS Code'daki AND eklentisi")),
-          el("p", { class: "aciklama" }, t("Açıkken VS Code'daki AND eklentisi bu AND'a bağlanır: forum, mesajlar, sohbet, site ve DeltaX. Bağlantıya yalnızca bu bilgisayardaki kendi kullanıcı hesabın erişebilir.")),
+          el("p", { class: "aciklama" }, t("Açıkken VS Code'daki AND eklentisi bu AND'a bağlanır: forum, mesajlar, sohbet ve DeltaX. Bağlantıya yalnızca bu bilgisayardaki kendi kullanıcı hesabın erişebilir.")),
           h.ortamdan ? el("p", { class: "aciklama soluk" }, t("AND_ENABLE_EXTERNAL_API ile açık; buradan kapatılamaz")) : null),
         el("div", { class: "islemler" }, el("label", { class: "anahtar" }, anahtar, el("span"))))));
   }
@@ -982,7 +1005,7 @@
   }
 
   Object.assign(AND.fn, {
-    ayarSekmeleri, ayarlarCiz, sayfaCiz, hariciBolumu,
+    ayarSekmeleri, ayarlarCiz, sayfaCiz, temaSecildi, hariciBolumu,
     webGirisOlayi, webGirisEsitle,
     agZamanlayiciDurdur: () => clearInterval(agZamanlayici),
   });

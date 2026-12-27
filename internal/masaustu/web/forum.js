@@ -8,8 +8,8 @@
     bildirimAvatari, bildirimGoster, pencereAc, onayla, kopyala,
     neZaman, saat, zamanEtiketi,
     avatar, metinDugumleri, disariAc, govdeCiz, yazarSatiri,
-    D, kok, temaUygula, metinleriUygula,
-    agHaritasi, basla, ciz, baslatiliyorCiz,
+    D, kok, metinleriUygula, hareket,
+    basla, ciz, baslatiliyorCiz,
     bolumle, kategoriIkonu,
     gezinmeCiz, durumuGuncelle, git, adresiYaz,
     ustCubuk, bosDurum, mobilApkYukle, mobilGuncellemeUygula, cikis,
@@ -103,11 +103,13 @@
     if (D.forum.kokAlani) D.forum.kokAlani.classList.remove("konu-acik");
     if (D.forum.listeAlani) {
       for (const s of D.forum.listeAlani.querySelectorAll(".konu-satiri")) s.classList.remove("etkin");
+      hareket.isaret("konular", D.forum.listeAlani, ".konu-satiri.etkin");
     }
     if (D.forum.detayAlani) {
       bosalt(D.forum.detayAlani, bosDurum("forum", t("Bir konu seç"), t("Konuları ve yanıtları burada okursun; yanıtın eşler arasında imzalı olarak yayılır.")));
     }
     adresiYaz();
+    if (hareket.telefonMu() && D.forum.kokAlani) hareket.belir(D.forum.kokAlani.querySelector(".sutun"), { x: -26 });
   }
 
   function konuListesiCiz() {
@@ -132,14 +134,20 @@
         k.rol ? el("span", { class: "rozet rol" }, k.rol) : null,
         zamanEtiketi(k.sonEtkinlik, "zaman"),
         el("span", { class: "yanit-sayisi" + (k.yanit ? "" : " sifir"), title: t("Yanıtlar") }, ikon("sohbet"), String(k.yanit))))));
+    hareket.isaret("konular", D.forum.listeAlani, ".konu-satiri.etkin");
   }
 
   async function konuAc(id, sessiz) {
     D.forum.secili = id;
-    if (D.forum.kokAlani) D.forum.kokAlani.classList.add("konu-acik");
+    if (D.forum.kokAlani && !D.forum.kokAlani.classList.contains("konu-acik")) {
+      D.forum.kokAlani.classList.add("konu-acik");
+      // Telefonda liste yerini konuya bırakır: konu sağdan gelir.
+      if (hareket.telefonMu()) hareket.belir(D.forum.detayAlani, { x: 26 });
+    }
     adresiYaz();
     if (D.forum.listeAlani) {
       for (const s of D.forum.listeAlani.querySelectorAll(".konu-satiri")) s.classList.toggle("etkin", s.getAttribute("data-id") === id);
+      hareket.isaret("konular", D.forum.listeAlani, ".konu-satiri.etkin");
     }
     let k;
     try {
@@ -217,11 +225,15 @@
           el("div", { class: "konu-yazar" }, avatar(k.konu.yazar, k.konu.yazarKisa, "kucuk"), yazarSatiri(k.konu))),
         el("article", { class: "ana-metin" }, govdeCiz(k.govde)),
         el("h2", { class: "yanitlar-basligi" }, k.yanitlar.length ? tf("Yanıtlar (%d)", k.yanitlar.length) : t("Henüz yanıt yok")),
-        k.yanitlar.length ? el("ol", { class: "izlek" }, k.yanitlar.map((y) => el("li", { class: "yanit" + (y.kendi ? " kendi" : "") },
+        k.yanitlar.length ? el("ol", { class: "izlek" }, k.yanitlar.map((y) => el("li", { class: "yanit" + (y.kendi ? " kendi" : ""), "data-id": y.id },
           avatar(y.yazar, y.yazarKisa, "kucuk"),
           el("div", { class: "icerik" }, yazarSatiri(y, yanitSilDugmesi(y, k.konu.id)), govdeCiz(y.govde))))) : null));
 
+    let yeniler = [];
     if (yerindeGuncelle) {
+      // Bu yenilemede gelen yanıtlar bir kez parlar (kendi yanıtın da).
+      const eskiler = new Set([...kaydirma.querySelectorAll(".yanit")].map((y) => y.getAttribute("data-id")));
+      yeniler = [...govde.querySelectorAll(".yanit")].filter((y) => !eskiler.has(y.getAttribute("data-id")));
       eskiArac.replaceWith(arac);
       kaydirma.replaceWith(govde);
     } else {
@@ -234,6 +246,7 @@
     if (D.forum.gozlemci) D.forum.gozlemci.disconnect();
     D.forum.gozlemci = new IntersectionObserver(([g]) => aracKonu.classList.toggle("gorunur", !g.isIntersecting), { root: govde });
     D.forum.gozlemci.observe(baslik);
+    yeniler.forEach(hareket.parlat);
     if (ayniKonu) govde.scrollTop = altta ? govde.scrollHeight : eskiKonum;
     D.forum.cizilen = k.konu.id;
   }
@@ -386,7 +399,7 @@
         await forumYukle();
         gezinmeCiz();
         if (D.gorunum !== "forum") return;
-        konuListesiCiz();
+        if (D.forum.listeAlani) hareket.canliListe(D.forum.listeAlani, ".konu-satiri", "data-id", konuListesiCiz);
         kategoriSecimiGuncelle();
         const secili = D.forum.secili;
         if (!secili) return;
@@ -539,7 +552,11 @@
       return;
     }
     gezinmeCiz();
-    if (D.gorunum === "bildirimler") bildirimlerCiz();
+    if (D.gorunum !== "bildirimler") return;
+    bildirimlerCiz();
+    if (o.bildirim && o.olay === "eklendi") {
+      hareket.parlat([...AND.gorunumAlani.querySelectorAll(".bildirim-karti")].find((k) => k.getAttribute("data-id") === o.bildirim.id));
+    }
   }
 
   async function bildirimAc(b) {
@@ -660,7 +677,7 @@
       const tur = b.tur || "bilgi";
       const kaynakSessiz = !!sessizler[b.kaynak];
       liste.append(el("div", {
-        class: "bildirim-karti " + tur + (b.okundu ? " okundu" : " okunmamis"),
+        class: "bildirim-karti " + tur + (b.okundu ? " okundu" : " okunmamis"), "data-id": b.id,
         on: { click: () => bildirimAc(b) },
       },
         bildirimAvatari(b),
@@ -764,7 +781,11 @@
         ["tumu", null, K("Tümü")],
         ["okunmamis", null, K("Okunmamış")],
         ["uyari", null, K("Uyarılar")],
-      ], D.bildirimler.filtre, (f) => { D.bildirimler.filtre = f; bildirimlerCiz(); }),
+      ], D.bildirimler.filtre, (f, yon) => {
+        D.bildirimler.filtre = f;
+        bildirimlerCiz();
+        hareket.belir(AND.gorunumAlani.querySelector(".bildirim-govde"), { x: yon * 18 });
+      }),
       el("div", { class: "bildirim-suzgec-sag" }, araGirdi, kaynakSec));
 
     const akis = el("div", { class: "bildirim-akis" });

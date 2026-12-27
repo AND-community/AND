@@ -8,8 +8,9 @@ package arayuz
 // dosyaSecildi (seçilen tek dosyanın eklentiye dönmesi) mesajları; AND
 // tanımadığı mesaj türünü yok sayar. Sürüm 4: Ekran.WebGizle (Web UI'si olan
 // eklenti bazı ekranlarını bileşenlerle çizdirir) ve Web UI dosyaları oturum
-// başladıktan sonra oluşursa ilk yeni ekranla bağlanması.
-const Surum = 4
+// başladıktan sonra oluşursa ilk yeni ekranla bağlanması. Sürüm 5: dil (AND'ın
+// arayüz dili eklenti açıkken değişti; bkz. TurDil).
+const Surum = 5
 
 // OrtamDegiskeni, AND'ın eklentiyi arayüz kipinde başlattığını bildiren ortam
 // değişkenidir; değeri AND'ın konuştuğu en yüksek protokol sürümüdür.
@@ -274,6 +275,13 @@ type Oge struct {
 // altında ve Ctrl+K'de gösterir; tıklanınca eklentiye Git{Hedef: ID} gelir.
 // Boş liste menüyü kaldırır.
 const TurMenu = "menu"
+
+// TurDil (sürüm 5), dil değişikliği mesajıdır: {"tur":"dil","dil":"en"}. AND
+// arayüz dili değişince açık eklentilere gönderir; yeni dile geçen eklenti aynı
+// satırı AND'a geri yazar. Onaylamayan (eski ya da dil desteği olmayan) eklenti
+// için AND, kullanıcıya eklentinin yeniden başlatılınca yeni dile geçeceğini
+// söyler.
+const TurDil = "dil"
 
 // Sürüm 3 mesaj türleri:
 //   - TurWebMesaj: sandboxed assets/ui Web UI penceresi ile çift yönlü JSON mesajı

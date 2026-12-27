@@ -132,18 +132,32 @@ func (b *Broker) KaliciAc(yol string, anahtar []byte) error {
 	return yukleHatasi
 }
 
+// dosyayaYaz, testlerin yazımları sayabilmesi için değişkendir.
+var dosyayaYaz = dosya.AtomikYaz
+
 // kaydet, durumu dosyaya yazar. kayitMu, anlık görüntünün alınmasını da
 // kapsar: önce alınan eski bir görüntü sonra alınan yenisinin üzerine
-// yazamaz.
+// yazamaz. Bir yazım sürerken biriken çağrılar tek yazımda birleşir: bütün
+// geçmiş her seferinde yeniden şifrelendiğinden art arda gelen mesajlar diski
+// boğardı. kaydet döndüğünde çağıranın değişikliği yine de diske yazılmıştır.
 func (b *Broker) kaydet() {
+	b.mu.Lock()
+	b.istenenKayit++
+	benim := b.istenenKayit
+	b.mu.Unlock()
+
 	b.kayitMu.Lock()
 	defer b.kayitMu.Unlock()
+	if b.yazilanKayit >= benim {
+		return
+	}
 
 	b.mu.Lock()
 	if b.kalici == "" {
 		b.mu.Unlock()
 		return
 	}
+	kapsanan := b.istenenKayit
 	kayit := kayitDosyasi{
 		Surum:  dosyaSurumu,
 		Gecmis: append([]pluginapi.DMRecord(nil), b.history...),
@@ -163,9 +177,11 @@ func (b *Broker) kaydet() {
 		log.Printf("dmmgr: geçmiş şifrelenemedi: %v", err)
 		return
 	}
-	if err := dosya.AtomikYaz(yol, kapali, 0o600); err != nil {
+	if err := dosyayaYaz(yol, kapali, 0o600); err != nil {
 		log.Printf("dmmgr: geçmiş yazılamadı: %v", err)
+		return
 	}
+	b.yazilanKayit = kapsanan
 }
 
 func gcm(anahtar []byte) (cipher.AEAD, error) {

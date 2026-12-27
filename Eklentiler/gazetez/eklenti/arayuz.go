@@ -73,8 +73,8 @@ func (m model) Arayuz() arayuz.Ekran {
 func (m model) tekSutunGovde(sekmeler, icerik arayuz.Oge) arayuz.Oge {
 	var out []arayuz.Oge
 	out = append(out, sekmeler)
-	if m.hata != "" {
-		out = append(out, arayuz.Kart(arayuz.Metin(m.hata, arayuz.IleStil("hata"))))
+	if m.hata != nil {
+		out = append(out, arayuz.Kart(arayuz.Metin(m.hataMetni(), arayuz.IleStil("hata"))))
 	}
 	out = append(out, icerik)
 	return arayuz.Yigin(out...)
@@ -148,8 +148,8 @@ func (m model) gazeteGovdesi(sekmeler arayuz.Oge) arayuz.Oge {
 
 	var sagOgeler []arayuz.Oge
 	sagOgeler = append(sagOgeler, sekmeler)
-	if m.hata != "" {
-		sagOgeler = append(sagOgeler, arayuz.Kart(arayuz.Metin(m.hata, arayuz.IleStil("hata"))))
+	if m.hata != nil {
+		sagOgeler = append(sagOgeler, arayuz.Kart(arayuz.Metin(m.hataMetni(), arayuz.IleStil("hata"))))
 	}
 	if m.baski.Duyuru != "" {
 		sagOgeler = append(sagOgeler, arayuz.Kart(

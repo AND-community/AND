@@ -18,7 +18,7 @@ import (
 var Manifest = pluginapi.Manifest{
 	Name:        "gazetez",
 	Label:       "Gazetez",
-	Version:     "1.0.0",
+	Version:     "1.0.1",
 	Description: "Okurların kaleminden günlük dijital gazete — bugünün sayısı, okur mektupları ve arşiv",
 	Author:      "AND",
 	Category:    pluginapi.KategoriIcerik,

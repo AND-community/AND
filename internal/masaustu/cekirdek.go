@@ -223,7 +223,7 @@ func (u *Uygulama) olaylariIlet(ctx context.Context, d *cekirdek) {
 			tema := ui.Normalize(ui.Theme{ThemeName: t.ThemeName, Accent: t.Accent, SelBG: t.SelBG,
 				SelFG: t.SelFG, Muted: t.Muted, Name: t.Name, Badge: t.Badge})
 			tui.SaveTheme(u.dir, tema)
-			u.yayin.gonder("tema", temaRenkleri(tema))
+			u.temaYayinla(tema)
 		case _, ok := <-vitrinDegisti:
 			if !ok {
 				vitrinDegisti = nil

@@ -55,7 +55,7 @@ func TestNetFetch_IzinAlanAdiVeYonlendirmeKorumasi(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, t.TempDir(), nil)
 
 	disSunucu := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

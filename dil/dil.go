@@ -11,8 +11,8 @@
 // "|" ile ayrılmış biçimler yalnızca N (sayıya göre tekil/çoğul) içindir.
 //
 // Paket internal dışında durur ve yalnızca standart kütüphaneyi kullanır:
-// AND, eklentileri ve AND'ı yeniden gerçekleyen araçlar (arama motoru) aynı
-// dilleri ve kataloğu paylaşır. Eklentiler kendi kataloglarını Ekle ile
+// AND, eklentileri ve AND'ı yeniden gerçekleyen araçlar aynı dilleri ve
+// kataloğu paylaşır. Eklentiler kendi kataloglarını Ekle ile
 // ekleyebilir; AND'la aynı süreçte de çalışabilen bir eklenti (mobil)
 // çevirilerini ortak kataloğa değil kendi sözlüğüne (Sozluk) koyar.
 package dil

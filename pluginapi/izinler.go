@@ -29,7 +29,7 @@ import (
 const APIVersion = 6
 
 // Eklenti izinleri. Her uç nokta routeTable'da bunlardan birini taşır.
-// IzinTemel herkese açık okumalardır (kimlik, eşler, forum ve site içeriği,
+// IzinTemel herkese açık okumalardır (kimlik, eşler, forum içeriği,
 // genel sohbet, tema); her eklentide vardır ve onay istemez.
 const (
 	IzinTemel      = "temel"
@@ -37,7 +37,6 @@ const (
 	IzinDosya      = "file"
 	IzinSohbet     = "chat"
 	IzinForum      = "forum"
-	IzinSite       = "site"
 	IzinModerasyon = "moderation"
 	IzinTema       = "theme"
 	IzinImza       = "sign"
@@ -61,7 +60,6 @@ var IzinBilgileri = []IzinBilgisi{
 	{IzinDosya, dil.K("Dosya aktarımı"), dil.K("Senin adına dosya gönderebilir, gelen dosya isteklerini görüp yanıtlayabilir.")},
 	{IzinSohbet, dil.K("Genel sohbet"), dil.K("Genel sohbete senin adına mesaj yazabilir.")},
 	{IzinForum, dil.K("Forum"), dil.K("Senin adına konu açabilir ve yanıt yazabilir.")},
-	{IzinSite, dil.K("Kişisel site"), dil.K("Kişisel sitende sayfa yayınlayabilir ve silebilir.")},
 	{IzinModerasyon, dil.K("Moderasyon"), dil.K("Kurucu ya da moderatörsen senin yetkinle konu silebilir, ban kaldırabilir, moderatör atayabilir.")},
 	{IzinTema, dil.K("Tema"), dil.K("AND'ın renk temasını değiştirebilir.")},
 	{IzinImza, dil.K("Kimliğinle imzalama"), dil.K("Kendi verilerini (ör. DeltaX kayıtları) senin kimliğinle imzalayabilir. Bu imzalar AND'ın kendi mesajlarının yerine geçemez.")},

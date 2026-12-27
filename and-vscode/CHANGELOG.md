@@ -2,6 +2,9 @@
 
 ## Yayımlanmamış
 
+- **Kişisel site kaldırıldı.** AND'ın kişisel site sistemi (Site eklentisi ve arama motoru) artık
+  yok; uzantıdaki Site sekmesi, site sayfası editörü, "Yeni Site Sayfası" gibi dört komut ve yazar
+  profilindeki site sayfaları da kalktı.
 - **Üçüncü taraf lisans bildirimleri pakette.** `.vsix`, içine gömülen npm paketlerinin (jszip ve
   alt bağımlılıkları, pako'nun zlib'den aktarılan kısmı dahil) telif ve lisans metinlerini
   `THIRD_PARTY_NOTICES.txt` olarak taşıyor; önceden hiçbiri yoktu. Dosya her derlemede esbuild'in

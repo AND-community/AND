@@ -323,10 +323,7 @@ func TOFUHatasi(dataDir string, p *Paket) string {
 	if !ok || !eski.Imzali || eski.YayinciAnahtari == "" {
 		return ""
 	}
-	ad := p.Manifest.Label
-	if ad == "" {
-		ad = p.Manifest.Name
-	}
+	ad := p.Manifest.GorunenAd()
 	if !p.Imzali {
 		return dil.F("%s daha önce imzalı olarak kurulmuştu ama bu paket imzasız.", ad)
 	}

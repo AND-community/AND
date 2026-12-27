@@ -38,34 +38,73 @@ fn gonder(satir: &str) {
     let _ = out.flush();
 }
 
-fn kimlik_ozeti() -> String {
+// Arayüz metinleri: Türkçesi anahtardır; karşılıkları en, de, es, fr, ru sırasıyla.
+const CEVIRILER: [(&str, [&str; 5]); 4] = [
+    ("Yenile", ["Refresh", "Aktualisieren", "Actualizar", "Actualiser", "Обновить"]),
+    ("Rust WASI .and eklentisi", ["Rust WASI .and plugin", "Rust-WASI-Plugin (.and)", "Plugin .and de Rust (WASI)", "Extension .and en Rust (WASI)", "Плагин .and на Rust (WASI)"]),
+    ("AND API yanıtı alınamadı", ["No reply from the AND API", "Keine Antwort von der AND-API", "Sin respuesta de la API de AND", "Pas de réponse de l'API AND", "Нет ответа от API AND"]),
+    ("AND API okunamadı", ["Could not read the AND API reply", "Antwort der AND-API nicht lesbar", "No se pudo leer la respuesta de la API de AND", "Réponse de l'API AND illisible", "Не удалось прочитать ответ API AND"]),
+];
+
+/// t, Türkçe metnin AND'ın dilindeki karşılığıdır.
+fn t(dil: &str, tr: &'static str) -> &'static str {
+    let Some((_, c)) = CEVIRILER.iter().find(|(k, _)| *k == tr) else { return tr };
+    match dil {
+        "en" => c[0],
+        "de" => c[1],
+        "es" => c[2],
+        "fr" => c[3],
+        "ru" => c[4],
+        _ => tr,
+    }
+}
+
+/// dil_kodu, "merhaba" ve "dil" satırlarındaki dildir ("dil":"en").
+fn dil_kodu(satir: &str) -> Option<String> {
+    let kalan = satir.split_once(r#""dil":""#)?.1;
+    Some(kalan.split('"').next()?.to_string())
+}
+
+fn kimlik_ozeti(dil: &str) -> String {
     let req = br#"{"method":"GET","path":"/api/v1/identity","body":""}"#;
     let n = unsafe { api_cagir(req.as_ptr() as u32, req.len() as u32) };
     if n <= 0 {
-        return "AND API yanıtı alınamadı".to_string();
+        return t(dil, "AND API yanıtı alınamadı").to_string();
     }
     let mut buf = vec![0u8; n as usize];
     let ok = unsafe { api_oku(buf.as_mut_ptr() as u32, buf.len() as u32) };
     if ok <= 0 || (ok as usize) > buf.len() {
-        return "AND API okunamadı".to_string();
+        return t(dil, "AND API okunamadı").to_string();
     }
     String::from_utf8_lossy(&buf[..ok as usize]).to_string()
 }
 
-fn ekrani_ciz() {
-    let bilgi = json_escape(&kimlik_ozeti());
+fn ekrani_ciz(dil: &str) {
+    let bilgi = json_escape(&kimlik_ozeti(dil));
     gonder(&format!(
-        r#"{{"tur":"ekran","ekran":{{"baslik":{},"altBaslik":"Rust WASI .and eklentisi","araclar":[{{"tur":"dugme","id":"yenile","metin":"Yenile","varyant":"birincil"}}],"govde":{{"tur":"kart","cocuklar":[{{"tur":"metin","metin":"{}"}}]}}}}}}"#,
+        r#"{{"tur":"ekran","ekran":{{"baslik":{},"altBaslik":"{}","araclar":[{{"tur":"dugme","id":"yenile","metin":"{}","varyant":"birincil"}}],"govde":{{"tur":"kart","cocuklar":[{{"tur":"metin","metin":"{}"}}]}}}}}}"#,
         [[printf "%q" (jsonStr .Etiket)]],
+        json_escape(t(dil, "Rust WASI .and eklentisi")),
+        json_escape(t(dil, "Yenile")),
         bilgi
     ));
 }
 
 fn main() {
     let stdin = io::stdin();
+    let mut dil = String::from("tr");
     for line in stdin.lock().lines().map_while(Result::ok) {
-        if line.contains(r#""tur":"merhaba""#) || line.contains(r#""yenile""#) {
-            ekrani_ciz();
+        if line.contains(r#""tur":"merhaba""#) {
+            dil = dil_kodu(&line).unwrap_or(dil);
+            ekrani_ciz(&dil);
+        } else if line.contains(r#""tur":"dil""#) {
+            // Kullanıcı AND'ın dilini değiştirdi: ekran yeni dilde çizilir ve
+            // aynı satır geri yazılarak AND'a geçildiği bildirilir.
+            dil = dil_kodu(&line).unwrap_or(dil);
+            ekrani_ciz(&dil);
+            gonder(&format!(r#"{{"tur":"dil","dil":"{}"}}"#, json_escape(&dil)));
+        } else if line.contains(r#""yenile""#) {
+            ekrani_ciz(&dil);
         } else if line.contains(r#""tur":"webMesaj""#) {
             gonder(r#"{"tur":"webMesaj","veri":{"durum":"ok","kaynak":"rust"}}"#);
         }

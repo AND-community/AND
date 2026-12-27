@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -29,6 +30,13 @@ func TestGuvenliIndirmeAdresi(t *testing.T) {
 	}
 }
 
+// imzaliOzetler, v1.2.3 sürümünün özet dosyasıdır: programın ve bu sistemin
+// kuruluma hazır paketinin satırları.
+func imzaliOzetler(program [32]byte) []byte {
+	o := hex.EncodeToString(program[:])
+	return []byte(o + "  and_linux_amd64\n" + o + "  AND-v1.2.3-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz\n")
+}
+
 // imzaliSurum, ikili, SHA256SUMS.txt ve (varsa) imzasını sunan sahte bir
 // sürüm kurar; dönen ReleaseInfo bu sunucuya işaret eder.
 func imzaliSurum(t *testing.T, imza []byte) (*ReleaseInfo, string) {
@@ -39,13 +47,13 @@ func imzaliSurum(t *testing.T, imza []byte) (*ReleaseInfo, string) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(content)
-	sums := []byte(hex.EncodeToString(sum[:]) + "  and_linux_amd64\n")
+	sums := imzaliOzetler(sum)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/sums", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(sums) })
 	mux.HandleFunc("/sig", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(imza) })
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	info := &ReleaseInfo{Assets: []Asset{{Name: checksumAssetName, BrowserDownloadURL: srv.URL + "/sums"}}}
+	info := &ReleaseInfo{TagName: "v1.2.3", Assets: []Asset{{Name: checksumAssetName, BrowserDownloadURL: srv.URL + "/sums"}}}
 	if imza != nil {
 		info.Assets = append(info.Assets, Asset{Name: signatureAssetName, BrowserDownloadURL: srv.URL + "/sig"})
 	}
@@ -64,7 +72,7 @@ func TestVerifyChecksum_SignatureRequiredWhenKeyEmbedded(t *testing.T) {
 	sumsFor := func() []byte {
 		content := []byte("imzali binary")
 		sum := sha256.Sum256(content)
-		return []byte(hex.EncodeToString(sum[:]) + "  and_linux_amd64\n")
+		return imzaliOzetler(sum)
 	}
 
 	// Doğru imza (ham, base64 ve hex biçimlerinde) kabul edilir.

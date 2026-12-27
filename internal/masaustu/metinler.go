@@ -44,7 +44,7 @@ var arayuzKaynaklari = []string{
 	dil.K("Açıkken \"AND ile kaydol\" düğmesi olan siteler, senin onayınla seni AND kimliğinle tanır. Her siteye ayrı bir kimlik verilir; e-posta ya da parola paylaşılmaz."),
 	dil.K("Açıkken bilgisayarını açtığında AND otomatik olarak arka planda başlar; bağlantılar ve bildirimler hazır kalır."),
 	dil.K("Açıkken pencereyi kapattığında AND tamamen kapanmaz; sağ alttaki sistem tepsisinde çalışmaya devam eder. Bildirimler ve bağlantılar kesilmez; tamamen kapatmak için tepsi simgesine sağ tıkla ya da Çıkış'ı kullan."),
-	dil.K("Açıkken VS Code'daki AND eklentisi bu AND'a bağlanır: forum, mesajlar, sohbet, site ve DeltaX. Bağlantıya yalnızca bu bilgisayardaki kendi kullanıcı hesabın erişebilir."),
+	dil.K("Açıkken VS Code'daki AND eklentisi bu AND'a bağlanır: forum, mesajlar, sohbet ve DeltaX. Bağlantıya yalnızca bu bilgisayardaki kendi kullanıcı hesabın erişebilir."),
 	dil.K("Açıkken yeni mobil sürüm çıktığında bildirim alırsın."),
 	dil.K("Açıkken yeni sürüm çıktığında arka planda indirilir ve doğrulanır."),
 	dil.K("Açıklama"),

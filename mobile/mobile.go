@@ -54,7 +54,6 @@ import (
 	"github.com/lucian95511/and/internal/peersync"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/profile"
-	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/internal/tui"
 	"github.com/lucian95511/and/internal/updater"
 	"github.com/lucian95511/and/internal/vitrin"
@@ -529,28 +528,11 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 		}
 	})
 
-	siteTopic, err := network.JoinTopic(ps, node.Host, site.SiteTopic)
-	if err != nil {
-		siteTopic = nil
-	} else {
-		defer siteTopic.Close()
-	}
-	siteStore, err := site.New(id, siteTopic, forumStore.DB())
-	if err != nil {
-		return err
-	}
-	arka.Git("site", func() { siteStore.Run(d.ctx) })
-	siteStore.RegisterSync(node.Host)
-
 	senkron := peersync.New(peersync.Config{
 		Sync: func(ctx context.Context, pid peer.ID) error {
 			ferr := forumStore.SyncWithPeer(ctx, node.Host, pid)
-			serr := siteStore.SyncWithPeer(ctx, node.Host, pid)
 			_ = vitrinMagaza.EsleSenkronla(ctx, pid)
-			if ferr != nil && serr != nil {
-				return errors.Join(ferr, serr)
-			}
-			return nil
+			return ferr
 		},
 		Connected: func() []peer.ID {
 			esler := node.Esler.Esler()
@@ -629,7 +611,6 @@ func (d *Dugum) cekirdegiCalistir(id *stdcrypto.Identity) error {
 	apiSrv := pluginapi.NewServer(
 		&mobilKimlik{id: id, node: node, isFounder: isFounder, dir: d.dir, mod: mod},
 		&mobilForum{store: forumStore, profile: profileStore, mod: mod, dir: d.dir, isFounder: isFounder, myPubHex: myPubHex},
-		&mobilSite{store: siteStore, id: id},
 		dmBroker,
 		fileBroker,
 		nil,

@@ -76,8 +76,12 @@ func ReadAsset(goreli string) ([]byte, error) {
 	return os.ReadFile(yol)
 }
 
-// Lang, AND'ın etkin arayüz dil kodudur (ör. "tr", "en").
-func Lang() string { return os.Getenv("AND_DIL") }
+// dilOrtami, AND'ın eklentiye dili ilettiği ortam değişkenidir.
+const dilOrtami = "AND_DIL"
+
+// Lang, AND'ın etkin arayüz dil kodudur (ör. "tr", "en"); Calistir, dil
+// eklenti açıkken değişince günceller.
+func Lang() string { return os.Getenv(dilOrtami) }
 
 // APIError, AND API'sinin 2xx dışı yanıtıdır.
 type APIError struct {
@@ -216,13 +220,6 @@ type DMRecord struct {
 	Failed   bool      `json:"failed,omitempty"`
 }
 
-type SitePageInfo struct {
-	Slug      string    `json:"slug"`
-	Title     string    `json:"title"`
-	Body      string    `json:"body"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
 type NotifyReq struct {
 	Title  string `json:"title"`
 	Body   string `json:"body,omitempty"`
@@ -297,19 +294,6 @@ func (c *Client) SendDM(peerID, message string) error {
 		"peer_id":          peerID,
 		"message":          message,
 		"queue_if_offline": true,
-	}, nil)
-}
-
-func (c *Client) SitePages() ([]SitePageInfo, error) {
-	var v []SitePageInfo
-	return v, c.Get("/api/v1/site/pages", &v)
-}
-
-func (c *Client) PublishSitePage(slug, title, body string) error {
-	return c.Post("/api/v1/site/publish", map[string]string{
-		"slug":  slug,
-		"title": title,
-		"body":  body,
 	}, nil)
 }
 

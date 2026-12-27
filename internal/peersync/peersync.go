@@ -1,5 +1,5 @@
-// Package peersync, AND'ın eşlerle geçmiş senkronizasyonunu (forum, sohbet,
-// kişisel site) NE ZAMAN ve KİMLE yapacağına karar verir. Senkronun kendisi
+// Package peersync, AND'ın eşlerle geçmiş senkronizasyonunu (forum, sohbet)
+// NE ZAMAN ve KİMLE yapacağına karar verir. Senkronun kendisi
 // her deponun SyncWithPeer'ındadır; bu paket yalnızca zamanlar:
 //
 //   - Bir eş bağlandığında (identify'ın protokolleri öğrenmesi için kısa bir

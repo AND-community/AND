@@ -101,6 +101,7 @@ const (
 	wmTepsi           = wmApp + 1 // sistem tepsisi geri çağrı mesajı
 	wmTepsiEtkin      = wmApp + 2 // arka plan modu açılınca tepsi simgesi ekle
 	wmGoster          = wmApp + 3 // gizli pencereyi geri getir ve öne çıkar
+	wmRenk            = wmApp + 4 // başlık çubuğunun rengini değiştir (wp: COLORREF)
 
 	sizeMinimized = 1 // WM_SIZE wParam: SIZE_MINIMIZED
 
@@ -290,6 +291,24 @@ func (p *winPencere) arkaPlandaTut(etkinMi bool) {
 	p.arkaPlan.Store(etkinMi)
 	if h := p.hwnd.Load(); h != 0 {
 		pPostMessageW.Call(h, wmTepsiEtkin, 0, 0)
+	}
+}
+
+// zeminDegistir, başlık çubuğunu verilen renge geçirir (tema değişince).
+func (p *winPencere) zeminDegistir(zemin [3]uint8) {
+	if h := p.hwnd.Load(); h != 0 {
+		pPostMessageW.Call(h, wmRenk, uintptr(renkRef(zemin)), 0)
+	}
+}
+
+// renkRef, rengin Windows'taki COLORREF (0x00BBGGRR) karşılığıdır.
+func renkRef(z [3]uint8) uint32 { return uint32(z[0]) | uint32(z[1])<<8 | uint32(z[2])<<16 }
+
+// baslikRengiVer, Windows 11 başlık çubuğunun rengini ayarlar (eski
+// sürümlerde yok sayılır). Pencerenin iş parçacığında çağrılır.
+func baslikRengiVer(hwnd uintptr, renk uint32) {
+	if pDwmSetWindowAttribute.Find() == nil {
+		pDwmSetWindowAttribute.Call(hwnd, dwmaCaptionColor, uintptr(unsafe.Pointer(&renk)), unsafe.Sizeof(renk))
 	}
 }
 
@@ -612,13 +631,12 @@ func pencereYarat(zemin [3]uint8) (uintptr, windows.Handle, error) {
 		return 0, 0, fmt.Errorf("CreateWindowExW: %w", err)
 	}
 	// Windows 11'de başlık çubuğu koyu kipe geçer ve rengi arayüzün koyu
-	// zeminine (COLORREF: 0x00BBGGRR) uyar (eski sürümlerde yok sayılır).
+	// zeminine uyar (eski sürümlerde yok sayılır).
 	if pDwmSetWindowAttribute.Find() == nil {
 		koyu := int32(1)
 		pDwmSetWindowAttribute.Call(hwnd, dwmaUseImmersiveDarkMode, uintptr(unsafe.Pointer(&koyu)), unsafe.Sizeof(koyu))
-		baslikRengi := uint32(zemin[0]) | uint32(zemin[1])<<8 | uint32(zemin[2])<<16
-		pDwmSetWindowAttribute.Call(hwnd, dwmaCaptionColor, uintptr(unsafe.Pointer(&baslikRengi)), unsafe.Sizeof(baslikRengi))
 	}
+	baslikRengiVer(hwnd, renkRef(zemin))
 	return hwnd, windows.Handle(kucukSimge), nil
 }
 
@@ -639,6 +657,9 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 				p.tepsiKaldir(hwnd)
 			}
 		}
+		return 0
+	case wmRenk:
+		baslikRengiVer(hwnd, uint32(wp))
 		return 0
 	case wmGoster:
 		if p != nil && !p.zorlaKapat.Load() {

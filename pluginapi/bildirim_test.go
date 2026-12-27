@@ -85,7 +85,7 @@ func TestBildirimIzinVeKaynakSinirlamasi(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, t.TempDir(), nil)
 	srv.HariciKapat()
 	bk := &sahteBildirimBackend{}
 	srv.BildirimMerkeziAyarla(bk)

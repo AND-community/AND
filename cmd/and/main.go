@@ -38,7 +38,6 @@ import (
 	"github.com/lucian95511/and/internal/peersync"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/profile"
-	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/internal/storage"
 	"github.com/lucian95511/and/internal/tui"
 	"github.com/lucian95511/and/internal/updater"
@@ -454,33 +453,18 @@ func run() error {
 		}
 	})
 
-	siteTopic, err := network.JoinTopic(ps, node.Host, site.SiteTopic)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "site topic:", err)
-		siteTopic = nil
-	} else {
-		defer zamanliKapat("site konusu", 500*time.Millisecond, func() error { siteTopic.Close(); return nil })
-	}
-	siteStore, err := site.New(id, siteTopic, forumStore.DB())
-	if err != nil {
-		return fmt.Errorf("init site: %w", err)
-	}
-	arka.Git("site", func() { siteStore.Run(ctx) })
-	siteStore.RegisterSync(node.Host)
-
 	// Geçmiş senkronizasyonu: yeni bağlanan, uzun aradan sonra yeniden
 	// bağlanan ve periyodik olarak en uzun süredir senkronlanmamış AND
-	// eşleriyle forum/sohbet/site geçmişi alışverişi (bkz. internal/peersync).
+	// eşleriyle forum/sohbet geçmişi alışverişi (bkz. internal/peersync).
 	// Yalnızca AND protokolünü konuşan eşlerle akış açılır; genel DHT
 	// düğümleri atlanır.
 	senkron := peersync.New(peersync.Config{
 		Sync: func(ctx context.Context, pid peer.ID) error {
 			ferr := forumStore.SyncWithPeer(ctx, node.Host, pid)
 			cerr := chatStore.SyncWithPeer(ctx, node.Host, pid)
-			serr := siteStore.SyncWithPeer(ctx, node.Host, pid)
 			_ = vitrinMagaza.EsleSenkronla(ctx, pid)
-			if ferr != nil && cerr != nil && serr != nil {
-				return errors.Join(ferr, cerr, serr)
+			if ferr != nil && cerr != nil {
+				return errors.Join(ferr, cerr)
 			}
 			return nil
 		},
@@ -553,9 +537,7 @@ func run() error {
 		myPubHex:  myPubHex,
 		profile:   profileStore,
 		chat:      chatStore,
-		site:      siteStore,
 	}
-	siteBackend := &siteAdapter{store: siteStore, id: id}
 	mBackend := &modAdapter{
 		mod:       mod,
 		modTopic:  modTopic,
@@ -572,7 +554,7 @@ func run() error {
 	}
 
 	themeCh := make(chan pluginapi.ThemeReq, 1)
-	apiSrv := pluginapi.NewServer(idBackend, fBackend, siteBackend, dmBroker, fileBroker, chatBackend, mBackend, dir, themeCh)
+	apiSrv := pluginapi.NewServer(idBackend, fBackend, dmBroker, fileBroker, chatBackend, mBackend, dir, themeCh)
 	// Eklenti imzaları (IzinImza): pluginapi veriyi alan ayırıcıyla sarar,
 	// bu yüzden AND'ın kendi imzalı mesajlarıyla karışmaz (bkz. imza.go).
 	apiSrv.ImzalayiciAyarla(func(veri []byte) []byte { return ed25519.Sign(id.PrivateKey(), veri) })
@@ -639,9 +621,9 @@ func run() error {
 		})
 	}
 	apiSrv.BildirimMerkeziAyarla(&bildirimAdapter{
-		merkez:    bildirimMerkezi,
-		etiketler: eklentiEtiketleri(plugins),
-		izinli:    bildirimKaynakIzinli,
+		merkez:     bildirimMerkezi,
+		eklentiler: plugins,
+		izinli:     bildirimKaynakIzinli,
 	})
 	arka.Git("bildirimler", func() {
 		bildirimleriDinle(ctx, bildirimMerkezi, dmBroker, fileBroker, bildirimKaynakIzinli)
@@ -790,7 +772,7 @@ func run() error {
 		} else {
 			defer y.Kapat()
 		}
-		err = tui.Run(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dir, mod, modTopic, updateCh, themeCh)
+		err = tui.Run(ctx, id, node, plugins, apiAddr, forumStore, profileStore, dir, mod, modTopic, updateCh, themeCh)
 	}
 	if m := olumcul.Load(); m != nil {
 		// Arayüz, bir arka plan işi panik yaptığı için kapatıldı.
@@ -1011,11 +993,10 @@ type forumAdapter struct {
 	mod       *moderation.Moderator
 	isFounder bool
 	myPubHex  string
-	// profile, chat ve site yalnızca rolleri ve yazar profilini (forum
+	// profile ve chat yalnızca rolleri ve yazar profilini (forum
 	// eklentisi) doldurmak için; nil olabilirler.
 	profile *profile.Store
 	chat    *chatlog.Store
-	site    *site.Store
 }
 
 // rol, yazarın eklentiye giden rol kodudur (pluginapi.RolKurucu/RolModerator,
@@ -1161,12 +1142,6 @@ func (a *forumAdapter) Profile(key string) (*pluginapi.ProfileInfo, error) {
 			bilinen = true
 		}
 	}
-	if a.site != nil {
-		for _, sp := range a.site.PagesByAuthor(key) {
-			p.SitePages = append(p.SitePages, pluginapi.SitePageInfo{Slug: sp.Slug, Title: sp.Title, Body: sp.Body, UpdatedAt: sp.UpdatedAt})
-			bilinen = true
-		}
-	}
 	if !bilinen {
 		return nil, fmt.Errorf("%w: %s", pluginapi.ErrBulunamadi, dil.T("Bu yazar hakkında bilgi yok."))
 	}
@@ -1176,36 +1151,6 @@ func (a *forumAdapter) Profile(key string) (*pluginapi.ProfileInfo, error) {
 func (a *forumAdapter) CreateReply(ctx context.Context, postID, body string) error {
 	_, err := a.store.CreateReply(ctx, postID, body)
 	return err
-}
-
-// siteAdapter implements pluginapi.SiteBackend by calling into the real
-// site.Store — mirrors modAdapter's "thin delegation" pattern (bkz. onun
-// doc yorumu). Every method is implicitly scoped to a.id's own public
-// key, exactly as site.Store.PublishPage/DeletePage/PagesByAuthor already
-// are — there is no separate ownership check to add here.
-type siteAdapter struct {
-	store *site.Store
-	id    *stdcrypto.Identity
-}
-
-func (a *siteAdapter) MyPages() ([]pluginapi.SitePageInfo, error) {
-	myKey := hex.EncodeToString(a.id.PublicKey())
-	pages := a.store.PagesByAuthor(myKey)
-	out := make([]pluginapi.SitePageInfo, 0, len(pages))
-	for _, p := range pages {
-		out = append(out, pluginapi.SitePageInfo{
-			Slug: p.Slug, Title: p.Title, Body: p.Body, UpdatedAt: p.UpdatedAt,
-		})
-	}
-	return out, nil
-}
-
-func (a *siteAdapter) PublishPage(ctx context.Context, slug, title, body string) error {
-	return a.store.PublishPage(ctx, slug, title, body)
-}
-
-func (a *siteAdapter) DeletePage(ctx context.Context, slug string) error {
-	return a.store.DeletePage(ctx, slug)
 }
 
 // modAdapter implements pluginapi.ModerationBackend for the admin plugin's

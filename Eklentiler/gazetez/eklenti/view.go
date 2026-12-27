@@ -30,8 +30,8 @@ func (m model) View() string {
 		b.WriteString("\n\n")
 	}
 
-	if m.hata != "" {
-		b.WriteString(ui.Notice(ui.KindError, m.hata))
+	if m.hata != nil {
+		b.WriteString(ui.Notice(ui.KindError, m.hataMetni()))
 		b.WriteString("\n\n")
 	}
 

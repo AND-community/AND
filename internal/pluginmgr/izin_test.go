@@ -32,17 +32,17 @@ func TestIzinOnayi_KaydedilirVeYeniIzindeYenidenSorulur(t *testing.T) {
 
 func TestSaveState_IzinOnaylariniKorur(t *testing.T) {
 	dir := t.TempDir()
-	if err := IzinOnayla(dir, "site", []string{pluginapi.IzinSite}); err != nil {
+	if err := IzinOnayla(dir, "gazetez", []string{pluginapi.IzinForum}); err != nil {
 		t.Fatal(err)
 	}
-	plugins := []Plugin{{Manifest: pluginapi.Manifest{Name: "site"}, Enabled: false}}
+	plugins := []Plugin{{Manifest: pluginapi.Manifest{Name: "gazetez"}, Enabled: false}}
 	if err := SaveState(plugins, dir); err != nil {
 		t.Fatal(err)
 	}
-	if !IzinOnayli(dir, "site", []string{pluginapi.IzinSite}) {
+	if !IzinOnayli(dir, "gazetez", []string{pluginapi.IzinForum}) {
 		t.Fatal("eklentiyi kapatıp açmak izin onayını silmemeli")
 	}
-	if st := loadState(dir); len(st.Disabled) != 1 || st.Disabled[0] != "site" {
+	if st := loadState(dir); len(st.Disabled) != 1 || st.Disabled[0] != "gazetez" {
 		t.Fatalf("kapalı eklenti listesi de yazılmalı: %+v", st)
 	}
 }

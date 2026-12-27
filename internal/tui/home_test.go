@@ -23,9 +23,9 @@ func newHomeTestModel(t *testing.T) appModel {
 	id.SetName("alice")
 	plugins := []pluginmgr.Plugin{
 		{Manifest: pluginapi.Manifest{Name: "DeltaX", Label: "DeltaX", Version: "1.4.1", Description: "Özel gruplar ve sürüm kontrolü."}, Enabled: true},
-		{Manifest: pluginapi.Manifest{Name: "site", Label: "Site", Version: "1.2.0"}, Enabled: false},
+		{Manifest: pluginapi.Manifest{Name: "gazetez", Label: "Gazetez", Version: "1.2.0"}, Enabled: false},
 	}
-	return newAppModel(context.Background(), id, nil, plugins, "", nil, nil, nil, "", nil, nil)
+	return newAppModel(context.Background(), id, nil, plugins, "", nil, nil, "", nil, nil)
 }
 
 // TestViewMenu_FullScreen, ana sayfanın her terminal boyutunda ekranı tam
@@ -73,7 +73,7 @@ func TestViewMenu_DetailFollowsSelection(t *testing.T) {
 			t.Errorf("DeltaX seçiliyken %q görünmeli", want)
 		}
 	}
-	m.menuIndex = 2 // Site (kapalı)
+	m.menuIndex = 2 // Gazetez (kapalı)
 	if out := ansi.Strip(m.viewMenu()); !strings.Contains(out, "○ kapalı") {
 		t.Error("kapalı eklentinin durumu görünmeli")
 	}
@@ -95,7 +95,7 @@ func TestHomeTree_OkunmamisDMRozeti(t *testing.T) {
 		t.Fatal(err)
 	}
 	plugins := []pluginmgr.Plugin{{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat"}, Enabled: true}}
-	m := newAppModel(context.Background(), id, nil, plugins, "", nil, nil, nil, "", nil, nil)
+	m := newAppModel(context.Background(), id, nil, plugins, "", nil, nil, "", nil, nil)
 	eski := OkunmamisDM
 	t.Cleanup(func() { OkunmamisDM = eski })
 

@@ -310,8 +310,27 @@ func ozetleriAl(ctx context.Context, info *ReleaseInfo) (map[string]string, erro
 		if err := imzaDogrula(ctx, info, raw); err != nil {
 			return nil, err
 		}
+		if err := etiketDogrula(info.TagName, parseChecksums(raw)); err != nil {
+			return nil, err
+		}
 	}
 	return parseChecksums(raw), nil
+}
+
+// etiketDogrula, imzalı özet dosyasının gerçekten etiket'in sürümüne ait
+// olduğunu denetler. İmza sürüm numarasını değil yalnızca özetleri kapsar:
+// denetlenmezse GitHub hesabını ele geçiren biri, imza anahtarı olmadan da
+// açığı bilinen eski bir sürümün dosyalarını yeni bir etiketle yayımlayıp
+// herkesi ona döndürebilir. Her sürümün özet dosyası, adı sürüm numarasını
+// taşıyan paketi (AND-<etiket>-<os>-<arch>) içerir (bkz. release.yml).
+func etiketDogrula(etiket string, ozetler map[string]string) error {
+	paket := "AND-" + etiket + "-" + runtime.GOOS + "-" + runtime.GOARCH
+	for _, uzanti := range []string{".zip", ".tar.gz"} {
+		if _, ok := ozetler[paket+uzanti]; ok {
+			return nil
+		}
+	}
+	return fmt.Errorf("imzalı özet dosyası %s sürümüne ait değil", etiket)
 }
 
 // assetURL, sürümde adı verilen dosyanın indirme adresidir; yoksa "".

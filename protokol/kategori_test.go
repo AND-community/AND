@@ -29,8 +29,8 @@ func TestKategorilerTekrarsiz(t *testing.T) {
 	}
 }
 
-// TestBagimliliksiz: protokol paketi, içe aktaran programa (eklentiler,
-// arama motoru) ağ ya da depolama kodu yüklememeli; yalnızca standart
+// TestBagimliliksiz: protokol paketi, içe aktaran programa (ör.
+// eklentilere) ağ ya da depolama kodu yüklememeli; yalnızca standart
 // kütüphaneye dayanır.
 func TestBagimliliksiz(t *testing.T) {
 	p, err := build.ImportDir(".", 0)

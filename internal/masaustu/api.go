@@ -188,6 +188,7 @@ func (u *Uygulama) dilSec(w http.ResponseWriter, r *http.Request) {
 	var istek struct {
 		Kod string `json:"kod"`
 	}
+	onceki := dil.Etkin()
 	if jsonOku(r, &istek) != nil || !dil.Ayarla(istek.Kod) {
 		hataYaz(w, http.StatusBadRequest, "")
 		return
@@ -195,6 +196,9 @@ func (u *Uygulama) dilSec(w http.ResponseWriter, r *http.Request) {
 	if err := dil.Kaydet(u.dir, istek.Kod); err != nil {
 		hataYaz(w, http.StatusInternalServerError, dil.T("Dil seçimi kaydedilemedi: ")+err.Error())
 		return
+	}
+	if dil.Etkin() != onceki {
+		u.eklentilereDilBildir()
 	}
 	jsonYaz(w, map[string]any{"dil": dil.Etkin(), "metinler": arayuzMetinleri()})
 }

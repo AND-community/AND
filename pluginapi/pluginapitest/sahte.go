@@ -10,7 +10,7 @@
 //	}
 //
 // Sahte AND, gerçek AND'ın HTTP sunucusunun (pluginapi.Server) kendisini
-// çalıştırır; yalnızca arkasındaki forum, sohbet, özel mesaj, site ve dosya
+// çalıştırır; yalnızca arkasındaki forum, sohbet, özel mesaj ve dosya
 // katmanları bellektedir. Bu yüzden uç noktalar, izin denetimi (verilmeyen
 // izin 403), hız sınırları ve girdi doğrulaması gerçek AND'daki gibidir:
 // manifest'ine yazmayı unuttuğun bir izin testte de 403 döner.
@@ -24,7 +24,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -66,7 +65,6 @@ type Sahte struct {
 	esler         []pluginapi.PeerInfo
 	konular       []pluginapi.PostDetail
 	sohbet        []pluginapi.ChatMsg
-	sayfalar      []pluginapi.SitePageInfo
 	dmGecmisi     []pluginapi.DMRecord
 	okundu        map[string]time.Time
 	gidenDosyalar []GidenDosya
@@ -291,13 +289,6 @@ func (s *Sahte) GidenDMler() []pluginapi.DMRecord {
 	return out
 }
 
-// SiteSayfalari, kullanıcının kişisel sitesindeki sayfalardır.
-func (s *Sahte) SiteSayfalari() []pluginapi.SitePageInfo {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]pluginapi.SitePageInfo(nil), s.sayfalar...)
-}
-
 // GidenDosyalar, eklentinin gönderdiği dosyalardır.
 func (s *Sahte) GidenDosyalar() []GidenDosya {
 	s.mu.Lock()
@@ -383,7 +374,7 @@ func (s *Sahte) Baslat(veriDizini string, izinler ...string) (*Sunucu, error) {
 
 	ctx, iptal := context.WithCancel(context.Background())
 	temaCh := make(chan pluginapi.ThemeReq, 1)
-	srv := pluginapi.NewServer(kimlikArka{s}, forumArka{s}, siteArka{s}, dmArka{s}, dosyaArka{s}, sohbetArka{s}, modArka{s}, veriDizini, temaCh)
+	srv := pluginapi.NewServer(kimlikArka{s}, forumArka{s}, dmArka{s}, dosyaArka{s}, sohbetArka{s}, modArka{s}, veriDizini, temaCh)
 	srv.BildirimMerkeziAyarla(bildirimArka{s})
 	srv.HariciKapat()
 	adres, _, err := srv.Start(ctx)
@@ -600,39 +591,6 @@ func (a forumArka) CreateReply(_ context.Context, postID, govde string) error {
 	a.s.mu.Lock()
 	defer a.s.mu.Unlock()
 	return a.s.yanitEkle(postID, govde, a.s.kimlik.Ad, a.s.kimlik.PubKey)
-}
-
-type siteArka struct{ s *Sahte }
-
-func (a siteArka) MyPages() ([]pluginapi.SitePageInfo, error) {
-	return a.s.SiteSayfalari(), nil
-}
-
-func (a siteArka) PublishPage(_ context.Context, slug, baslik, govde string) error {
-	a.s.mu.Lock()
-	defer a.s.mu.Unlock()
-	sayfa := pluginapi.SitePageInfo{Slug: slug, Title: baslik, Body: govde, UpdatedAt: time.Now().UTC()}
-	for i := range a.s.sayfalar {
-		if a.s.sayfalar[i].Slug == slug {
-			a.s.sayfalar[i] = sayfa
-			return nil
-		}
-	}
-	a.s.sayfalar = append(a.s.sayfalar, sayfa)
-	sort.Slice(a.s.sayfalar, func(i, j int) bool { return a.s.sayfalar[i].Slug < a.s.sayfalar[j].Slug })
-	return nil
-}
-
-func (a siteArka) DeletePage(_ context.Context, slug string) error {
-	a.s.mu.Lock()
-	defer a.s.mu.Unlock()
-	for i := range a.s.sayfalar {
-		if a.s.sayfalar[i].Slug == slug {
-			a.s.sayfalar = append(a.s.sayfalar[:i], a.s.sayfalar[i+1:]...)
-			return nil
-		}
-	}
-	return errors.New("sayfa bulunamadı")
 }
 
 type dmArka struct{ s *Sahte }

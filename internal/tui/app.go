@@ -25,7 +25,6 @@ import (
 	"github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/profile"
-	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/internal/updater"
 	"github.com/lucian95511/and/internal/webgiris"
 	"github.com/lucian95511/and/pluginapi"
@@ -98,7 +97,6 @@ type appModel struct {
 
 	forumStore   *forum.Forum
 	profileStore *profile.Store
-	siteStore    *site.Store
 	dataDir      string
 	forumModel   tea.Model
 
@@ -201,14 +199,14 @@ type themeChangedMsg struct{ theme ThemeConfig }
 
 func Run(ctx context.Context, id *stdcrypto.Identity, node *network.Node,
 	plugins []pluginmgr.Plugin, apiAddr string,
-	forumStore *forum.Forum, profileStore *profile.Store, siteStore *site.Store, dataDir string,
+	forumStore *forum.Forum, profileStore *profile.Store, dataDir string,
 	mod *moderation.Moderator, modTopic *network.Topic,
 	updateCh <-chan UpdateReadyMsg, themeCh <-chan pluginapi.ThemeReq) error {
 
 	loadAndApplyTheme(dataDir)
 	ui.FrameTag = updater.Version
 
-	m := newAppModel(ctx, id, node, plugins, apiAddr, forumStore, profileStore, siteStore, dataDir, mod, modTopic).kurallarOnayiIste()
+	m := newAppModel(ctx, id, node, plugins, apiAddr, forumStore, profileStore, dataDir, mod, modTopic).kurallarOnayiIste()
 	p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithAltScreen())
 
 	if updateCh != nil {
@@ -269,7 +267,7 @@ func Run(ctx context.Context, id *stdcrypto.Identity, node *network.Node,
 
 func newAppModel(ctx context.Context, id *stdcrypto.Identity, node *network.Node,
 	plugins []pluginmgr.Plugin, apiAddr string,
-	forumStore *forum.Forum, profileStore *profile.Store, siteStore *site.Store, dataDir string,
+	forumStore *forum.Forum, profileStore *profile.Store, dataDir string,
 	mod *moderation.Moderator, modTopic *network.Topic) appModel {
 
 	bioIn := textinput.New()
@@ -326,7 +324,6 @@ func newAppModel(ctx context.Context, id *stdcrypto.Identity, node *network.Node
 		apiAddr:      apiAddr,
 		forumStore:   forumStore,
 		profileStore: profileStore,
-		siteStore:    siteStore,
 		dataDir:      dataDir,
 		mod:          mod,
 		modTopic:     modTopic,
@@ -587,7 +584,7 @@ func (m appModel) handleMenuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.quitting = true
 			return m, tea.Quit
 		case label == "Forum":
-			fm := newForumModel(m.ctx, m.forumStore, m.identity, m.profileStore, m.siteStore, m.dataDir, m.mod, m.modTopic)
+			fm := newForumModel(m.ctx, m.forumStore, m.identity, m.profileStore, m.dataDir, m.mod, m.modTopic)
 			initCmd := fm.Init()
 			sized, sizeCmd := fm.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 			m.forumModel = sized
@@ -854,7 +851,7 @@ func (m appModel) handleSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					if err := pluginmgr.IzinleriGeriAl(m.dataDir, pl.Name()); err != nil {
 						m.settingsNotice = dil.T("İzinler geri alınamadı: ") + err.Error()
 					} else {
-						m.settingsNotice = dil.F("%s için verilen izinler geri alındı; bir sonraki açılışta yeniden sorulacak", dil.T(pluginui.Safe(pl.Label())))
+						m.settingsNotice = dil.F("%s için verilen izinler geri alındı; bir sonraki açılışta yeniden sorulacak", pluginui.Safe(pl.Manifest.GorunenAd()))
 					}
 				}
 			}
@@ -1192,10 +1189,6 @@ func (m *appModel) syncSettingsVP() {
 // satırıdır; seçiliyse açıklaması da altında gösterilir.
 func (m appModel) eklentiSatiri(w int, secili bool, pl pluginmgr.Plugin) string {
 	mf := pl.Manifest
-	label := mf.Label
-	if label == "" {
-		label = mf.Name
-	}
 	durum := ui.C(dil.T("● etkin "), colorOK)
 	if !pl.Enabled {
 		durum = ui.M(dil.T("○ kapalı"))
@@ -1207,9 +1200,9 @@ func (m appModel) eklentiSatiri(w int, secili bool, pl pluginmgr.Plugin) string 
 	if pl.Harici {
 		ver += "  " + dil.T("dışarıdan")
 	}
-	satir := ui.Row(w, secili, ui.Seg{Text: fmt.Sprintf("%-24s", dil.T(pluginui.Safe(label))), Bold: secili}, durum, ui.M("   "+ver)) + "\n"
+	satir := ui.Row(w, secili, ui.Seg{Text: fmt.Sprintf("%-24s", pluginui.Safe(mf.GorunenAd())), Bold: secili}, durum, ui.M("   "+ver)) + "\n"
 	if secili && mf.Description != "" {
-		satir += "    " + ui.S.Muted.Render(ui.Truncate(dil.T(pluginui.Safe(mf.Description)), w-4)) + "\n"
+		satir += "    " + ui.S.Muted.Render(ui.Truncate(pluginui.Safe(mf.GorunenAciklama()), w-4)) + "\n"
 	}
 	if secili && mf.Category != "theme" {
 		satir += "    " + ui.S.Muted.Render(ui.Truncate(m.izinOzeti(pl), w-4)) + "\n"

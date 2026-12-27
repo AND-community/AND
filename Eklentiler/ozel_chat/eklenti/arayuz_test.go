@@ -12,6 +12,7 @@ import (
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/arayuz/arayuztest"
+	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/dil/diltest"
 	"github.com/lucian95511/and/pluginapi"
 )
@@ -160,6 +161,39 @@ func TestArayuz_GeriCikisYapmaz(t *testing.T) {
 	if m := modeli(s); m.secili != alice {
 		t.Errorf("geri açık konuşmayı kapattı: %q", m.secili)
 	}
+}
+
+// AND'ın dili Özel Chat açıkken değişince her ekran yeni dile geçer; eski
+// dilde kalmış bir ileti de görünmez.
+func TestArayuz_AcikkenDilDegisir(t *testing.T) {
+	denetci := diltest.YeniDenetci(t, []string{"Azize", "merhaba"}, diltest.Oku(t, "ceviri.json", ceviriVerisi))
+	diltest.HerDilde(t, func(kod string) {
+		dil.Ayarla("tr")
+		s := arayuzSurucusu(t, azizedenBir())
+		denetle := func(ad string) {
+			t.Helper()
+			s.DilDegistir(kod)
+			for _, k := range denetci.Kalintilar(kod, strings.Join(arayuztest.Metinler(s.Ekran()), "\n")) {
+				t.Errorf("%s %s: %s", kod, ad, k)
+			}
+			s.DilDegistir("tr")
+		}
+		denetle("liste")
+		s.Sec("konusmalar", alice)
+		denetle("sohbet")
+		s.Gonder(dosyaMsg{dosyalar: []pluginapi.FileMsg{{From: alice, Filename: "merhaba.txt", SavePath: "C:/merhaba.txt", Size: 5}}})
+		if len(modeli(s).olaylar[alice]) != 1 {
+			t.Fatal("dosya satırı yok; test bir şey denetlemiyor")
+		}
+		denetle("dosya satırı")
+		s.Tikla("yeniKonusma")
+		denetle("yeni konuşma")
+		s.FormGonder("yeniFormu", map[string]string{"peer": "bozuk"})
+		if modeli(s).bildirim == "" {
+			t.Fatal("hata iletisi yok; test bir şey denetlemiyor")
+		}
+		denetle("geçersiz kimlik hatası")
+	})
 }
 
 func TestArayuz_HerDilde(t *testing.T) {

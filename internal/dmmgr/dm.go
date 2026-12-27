@@ -16,6 +16,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/lucian95511/and/internal/guvenli"
+	"github.com/lucian95511/and/internal/hizsiniri"
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/pluginapi"
@@ -64,6 +65,8 @@ type Broker struct {
 	kalici       string
 	anahtar      []byte
 	kayitMu      sync.Mutex
+	istenenKayit uint64 // kaydet çağrılarının sayısı (mu altında)
+	yazilanKayit uint64 // diske yazılmış son istek (kayitMu altında)
 	giden        []bekleyenDM
 	okundu       map[string]time.Time
 	gonderiliyor map[peer.ID]bool
@@ -74,6 +77,9 @@ type Broker struct {
 	// anahtarlarıdır (bkz. yineleneniAyikla).
 	gorulen     map[string]struct{}
 	gorulenSira []string
+
+	// gelenSinir, bir eşin gönderebileceği mesajların hız sınırıdır.
+	gelenSinir *hizsiniri.Kova
 }
 
 // historyLimit, geçmişte tutulan en fazla insanlar arası mesaj sayısıdır.
@@ -82,6 +88,19 @@ const historyLimit = 500
 // makineGecmisLimiti, geçmişte tutulan en fazla makine mesajı (bkz.
 // protokol.MakineIletisiMi) sayısıdır.
 const makineGecmisLimiti = 300
+
+// yabanciPayi, kullanıcının hiç yazmadığı eşlerin geçmiş dolunca tür başına
+// (insan/makine) en çok ne kadar yer tutabileceğidir.
+const yabanciPayi = 100
+
+// Bir eşten kabul edilen mesajların hız sınırı. Patlama, gönderenin dolu bir
+// giden kutusunu (tür başına maxGiden) birden boşaltmasına yeter; dolum,
+// gönderen AND'ın kendi eklentilerine uyguladığı sınırla (dakikada 120)
+// aynıdır. Dürüst bir AND bu sınıra takılmaz.
+const (
+	gelenPatlama = 600
+	gelenDolum   = 500 * time.Millisecond
+)
 
 // maxHistoryNameRunes, geçmişe yazılan (gönderenin beyan ettiği) adın en
 // fazla uzunluğudur.
@@ -100,33 +119,70 @@ func (b *Broker) record(m pluginapi.DMRecord) {
 }
 
 // sinirla, geçmişi türüne göre sınırlar: insanlar arası mesajlardan en fazla
-// historyLimit, makine mesajlarından en fazla makineGecmisLimiti kalır;
-// fazlası en eskiden başlayarak düşer. Ayrı sınırlar, DeltaX'in sık üye
-// listesi yayınlarının sohbet mesajlarını geçmişten itmesini (ve çok
-// sohbetin, DeltaX kapalıyken gelen grup mesajlarını silmesini) önler. h
-// yerinde değiştirilir.
+// historyLimit, makine mesajlarından en fazla makineGecmisLimiti kalır. Ayrı
+// sınırlar, DeltaX'in sık üye listesi yayınlarının sohbet mesajlarını
+// geçmişten itmesini (ve çok sohbetin, DeltaX kapalıyken gelen grup
+// mesajlarını silmesini) önler.
+//
+// Fazlalık en eski kayıttan değil, en çok kaydı olan konuşmanın en
+// eskisinden düşer. Önce kullanıcının hiç yazmadığı eşler (yabanciPayi'nı
+// aşıyorlarsa) kısılır: herkes herkese yazabildiğinden, tanınmayan biri art
+// arda mesaj atarak gerçek konuşmaları silememelidir. h yerinde değiştirilir.
 func sinirla(h []pluginapi.DMRecord) []pluginapi.DMRecord {
-	insan, makine := 0, 0
-	for _, r := range h {
-		if protokol.MakineIletisiMi(r.Text) {
-			makine++
-		} else {
-			insan++
+	h = turuSinirla(h, false, historyLimit)
+	return turuSinirla(h, true, makineGecmisLimiti)
+}
+
+// turuSinirla, sinirla'yı tek bir tür (makine mesajları ya da insanlar arası)
+// için uygular.
+func turuSinirla(h []pluginapi.DMRecord, makine bool, sinir int) []pluginapi.DMRecord {
+	tur := make([]bool, len(h)) // bu türden olan kayıtlar
+	toplam := 0
+	for i, r := range h {
+		if tur[i] = protokol.MakineIletisiMi(r.Text) == makine; tur[i] {
+			toplam++
 		}
 	}
-	fazlaInsan, fazlaMakine := insan-historyLimit, makine-makineGecmisLimiti
-	if fazlaInsan <= 0 && fazlaMakine <= 0 {
+	if toplam <= sinir {
 		return h
 	}
-	kalan := h[:0]
+
+	yazilan := map[string]bool{} // kullanıcının mesaj gönderdiği eşler
 	for _, r := range h {
-		if protokol.MakineIletisiMi(r.Text) {
-			if fazlaMakine > 0 {
-				fazlaMakine--
-				continue
+		if r.Outgoing {
+			yazilan[r.PeerID] = true
+		}
+	}
+	sayi := map[string]int{}
+	yabanci := 0
+	for i, r := range h {
+		if tur[i] {
+			sayi[r.PeerID]++
+			if !yazilan[r.PeerID] {
+				yabanci++
 			}
-		} else if fazlaInsan > 0 {
-			fazlaInsan--
+		}
+	}
+	dusecek := map[string]int{} // konuşma başına, en eskiden düşecek kayıt
+	for ; toplam > sinir; toplam-- {
+		yalnizYabanci := yabanci > yabanciPayi
+		// Eşitlikte en eski kaydı olan konuşma seçilir (h zaman sıralıdır).
+		hedef := ""
+		for i, r := range h {
+			if tur[i] && (!yalnizYabanci || !yazilan[r.PeerID]) && (hedef == "" || sayi[r.PeerID] > sayi[hedef]) {
+				hedef = r.PeerID
+			}
+		}
+		sayi[hedef]--
+		dusecek[hedef]++
+		if !yazilan[hedef] {
+			yabanci--
+		}
+	}
+	kalan := h[:0]
+	for i, r := range h {
+		if tur[i] && dusecek[r.PeerID] > 0 {
+			dusecek[r.PeerID]--
 			continue
 		}
 		kalan = append(kalan, r)
@@ -143,7 +199,7 @@ func (b *Broker) History() []pluginapi.DMRecord {
 }
 
 func New(node *network.Node) *Broker {
-	b := &Broker{node: node}
+	b := &Broker{node: node, gelenSinir: hizsiniri.YeniKova(gelenPatlama, gelenDolum)}
 	node.Host.SetStreamHandler(pluginapi.DMProtocol, b.handleStream)
 	node.Host.SetStreamHandler(dmCokluCihaz, b.handleStream)
 	// Bir eş bağlandığında giden kutusunda ona bekleyen mesajlar gönderilir.
@@ -369,6 +425,10 @@ func (b *Broker) handleStream(s libp2pnet.Stream) {
 	verifiedPeerID := s.Conn().RemotePeer().String()
 	// Aynı mesaj birden çok bağlantıdan ya da yeniden denemeyle gelebilir.
 	if b.yineleneniAyikla(verifiedPeerID, pkt.ID) {
+		return
+	}
+	if !b.gelenSinir.Izin(verifiedPeerID) {
+		_ = s.Reset()
 		return
 	}
 	from := combineIdentity(pkt.From, verifiedPeerID)

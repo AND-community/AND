@@ -11,9 +11,7 @@
 // terminalin kendi ön plan rengidir (lipgloss.NoColor) — açık temalı bir
 // terminalde de okunur kalır; yalnızca vurgu/ikincil tonlar renklendirilir.
 //
-// Arama Motoru (ayrı Go modülü) bu paketi import EDEMEZ; aynı paleti ve
-// bileşen biçimini kendi view.go/tema.go'sunda bağımsız olarak yeniden
-// uygular, and-vscode ise temayı /api/v1/theme üzerinden okur.
+// and-vscode temayı /api/v1/theme üzerinden okur.
 package ui
 
 import (

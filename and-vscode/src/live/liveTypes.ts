@@ -89,7 +89,6 @@ export interface ProfileInfo {
   link?: string;
   github_user?: string;
   bio?: string;
-  site_pages?: SitePageInfo[];
   recent_chat?: ChatMsg[];
 }
 
@@ -159,21 +158,6 @@ export interface ChatMsg {
   from: string;
   text: string;
   sent_at: string;
-}
-
-/** api.go'daki SitePageInfo — her zaman ÇAĞIRANIN kendi sayfasıdır (bkz. SiteBackend), bu yüzden yazar alanı yok. */
-export interface SitePageInfo {
-  slug: string;
-  title: string;
-  body: string;
-  updated_at: string;
-}
-
-/** POST /api/v1/site/publish — slug yeniyse oluşturur, varsa sayfayı TAMAMEN değiştirir (kısmi güncelleme yok). */
-export interface PublishSitePageReq {
-  slug: string;
-  title: string;
-  body: string;
 }
 
 export interface SendFileReq {

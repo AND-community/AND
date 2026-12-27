@@ -16,6 +16,7 @@ import (
 
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/guvenli"
+	"github.com/lucian95511/and/internal/hizsiniri"
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
 	"github.com/lucian95511/and/internal/storage"
@@ -23,7 +24,7 @@ import (
 )
 
 // Categories, forum konularının kapalı kategori kümesidir. Tanım protokol
-// paketindedir: AND, eklentiler ve arama motoru aynı listeyi kullanır.
+// paketindedir: AND ve eklentiler aynı listeyi kullanır.
 var Categories = protokol.Kategoriler
 
 const postTTL = 5 * 24 * time.Hour
@@ -119,6 +120,8 @@ type Forum struct {
 	// (bkz. applyModDelete).
 	bekleyenModSilmeleri map[string]*bekleyenModSilme
 
+	esitlemeSinir *hizsiniri.Kova // eşitleme isteklerinin eş başına sınırı
+
 	identity *stdcrypto.Identity
 	topic    *network.Topic
 	db       *storage.DB
@@ -192,6 +195,7 @@ func New(id *stdcrypto.Identity, topic *network.Topic, dbPath string) (*Forum, e
 
 		silinenYanitlar:      make(chan *Reply, 512),
 		bekleyenModSilmeleri: make(map[string]*bekleyenModSilme),
+		esitlemeSinir:        hizsiniri.EsitlemeSiniri(),
 	}
 
 	if err := f.load(); err != nil {
@@ -356,7 +360,7 @@ func (f *Forum) handleMessage(data []byte) {
 	switch env.Type {
 	case "post":
 		p := env.Post
-		if p == nil || len(p.Body) > rlMaxBodyBytes || len(p.Title) > 512 || !ValidCategory(p.Category) {
+		if !konuGecerli(p, time.Now()) {
 			return
 		}
 		if f.rl.muted(p.AuthorKey) {
@@ -376,11 +380,7 @@ func (f *Forum) handleMessage(data []byte) {
 		// storePost'un İÇİNDE, her şeyden SONRA yapılıyordu), her replay
 		// kurbanın hız-sınırı/kopya-içerik kotasını gerçekten tüketir,
 		// sonunda masum bir yazarı otomatik susturabilirdi.
-		f.mu.RLock()
-		_, exists := f.byID[p.ID]
-		_, tombstoned := f.deleted[p.ID]
-		f.mu.RUnlock()
-		if exists || tombstoned {
+		if f.konuBiliniyor(p.ID) {
 			return
 		}
 		if !verifyPost(p) {
@@ -400,10 +400,11 @@ func (f *Forum) handleMessage(data []byte) {
 			// hız sınırını (recordViolation'ı TETİKLEYEN tek yol) aşar.
 			return
 		}
+		p.ExpiresAt = p.CreatedAt.Add(postTTL) // imzalı değil: ağdan alınmaz
 		f.storePost(p)
 	case "reply":
 		r := env.Reply
-		if r == nil || len(r.Body) > rlMaxBodyBytes {
+		if !yanitGecerli(r, time.Now()) {
 			return
 		}
 		if f.rl.muted(r.AuthorKey) {
@@ -413,17 +414,7 @@ func (f *Forum) handleMessage(data []byte) {
 			return
 		}
 		// bkz. "post" case'indeki aynı sıralama açıklaması.
-		f.mu.RLock()
-		_, postExists := f.byID[r.PostID]
-		_, replyExists := f.deleted[r.ID] // moderatörün sildiği yanıt geri gelmesin
-		for _, ex := range f.replies[r.PostID] {
-			if ex.ID == r.ID {
-				replyExists = true
-				break
-			}
-		}
-		f.mu.RUnlock()
-		if !postExists || replyExists {
+		if f.yanitGerekmez(r) {
 			return
 		}
 		if !verifyReply(r) {
@@ -448,7 +439,7 @@ func (f *Forum) handleMessage(data []byte) {
 		if f.authorBanned(d.AuthorKey) {
 			return
 		}
-		if !verifyDeleteMsg(d) {
+		if !silmeGecerli(d) {
 			return
 		}
 		if f.silmeBiliniyor(d.PostID, d.AuthorKey) {
@@ -657,7 +648,7 @@ func (f *Forum) PostByID(id string) *Post {
 // single SQLite connection rather than opening a second one on the same file.
 func (f *Forum) DB() *storage.DB { return f.db }
 
-// Close, forumun (ve onu paylaşan sohbet, profil, site depolarının)
+// Close, forumun (ve onu paylaşan sohbet ve profil depolarının)
 // veritabanını kapatır; WAL günlüğü ana dosyaya işlenir. Run döngüleri ve
 // senkronlar durduktan sonra çağrılmalıdır.
 func (f *Forum) Close() error { return f.db.Close() }
@@ -866,6 +857,9 @@ func (f *Forum) load() error {
 		id, gecerli := saklananSilmeyiDogrula([]byte(js))
 		switch {
 		case id == "":
+		case len(js) > enUzunSilmeKaydi:
+			// Eski sürümler kaydı ağdan geldiği gibi (dolgusuyla) saklıyordu.
+			gecersiz = append(gecersiz, id)
 		case gecerli:
 			f.deleted[id] = struct{}{}
 		default:
@@ -886,15 +880,21 @@ func (f *Forum) load() error {
 	}
 	now := time.Now()
 	for _, rp := range rawPosts {
-		if !rp.ExpiresAt.IsZero() && rp.ExpiresAt.Before(now) {
-			continue
-		}
 		p := &Post{
 			ID: rp.ID, Category: rp.Category,
 			AuthorName: rp.AuthorName, AuthorKey: rp.AuthorKey,
 			Title: rp.Title, Body: rp.Body,
 			CreatedAt: rp.CreatedAt, Sig: rp.Sig,
-			ExpiresAt: rp.ExpiresAt,
+			ExpiresAt: rp.CreatedAt.Add(postTTL),
+		}
+		// Süresi dolanlar ve eski sürümlerin denetlemeden sakladığı bozuk
+		// konular (bkz. konuGecerli) yanıtlarıyla birlikte silinir. İleri
+		// tarihliler yalnızca atlanır: bu bilgisayarın saati geri kalmış olabilir.
+		if !konuGecerli(p, now) {
+			if !p.CreatedAt.After(now) {
+				_ = f.db.DeletePost(p.ID)
+			}
+			continue
 		}
 		f.posts = append(f.posts, p)
 		f.byID[p.ID] = p
@@ -912,6 +912,9 @@ func (f *Forum) load() error {
 			Body: rr.Body, CreatedAt: rr.CreatedAt, Sig: rr.Sig,
 		}
 		if _, silindi := f.deleted[r.ID]; silindi {
+			continue
+		}
+		if _, konuVar := f.byID[r.PostID]; !konuVar || !yanitGecerli(r, now) {
 			continue
 		}
 		f.replies[r.PostID] = append(f.replies[r.PostID], r)

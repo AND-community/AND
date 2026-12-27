@@ -10,6 +10,7 @@ import (
 
 	"github.com/lucian95511/and/arayuz"
 	"github.com/lucian95511/and/arayuz/arayuztest"
+	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/dil/diltest"
 	"github.com/lucian95511/and/pluginapi"
 	"github.com/lucian95511/and/pluginapi/pluginapitest"
@@ -242,6 +243,35 @@ func TestKonular_BTusuYasakFormuAcar(t *testing.T) {
 	if m = next.(model); cmd != nil || !m.banning || !m.isErr {
 		t.Fatal("boş sebeple enter gönderilmemeli ve hata göstermeli")
 	}
+}
+
+// AND'ın dili panel açıkken değişince her ekran yeni dile geçer; eski dilde
+// kalmış bir ileti de görünmez.
+func TestArayuz_AcikkenDilDegisir(t *testing.T) {
+	denetci := diltest.YeniDenetci(t, []string{"Reklam", "spamci", "Genel", "spam", "deneme"}, diltest.Oku(t, "ceviri.json", ceviriVerisi))
+	diltest.HerDilde(t, func(kod string) {
+		dil.Ayarla("tr")
+		s, sahte := arayuzSurucusu(t, true)
+		denetle := func(ad string) {
+			t.Helper()
+			s.DilDegistir(kod)
+			for _, k := range denetci.Kalintilar(kod, strings.Join(arayuztest.Metinler(s.Ekran()), "\n")) {
+				t.Errorf("%s %s: %s", kod, ad, k)
+			}
+			s.DilDegistir("tr")
+		}
+		denetle("konular")
+		s.TiklaSatir("yasakla", sahte.Konular()[0].ID)
+		denetle("yasakla")
+		s.DiyalogKapat()
+		s.Yurut(s.TiklaSatir("sil", sahte.Konular()[0].ID), 3)
+		if paneli(s).notice == "" {
+			t.Fatal("silme iletisi yok; test bir şey denetlemiyor")
+		}
+		denetle("silindi")
+		s.Yurut(s.SekmeSec("sekmeler", "moderatorler"), 3)
+		denetle("moderatorler")
+	})
 }
 
 func TestArayuz_HerDilde(t *testing.T) {

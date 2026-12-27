@@ -16,13 +16,13 @@ import (
 // AND'ın kendi TUI'si insan hızında çalıştığından bu sınıra hiçbir zaman
 // takılmaz — bu sınır yalnızca pluginapi ÜZERİNDEN (bir eklenti, ya da
 // AND_ENABLE_EXTERNAL_API=1 iken aynı makinedeki herhangi bir yerel süreç)
-// gelen çağrılar için vardır. internal/forum/internal/chatlog/internal/site
+// gelen çağrılar için vardır. internal/forum/internal/chatlog
 // kasıtlı olarak "kendi imzaladığın hiçbir şey reddedilmez" ilkesiyle
 // çalışır (bkz. o paketlerin persist()'lerinin doc yorumu — bu, AĞDAN
 // gelen mesajlara uygulanan Sybil/hız sınırlarının, sahibinin KENDİ dürüst
 // düzenlemelerini engellememesi için kasıtlıdır). Bu katman olmadan hatalı
 // ya da kötü niyetli bir eklenti binary'si, bu düğümün kendi GEÇERLİ
-// imzasıyla ağı hızlıca gerçek gönderi/mesaj/sayfa akışıyla doldurabilir —
+// imzasıyla ağı hızlıca gerçek gönderi/mesaj akışıyla doldurabilir —
 // kimseyi taklit etmez ama düğümün kendi itibarını/bant genişliğini
 // tüketir ve ağdaki diğer düğümlerin depolarını şişirir.
 type localActionLimiter struct {
@@ -59,13 +59,11 @@ func (l *localActionLimiter) allow() bool {
 // TEK bir kullanıcı tıklamasıyla düzinelerce dm/send ya da file/send
 // çağrısı üretebilir — dmLimiter/fileLimiter bu yüzden contentLimiter'dan
 // belirgin şekilde daha yüksektir.
-// contentActionLimit forum'a VE site'a AYNI DEĞERLE ama AYRI (Server'daki
-// forumLimiter/siteLimiter) sınırlayıcı ÖRNEKLERİYLE uygulanır — hatalı ya
-// da kötü niyetli TEK bir eklentinin (ör. forum'u kötüye kullanan bir
-// eklenti) kendi bütçesini tüketmesi, site sayfası yayınlamak isteyen
-// İLGİSİZ bir eklentiyi hiç etkilememelidir.
+// Her kategorinin sınırlayıcısı AYRI bir ÖRNEKTİR — hatalı ya da kötü niyetli
+// TEK bir eklentinin (ör. forum'u kötüye kullanan bir eklenti) kendi bütçesini
+// tüketmesi, sohbete yazan İLGİSİZ bir eklentiyi hiç etkilememelidir.
 const (
-	contentActionLimit    = 20  // forum post/yanıt VE site yayın/silme (ayrı ayrı) — dakikada (toplu bir kullanım deseni yok)
+	contentActionLimit    = 20  // forum post/yanıt — dakikada (toplu bir kullanım deseni yok)
 	chatActionLimit       = 60  // genel sohbet gönderimi — dakikada
 	dmActionLimit         = 120 // DM gönderimi — dakikada (DeltaX grup roster/davet yayını, tek eylemde çok alıcı)
 	fileActionLimit       = 30  // dosya gönderimi — dakikada (DeltaX "herkese gönder", tek eylemde çok alıcı)

@@ -25,7 +25,22 @@ import (
 // adlarıdır (.github/workflows/release.yml'deki EKLENTILER listesiyle aynı).
 // Bu adlarla dışarıdan eklenti kurulamaz: kurulu olmasalar da ayrılmıştır,
 // yoksa sahte bir "DeltaX" resmisinin yerine geçebilirdi.
-var ResmiAdlar = []string{"admin", "DeltaX", "gazetez", "ozel_chat", "site"}
+var ResmiAdlar = []string{"admin", "DeltaX", "gazetez", "ozel_chat"}
+
+// kaldirilanAdlar, bir zamanlar AND'la yayımlanıp sonra kaldırılan
+// eklentilerdir. Eski bir kurulumdan diskte kalan kopyaları yüklenmez (AND'ın
+// artık sunmadığı uçları çağırırlar); adları da ayrılmış kalır, yoksa dışarıdan
+// bir paket kullanıcının eskiden tanıdığı resmi eklentinin yerine geçebilirdi.
+var kaldirilanAdlar = []string{"site"}
+
+func kaldirilanEklentiMi(ad string) bool {
+	for _, k := range kaldirilanAdlar {
+		if strings.EqualFold(k, ad) {
+			return true
+		}
+	}
+	return false
+}
 
 // ResmiAd, ad bir resmi eklentininse onun yazılışını (harf büyüklüğü
 // manifestteki gibi) döner.

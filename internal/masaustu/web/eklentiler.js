@@ -8,8 +8,8 @@
     bildirimAvatari, bildirimGoster, pencereAc, onayla, kopyala,
     neZaman, saat, zamanEtiketi,
     avatar, metinDugumleri, disariAc, govdeCiz, yazarSatiri,
-    D, kok, temaUygula, metinleriUygula,
-    agHaritasi, basla, ciz, baslatiliyorCiz,
+    D, kok, metinleriUygula, hareket,
+    basla, ciz, baslatiliyorCiz,
     bolumle, kategoriIkonu,
     gezinmeCiz, durumuGuncelle, git, adresiYaz,
     ustCubuk, bosDurum, mobilApkYukle, mobilGuncellemeUygula, cikis,
@@ -348,7 +348,7 @@
       const kategoriG = el("select", { class: "secim" },
         ["iletisim", "icerik", "yonetim", "gelistirme", "arac", "oyun", "tema"].map((kod) => el("option", { value: kod }, kod)));
       kategoriG.value = (m && m.kategoriKodu) || "arac";
-      const izinSecenekleri = ["p2p", "network", "background", "notify", "forum", "site", "chat", "dm", "file", "sign", "theme"];
+      const izinSecenekleri = ["p2p", "network", "background", "notify", "forum", "chat", "dm", "file", "sign", "theme"];
       const seciliIzin = new Set((m && m.izinKodlari) || []);
       const izinKutulari = izinSecenekleri.map((kod) => {
         const cb = el("input", { type: "checkbox", checked: seciliIzin.has(kod) });
@@ -1624,12 +1624,44 @@
         s.hata ? el("div", { class: "hata-kutusu" }, t("Eklentinin ekranı gösterilemedi."), " ", s.hata) : null,
         e.govde ? ogeCiz(s, e.govde, "g") : null);
     }
-    bosalt(alan, ust, e.mesgul && !s.bitti ? el("div", { class: "a-mesgul", role: "progressbar" }) : null, govde,
+    const oncekiMesaj = alan.querySelectorAll(".a-mesaj").length;
+    bosalt(alan, ust, e.mesgul && !s.bitti ? hareket.esZaman(el("div", { class: "a-mesgul", role: "progressbar" }), 1000) : null, govde,
       e.durum && !s.bitti ? el("div", { class: "a-durum" }, e.durum) : null);
     durumuGeriYukle(alan, durum);
+    ekranHareketleri(s, alan, govde, oncekiMesaj);
     arayuzDiyalogu(s, s.bitti ? null : e.diyalog);
     const odak = !document.activeElement || document.activeElement === document.body ? alan.querySelector("[data-odak]") : null;
     if (odak) odak.focus();
+  }
+
+  // ekranHareketleri: eklenti ekranı her güncellemede yeniden kurulur; yalnızca
+  // gezinme, seçim ve yeni gelen mesaj hareketle gösterilir.
+  function ekranHareketleri(s, alan, govde, oncekiMesaj) {
+    for (const l of alan.querySelectorAll(".a-liste[data-anahtar]")) {
+      hareket.isaret("liste:" + s.ad + ":" + l.getAttribute("data-anahtar"), l, ".a-oge.etkin");
+    }
+    for (const k of alan.querySelectorAll(".a-sekmeler")) {
+      hareket.isaret("sekme:" + s.ad + ":" + k.getAttribute("data-kaydir"), k, ".sekme.etkin", true);
+    }
+    const e = s.ekran;
+    const bol = alan.querySelector(".a-bolunmus");
+    const yer = {
+      derinlik: (e && e.yol && e.yol.length) || 0,
+      menu: (s.menu || []).findIndex((m) => m.id === s.menuSecili),
+      ayrinti: !!bol && !bol.matches(".sag-bos, .mobil-liste"),
+    };
+    const onceki = s.cizilenYer;
+    s.cizilenYer = e ? yer : null;
+    if (!onceki || !e) return;
+    if (yer.menu !== onceki.menu) hareket.belir(govde, { y: Math.sign(yer.menu - onceki.menu) * 12 });
+    else if (yer.derinlik !== onceki.derinlik) hareket.belir(govde, { x: Math.sign(yer.derinlik - onceki.derinlik) * 18 });
+    else if (bol && hareket.telefonMu() && yer.ayrinti !== onceki.ayrinti) {
+      hareket.belir(bol.querySelector(yer.ayrinti ? ".a-sag" : ".a-sol"), { x: yer.ayrinti ? 26 : -26 });
+    } else {
+      const mesajlar = [...alan.querySelectorAll(".a-mesaj")];
+      const yeni = mesajlar.length - oncekiMesaj;
+      if (oncekiMesaj && yeni > 0 && yeni <= 3) for (const m of mesajlar.slice(-yeni)) hareket.belir(m, { y: 10 });
+    }
   }
 
   // durumuYakala / durumuGeriYukle: yeniden çizimde odak, imleç ve kaydırma
@@ -1813,6 +1845,7 @@
       case "ilerleme": {
         const cubuk = el("div", { class: "a-ilerleme" + (o.oran == null ? " belirsiz" : ""), role: "progressbar" }, el("div"));
         if (o.oran != null) cubuk.firstChild.style.width = (o.oran * 100) + "%";
+        else hareket.esZaman(cubuk, 1000);
         return cubuk;
       }
       case "baglanti": return el("button", { class: "a-baglanti", on: { click: () => (o.url ? disariAc(o.url) : arayuzOlayi(s, "tikla", o.id)) } }, o.metin);
@@ -2038,7 +2071,7 @@
 
   function diyalogKapat(s) {
     if (!s.diyalog) return;
-    s.diyalog.perde.remove();
+    hareket.pencereKapat(s.diyalog.perde);
     s.diyalog = null;
   }
 

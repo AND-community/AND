@@ -19,7 +19,7 @@ import (
 var Manifest = pluginapi.Manifest{
 	Name:        "admin",
 	Label:       "Yönetici Paneli",
-	Version:     "4.2.0",
+	Version:     "4.2.1",
 	Description: "Konu yönetimi, ban listesi, moderasyon geçmişi ve moderatör atama (kurucu/moderatör yetkisi gerekir)",
 	Author:      "AND",
 	Category:    pluginapi.KategoriYonetim,

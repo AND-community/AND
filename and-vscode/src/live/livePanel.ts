@@ -5,11 +5,9 @@ import { gecerliPeerID } from "./dmCore";
 import { DmMerkezi } from "./dmMerkezi";
 import { LiveClient } from "./liveClient";
 import { LiveConnection } from "./liveConnection";
-import { ChatMsg, IdentityInfo, RoleInfo, SitePageInfo } from "./liveTypes";
+import { ChatMsg, IdentityInfo, RoleInfo } from "./liveTypes";
 import { renderHtml, resolveThemeColors } from "./panelHtml";
 import { ForumDenetci } from "./forum/forumDenetci";
-import { SiteFileSystem } from "./site/siteFileSystem";
-import { SITE_MAX_BODY_BYTES, SITE_MAX_PAGES, utf8Bytes } from "./site/sitePage";
 import { t } from "../dil/dil";
 
 let panel: vscode.WebviewPanel | undefined;
@@ -35,21 +33,6 @@ function recentChat(all: ChatMsg[]): ChatMsg[] {
     .slice(-CHAT_HISTORY_LIMIT);
 }
 
-/** Site sekmesi için sayfa listesi — tam gövde yerine bayt sayısı ve kısa bir önizleme gönderilir. */
-function sitePagesForWebview(pages: SitePageInfo[]): unknown {
-  return {
-    max: SITE_MAX_PAGES,
-    maxBody: SITE_MAX_BODY_BYTES,
-    pages: pages.map((p) => ({
-      slug: p.slug,
-      title: p.title,
-      updated_at: p.updated_at,
-      bytes: utf8Bytes(p.body),
-      preview: p.body.length > 140 ? `${p.body.slice(0, 140)}…` : p.body,
-    })),
-  };
-}
-
 /** Dil değişti: açık panel etkin dilde yeniden kurulur (webview yeniden yüklenip verisini baştan ister). */
 export function redrawLivePanel(): void {
   if (panel) {
@@ -71,7 +54,6 @@ function describeError(err: unknown): string {
 export function showLivePanel(
   conn: LiveConnection,
   sync: BackgroundSync,
-  siteFs: SiteFileSystem,
   context: vscode.ExtensionContext,
   dm: PanelDM
 ): void {
@@ -153,7 +135,6 @@ export function showLivePanel(
     dm.onDidChange(() => void pushDM().catch(() => undefined)),
     sync.onFileMsg((m) => void thePanel.webview.postMessage({ type: "fileMsg", data: m })),
     sync.onConsentReq((m) => void thePanel.webview.postMessage({ type: "consentReq", data: m })),
-    siteFs.onDidChangePages((pages) => void thePanel.webview.postMessage({ type: "sitePages", data: sitePagesForWebview(pages) })),
   ];
 
   thePanel.webview.onDidReceiveMessage(async (msg: { type: string; [k: string]: unknown }) => {
@@ -200,35 +181,10 @@ export function showLivePanel(
             // /chat/all'ı olmayan eski bir AND'da sohbet yalnızca canlı akışla dolar.
           }
           try {
-            await siteFs.listPages(true); // sonuç onDidChangePages → "sitePages" ile gelir
-          } catch (err) {
-            void thePanel.webview.postMessage({ type: "siteUnavailable", message: describeError(err) });
-          }
-          try {
             await pushDM();
           } catch (err) {
             void thePanel.webview.postMessage({ type: "error", message: t("Mesajlar alınamadı: %s", describeError(err)) });
           }
-          return;
-        }
-        case "siteRefresh": {
-          await siteFs.listPages(true);
-          return;
-        }
-        case "siteNew": {
-          await vscode.commands.executeCommand("and.site.newPage");
-          return;
-        }
-        case "siteOpen": {
-          await vscode.commands.executeCommand("and.site.openPage", String(msg.slug));
-          return;
-        }
-        case "siteCopyCode": {
-          await vscode.commands.executeCommand("and.site.copyShareCode", String(msg.slug));
-          return;
-        }
-        case "siteDelete": {
-          await vscode.commands.executeCommand("and.site.deletePage", String(msg.slug));
           return;
         }
         case "sendChat": {

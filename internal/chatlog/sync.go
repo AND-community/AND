@@ -54,6 +54,10 @@ func (s *Store) handleSyncStream(st libp2pnet.Stream) {
 	// Eşin gönderdiği veri işleyicide bir hatayı tetiklerse yalnızca bu akış
 	// kapanır; düğüm çökmez (bkz. guvenli).
 	defer guvenli.Kurtar("sohbet senkron akışı", func() { _ = st.Reset() })
+	if !s.esitlemeSinir.Izin(st.Conn().RemotePeer().String()) {
+		_ = st.Reset()
+		return
+	}
 	st.SetDeadline(time.Now().Add(syncTimeout)) //nolint:errcheck
 
 	var req syncRequest
@@ -132,7 +136,7 @@ func (s *Store) senkronYanitiUygula(resp syncResponse) {
 	applied := false
 	now := time.Now()
 	for _, m := range resp.Messages {
-		if m == nil || m.ID == "" || len(m.ID) > 128 || len(m.Text) > MaxTextBytes || !m.Signed() {
+		if !icerikGecerli(m, now) || !m.Signed() {
 			continue
 		}
 		if s.muted(m.AuthorKey) {
@@ -145,9 +149,6 @@ func (s *Store) senkronYanitiUygula(resp syncResponse) {
 		_, dup := s.byID[m.ID]
 		s.mu.RUnlock()
 		if dup {
-			continue
-		}
-		if m.SentAt.IsZero() || m.SentAt.After(now.Add(maxClockSkew)) || !m.SentAt.Add(MessageTTL).After(now) {
 			continue
 		}
 		if !verify(m) || !s.allowSynced(m.AuthorKey, m.SentAt) {

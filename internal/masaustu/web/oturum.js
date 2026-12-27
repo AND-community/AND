@@ -8,7 +8,7 @@
     bildirimAvatari, bildirimGoster, pencereAc, onayla, kopyala,
     neZaman, saat, zamanEtiketi,
     avatar, metinDugumleri, disariAc, govdeCiz, yazarSatiri,
-    D, kok, temaUygula, metinleriUygula,
+    D, kok, metinleriUygula, hareket,
     agHaritasi, basla, ciz, baslatiliyorCiz,
     bolumle, kategoriIkonu,
     gezinmeCiz, durumuGuncelle, git, adresiYaz,
@@ -71,7 +71,7 @@
 
   function hataAlani() {
     const h = el("div", { class: "hata-kutusu gizli", role: "alert" });
-    h.goster = (m) => { if (!m) { h.classList.add("gizli"); return; } bosalt(h, ikon("uyari"), el("div", null, m)); h.classList.remove("gizli"); };
+    h.goster = (m) => { if (!m) { h.classList.add("gizli"); return; } bosalt(h, ikon("uyari"), el("div", null, m)); h.classList.remove("gizli"); hareket.belir(h, { y: -6 }); };
     return h;
   }
 
@@ -120,7 +120,34 @@
     tik();
   }
 
+  // Giriş adımlarının sırası: ilerlenen adım sağdan, geri dönülen soldan gelir.
+  const ADIM_SIRASI = { giris: 0, kayit: 0, esle: 1, "geri-kod": 1, kod: 1, "geri-form": 2, ad: 3 };
+  let cizilenAdim = null;
+
+  // girisSayfasi, giriş sahnesini bir kez kurar; sonraki adımlarda yalnızca
+  // kart değişir (arkadaki ağ haritası her adımda baştan çizilmez).
   function girisSayfasi(kart) {
+    const onceki = cizilenAdim;
+    cizilenAdim = {
+      sira: (ADIM_SIRASI[D.asama] || 0) + (D.asama === "kod" && D.kodAdimi === 2 ? .5 : 0),
+      baslik: kart.querySelector("h2").textContent, dil: AND.DIL,
+    };
+    const orta = kok().querySelector(".giris-orta");
+    if (orta && onceki && onceki.dil === AND.DIL) {
+      orta.lastElementChild.replaceWith(kart);
+      if (onceki.baslik !== cizilenAdim.baslik) {
+        const yon = Math.sign(cizilenAdim.sira - onceki.sira);
+        orta.scrollTop = 0;
+        hareket.belir(kart, { x: yon * 26 }, 260);
+        if (yon > 0) hareket.paketGonder(orta.querySelector(".ag-haritasi"), 0);
+      }
+    } else sahneyiKur(kart);
+    const ilk = kart.querySelector("input");
+    if (ilk) ilk.focus();
+  }
+
+  function sahneyiKur(kart) {
+    const harita = agHaritasi();
     bosalt(kok(), el("div", { class: "giris" },
       el("header", { class: "giris-ust" },
         el("div", { class: "amblem" },
@@ -131,15 +158,14 @@
           el("div", { class: "surum" }, "AND " + D.surum),
           dilSecici())),
       el("main", { class: "giris-orta" },
-        el("div", { class: "giris-sahne", "aria-hidden": "true" }, agHaritasi()),
+        el("div", { class: "giris-sahne", "aria-hidden": "true" }, harita),
         kart),
       el("footer", { class: "giris-alt" },
         el("ul", null,
           el("li", null, ikon("kilit"), el("span", null, t("Hesap ve sunucu yok; kimliğin bu cihazda üretilir"))),
           el("li", null, ikon("muhur"), el("span", null, t("Her konu ve mesaj Ed25519 ile imzalanır"))),
           el("li", null, ikon("ag"), el("span", null, t("İçerik eşler arasında doğrudan yayılır")))))));
-    const ilk = kart.querySelector("input");
-    if (ilk) ilk.focus();
+    hareket.paketGonder(harita, 1700); // hatlar çizildikten sonra
   }
 
   function sifreGirdisi(yer) {

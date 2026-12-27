@@ -1,5 +1,12 @@
 # Güvenlik Politikası
 
+> **English:** Please don't open a public issue for a vulnerability. Email the address
+> [below](#nasıl-bildirirsin) with a subject that starts with `[AND Security]`, and include the version
+> (`and --version`), the steps to reproduce it and its impact. English is fine. We aim to confirm within
+> 3 working days; fixes go into the newest release only. The
+> [organization's policy](https://github.com/AND-community/.github/blob/main/SECURITY.md) has the full
+> text in English. The rest of this page describes AND's security model, in Turkish.
+
 ## Desteklenen Sürümler
 
 Güvenlik düzeltmeleri yalnızca en güncel kararlı sürüm için yayınlanır.
@@ -54,7 +61,7 @@ Aşağıdaki durumlar bu politika kapsamında **değildir**:
 - AND'a bağlı olmayan üçüncü taraf kütüphanelerdeki açıklar — ilgili projeye bildir
 - Ağ altyapısı saldırıları (DoS, BGP manipülasyonu) — AND sunucusuz bir uygulamadır
 - Kullanıcının kendi cihazında kendi `identity.dat` dosyasına erişmesi
-- Sosyal mühendislik — kullanıcının kendi onayıyla paylaştığı 12 kelimelik anımsatıcı
+- Sosyal mühendislik — kullanıcının kendi onayıyla paylaştığı kurtarma kodu
 - Eklenti binary'lerini ve AND binary'sini aynı dizine koyma güveni (aynı kullanıcı erişimi varsayılır)
 
 ---
@@ -116,7 +123,22 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
 - GossipSub mesajları imzasız da yayılabilir; önem taşıyan kararlar (konu, yanıt, ban, unban, sertifika iptali) her zaman imzalıdır.
 - Ağdan gelen her akış boyutla sınırlıdır: GossipSub iletileri 64 KB, senkron istek ve yanıtları, DM'ler ve
   dosya aktarımı çerçeveleri ayrı ayrı sınırlıdır; geçmiş senkronizasyonu aynı anda en fazla 4 eşle
-  yapılır ve yalnızca AND protokolünü konuşan eşlerle akış açılır (`internal/peersync`).
+  yapılır ve yalnızca AND protokolünü konuşan eşlerle akış açılır (`internal/peersync`). Bir eş geçmişi
+  arka arkaya en çok 10 kez, sonra 6 saniyede bir kez isteyebilir (`internal/hizsiniri`).
+- **Saklanan içeriğin denetimi:** İmza yalnızca içeriği o anahtarın yazdığını gösterir; anahtar üretmek
+  bedava olduğundan imzalı içerik de düşmanca olabilir. Forum ve sohbet içeriği canlı yayında,
+  eşitlemede ve (forumda) açılışta aynı denetimden geçer: boyutlar, kategori, tarih (forumda en çok 24
+  saat, sohbette 2 dakika ileri; saklama süresinden eski değil) ve kimliğin içerikten türemiş olması.
+  Kimse başkasının konusunun kimliğiyle bir konu yayımlayıp gerçeğinin önüne geçemez. Konunun bitişi
+  ağdan alınmaz, yazılma zamanından hesaplanır. Silme kayıtları yalnızca bilinen alanlarıyla yeniden
+  kodlanarak saklanır.
+- **Sayı sınırları:** Saatte ağ genelinde en çok 200 konu ve 2000 yanıt canlı kabul edilir. Eşitleme
+  istek ve yanıtları, karşı tarafın okuduğu sınıra sığacak biçimde kurulur: çok büyüyen bir geçmiş
+  eşitlemeyi durdurmaz, en yeniler önce gider.
+- **Kendi cihazların arasındaki forum eşitlemesi** yerel ağda bir TCP kapısı açar; karşılıklı Ed25519
+  kimlik doğrulaması ister, bir adresten en çok 4, toplamda 32 bağlantı işler.
+- **Eklentilerin ağ iletileri** (`internal/eklentip2p`): gönderen başına arka arkaya 60, sonra saniyede bir
+  ileti kabul edilir.
 - **Eş değişimi** (`/and/pex/1.0.0`, `internal/network/degisim.go`): bir AND düğümü yalnızca bağlı
   olduğu AND düğümlerinin, onların kendi imzaladığı libp2p adres kayıtlarını (identify'da alınan
   zarf, aynen) verir. Alan taraf her kaydın imzasını ve imzalayan anahtarın kaydın anlattığı Peer
@@ -134,7 +156,7 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
   30 gün. Okunamayan dosya kenara alınır.
 - **Röle üzerinden sınırlı bağlantılar:** delik açma başarısız olunca iki düğüm arasında yalnızca
   süresi ve veri miktarı sınırlı bir röle bağlantısı kalabilir. Bunun üzerinden yalnızca özel
-  mesaj akışı açılır (iki uç arasında şifreli; röle içeriği göremez); forum, sohbet ve site
+  mesaj akışı açılır (iki uç arasında şifreli; röle içeriği göremez); forum ve sohbet
   geçmişi senkronu ile dosya aktarımı açılmaz.
 - Eşlerin identify'da bildirdiği sürüm metni ekrana basılmadan önce temizlenir ve 48 baytla kırpılır.
 
@@ -178,6 +200,10 @@ AND'ın güvenlik tasarımını anlayarak değerlendirme yapman için temel bile
   `UPDATE_SIGNING_KEY` sırrındadır. Genel anahtar dosyası varken sır eksikse ya da eşleşmiyorsa sürüm
   yayınlanmaz; böylece imzasız, dolayısıyla güncellenemeyen bir sürüm çıkmaz. Kurulum komutları
   `.github/workflows/release.yml`'deki "Özet dosyasını imzala" adımındadır.
+- İmza sürüm numarasını değil dosya özetlerini kapsar. Bu yüzden AND, imzalı özet dosyasında yayın
+  etiketinin sürümünü taşıyan paketi (`AND-<etiket>-<os>-<arch>`) de arar; yoksa güncellemeyi reddeder.
+  GitHub hesabını ele geçiren ama imza anahtarı olmayan biri, açığı bilinen eski bir sürümü yeni bir
+  etiketle yayımlayıp kullanıcıları ona döndüremez.
 - **Resmi eklentiler** sürüm arşivine girmez; kullanıcı `and eklenti kur <ad>` ya da Ayarlar ›
   Eklentiler ile kurar. AND yalnızca kendi sürümünün (gömülü sürüm etiketi) yayınından indirir: önce
   `SHA256SUMS.txt`'nin imzasını doğrular, sonra eklentinin bu bilgisayar için derlenmiş dosyasını ve
@@ -268,8 +294,8 @@ Web sitelerinin "AND ile kaydol" düğmesi (bkz. `internal/webgiris`, `giris/PRO
 - **Eklenti izinleri:** Her eklenti başlatılırken kendi anahtarını alır; anahtar yalnızca eklentinin
   `plugin.json`'da istediği ve kullanıcının ilk açılışta onayladığı izinleri taşır, eklenti kapanınca
   geçersizleşir. İzinler: özel mesajlar (`dm`), dosya aktarımı (`file`), genel sohbete yazma (`chat`),
-  forumda konu ve yanıt (`forum`), kişisel site (`site`), moderasyon (`moderation`), tema (`theme`).
-  Herkese açık içeriği okumak (kimlik, eşler, forum, siteler, genel sohbet) izin istemez. Verilmemiş
+  forumda konu ve yanıt (`forum`), moderasyon (`moderation`), tema (`theme`).
+  Herkese açık içeriği okumak (kimlik, eşler, forum, genel sohbet) izin istemez. Verilmemiş
   bir izni gerektiren istek `403` ile reddedilir. AND'ın kendi tam yetkili anahtarı hiçbir eklentiye
   verilmez. Onaylar `plugins_state.json`'da durur ve Ayarlar › Eklentiler'de `r` ile geri alınır;
   eklenti bir güncellemede yeni bir izin isterse yeniden sorulur. Her uç noktanın hangi izni
@@ -315,7 +341,7 @@ Web sitelerinin "AND ile kaydol" düğmesi (bkz. `internal/webgiris`, `giris/PRO
 - **AND ile Giriş köprüsü paylaşımı:** Loopback aynı bilgisayardaki bütün işletim sistemi kullanıcılarınca paylaşılır; iki kullanıcı aynı anda AND çalıştırırsa birinin tarayıcısı ötekinin AND'ına ulaşabilir (o kullanıcı onay penceresini görür ve reddedebilir). Aynı bilgisayardaki kötü amaçlı yazılım kapsam dışıdır.
 - **DHT sansürü (GO-2024-3218):** go-libp2p-kad-dht'de düzeltmesi olmayan bilinen bir açık, saldırganın DHT'deki sağlayıcı kayıtlarını bastırarak eş keşfini zorlaştırmasına izin verir. İçeriğin kendisi etkilenmez (her ileti imzalıdır); en kötü durumda bazı eşler birbirini DHT üzerinden bulamaz. mDNS ile yerel ağdaki eşler ve zaten bağlı olanlar etkilenmez. govulncheck'in bildirdiği tek açıktır; düzeltme yayınlanınca güncellenecek.
 - **DM şifrelemesi:** Özel mesajlar gönderenden alıcıya doğrudan bir libp2p akışıyla gider ve bağlantı iki uç arasında Noise ile şifrelenir: bağlantı bir röle üzerinden kurulsa bile röle yalnızca şifreli veri görür, alıcının kimliği el sıkışmada doğrulanır. Açık metin yalnızca iki uçtaki AND süreçlerinde ve `dm` izni verilmiş eklentilerde bulunur. Kimin kiminle ne zaman konuştuğu (üst veri) röleden ve ağı izleyen birinden gizlenmez.
-- **DM geçmişi:** AND son 500 özel mesajı (eklentilerin makine mesajları ayrıca en fazla 300), giden kutusunu ve konuşma başına okundu bilgisini `dm_gecmis.bin`'de saklar. Dosya, kimliğin özel anahtarından HKDF ile türetilen bir anahtarla AES-256-GCM şifrelidir; kimlik dosyası parolayla korunduğundan geçmiş de ancak AND'a giriş yapılabildiğinde okunur. Başka bir kimlikle açılan dosyanın üzerine yazılmaz, `.okunamadi-<tarih>` uzantısıyla kenara alınır (önceden kenara alınmış kopyalar ezilmez; dosya kenara alınamazsa geçmiş o oturumda diske hiç yazılmaz). `AND_DM_GECMISI=0` ile geçmiş yalnızca bellekte tutulur. Geçmişi eklenti API'si (`/api/v1/dm/history`) üzerinden yalnızca `dm` izni onaylanmış eklentiler (ve `AND_ENABLE_EXTERNAL_API=1` iken harici süreçler) okuyabilir.
+- **DM geçmişi:** AND son 500 özel mesajı (eklentilerin makine mesajları ayrıca en fazla 300), giden kutusunu ve konuşma başına okundu bilgisini `dm_gecmis.bin`'de saklar. Yer dolunca önce hiç yazmadığın kişilerin mesajları düşer (tür başına en çok 100 kayıt tutarlar), sonra en çok kaydı olan konuşmanın en eskileri: tanımadığın biri art arda mesaj atarak konuşmalarını silemez. Bir eşten arka arkaya en çok 600, sonra dakikada 120 mesaj kabul edilir. Dosya, kimliğin özel anahtarından HKDF ile türetilen bir anahtarla AES-256-GCM şifrelidir; kimlik dosyası parolayla korunduğundan geçmiş de ancak AND'a giriş yapılabildiğinde okunur. Başka bir kimlikle açılan dosyanın üzerine yazılmaz, `.okunamadi-<tarih>` uzantısıyla kenara alınır (önceden kenara alınmış kopyalar ezilmez; dosya kenara alınamazsa geçmiş o oturumda diske hiç yazılmaz). `AND_DM_GECMISI=0` ile geçmiş yalnızca bellekte tutulur. Geçmişi eklenti API'si (`/api/v1/dm/history`) üzerinden yalnızca `dm` izni onaylanmış eklentiler (ve `AND_ENABLE_EXTERNAL_API=1` iken harici süreçler) okuyabilir.
 - **Giden kutusu:** Ulaşılamayan bir alıcıya gönderilen özel mesaj (eklenti isterse) şifreli geçmiş dosyasında bekler ve alıcı bağlandığında gönderilir; bir haftada gidemezse "gönderilemedi" olarak işaretlenir.
 - **Tek kurucu anahtarı:** Tüm moderasyon yetkisi tek bir kurucu Ed25519 anahtarına dayanır — çoklu imza, yedek kurucu ya da anahtar döndürme (rotation) mekanizması yoktur. Kurucunun `identity.dat`'ı kaybolur/çalınırsa, moderasyon yetkisi kalıcı olarak devredilemez hale gelir; bu, `identity.dat`'ın (ve varsa yedeklerinin) güvenliğini kritik önemli kılar.
 - **Moderatör sertifikası dağıtımı:** Kurucunun verdiği sertifika moderasyon kanalında `grant` mesajıyla yayımlanır; her düğüm kurucu imzasını doğrulayıp saklar. Kurucunun düğümü bildiği sertifikaları ve iptalleri, moderatörün düğümü kendi sertifikasını düzenli olarak yeniden yayımlar. Sertifika tek başına yetki vermez: her moderatör işlemi moderatörün kendi özel anahtarıyla da imzalanmalıdır. Bir düğüm, o sırada çevrimiçi olan düğümlerin hiçbiri sertifikayı yayımlamıyorsa onu geç öğrenebilir.

@@ -1,6 +1,6 @@
 // Package protokol, AND ağında konuşulan protokolün paylaşılan parçalarıdır.
 // internal dışında durur: AND'ın kendisi, eklentiler ve AND'ı yeniden
-// gerçekleyen araçlar (ör. arama motoru) aynı tanımları buradan alır,
+// gerçekleyen araçlar aynı tanımları buradan alır,
 // böylece kopyalar birbirinden kopamaz. Bu paket ağ, depolama ya da
 // arayüz kodu içe aktarmaz; içe aktaran programa bağımlılık yüklemez.
 package protokol

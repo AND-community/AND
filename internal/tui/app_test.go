@@ -43,7 +43,7 @@ func newTestModel(t *testing.T) appModel {
 		t.Fatalf("GenerateIdentity: %v", err)
 	}
 	id.SetName("alice")
-	return newAppModel(context.Background(), id, nil, []pluginmgr.Plugin{}, "", nil, nil, nil, "", nil, nil)
+	return newAppModel(context.Background(), id, nil, []pluginmgr.Plugin{}, "", nil, nil, "", nil, nil)
 }
 
 func TestAppModel_MenuNavigation(t *testing.T) {
@@ -84,7 +84,7 @@ func TestAppModel_MenuGroups_TreeStructure(t *testing.T) {
 		{Manifest: pluginapi.Manifest{Name: "ozel_chat", Label: "Özel Chat", Category: pluginapi.KategoriIletisim}, Enabled: true},
 		{Manifest: pluginapi.Manifest{Name: "gece", Label: "Gece Teması", Category: pluginapi.KategoriTema}, Enabled: true},
 	}
-	m := newAppModel(context.Background(), id, nil, plugins, "", nil, nil, nil, "", nil, nil)
+	m := newAppModel(context.Background(), id, nil, plugins, "", nil, nil, "", nil, nil)
 
 	wantItems := []string{"Forum", "Özel Chat", "Yönetici Paneli", "DeltaX", "Hava", "Ayarlar", "AND hakkında", "Çıkış"}
 	wantGroups := []string{"Topluluk", "İletişim", "Yönetim", "Geliştirme", "Diğer", "Sistem", "Sistem", "Sistem"}
@@ -120,7 +120,7 @@ func TestMenu_ForumGomuluVeSohbetYok(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := newAppModel(context.Background(), id, nil, nil, "", nil, nil, nil, "", nil, nil)
+	m := newAppModel(context.Background(), id, nil, nil, "", nil, nil, "", nil, nil)
 	if m.menuItems[0] != "Forum" || m.menuGroups[0] != "Topluluk" || m.pluginByIdx[0] != nil {
 		t.Fatalf("forum Topluluk dalında yerleşik olmalı: %v %v", m.menuItems, m.menuGroups)
 	}

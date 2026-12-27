@@ -118,13 +118,13 @@ func TestApplyPlugins_Gunceller(t *testing.T) {
 }
 
 func TestApplyPlugins_BozukDosyadaEskisiKalir(t *testing.T) {
-	info := eklentiSurumu(t, map[string][]byte{EklentiAssetAdi("site"): []byte("kurcalanmış")}, EklentiAssetAdi("site"))
-	h := kurulu(t, "site", []byte("site v1"), nil)
+	info := eklentiSurumu(t, map[string][]byte{EklentiAssetAdi("gazetez"): []byte("kurcalanmış")}, EklentiAssetAdi("gazetez"))
+	h := kurulu(t, "gazetez", []byte("gazetez v1"), nil)
 	guncel, hatalar := ApplyPlugins(context.Background(), info, []EklentiHedefi{h})
 	if len(guncel) != 0 || len(hatalar) != 1 || !strings.Contains(hatalar[0].Error(), "özet") {
 		t.Fatalf("özet uyuşmazlığı hata olmalı: %v %v", guncel, hatalar)
 	}
-	if oku(t, h.ExeYolu) != "site v1" {
+	if oku(t, h.ExeYolu) != "gazetez v1" {
 		t.Fatal("doğrulanamayan güncelleme eski exe'yi bozmamalı")
 	}
 	if _, err := os.Stat(h.ExeYolu + ".new"); err == nil {

@@ -13,7 +13,7 @@ ilk açılışta [Kullanım Koşulları](KULLANIM_KOSULLARI.md) ile birlikte ona
 
 - Hesap, e-posta ya da telefon numarası istenmez. Kimliğin bu cihazda üretilen bir anahtar
   çiftidir ve şifrenle korunur.
-- Forum konuları, yanıtlar, genel sohbet mesajları, profilin ve kişisel site sayfaların
+- Forum konuları, yanıtlar, genel sohbet mesajları ve profilin
   **herkese açıktır**: eşlere yayılır ve onların cihazlarında da saklanır.
 - Forum konuları 5 gün, sohbet mesajları 48 saat sonra kendiliğinden silinir. Yayılmış bir
   içeriğin her eşten silineceği garanti edilemez.
@@ -45,7 +45,7 @@ her eşin cihazına kopyalanır.
 | GitHub kullanıcı adı (yalnızca doğrulama yaparsan) | Profilinde | Ağdaki herkes | Profilinde kaldıkça |
 | Forum konuları ve yanıtları | `forum.db` (senin ve eşlerin cihazları); şifresiz | Ağdaki herkes | 5 gün; moderatörler daha önce silebilir |
 | Genel sohbet mesajları | `forum.db`; imzalı ama şifresiz | Ağdaki herkes | 48 saat |
-| Kişisel site sayfaları | Senin ve eşlerin cihazları | Ağdaki herkes | Sen silene kadar |
+| Kişisel site sayfaları (eski sürümlerden) | `forum.db` (senin ve eşlerin cihazları); şifresiz | Kişisel site AND'dan kaldırıldı: bu sürüm sayfaları göstermez, göndermez ve almaz. Eski bir AND kullanan eşler ellerindeki kopyaları görmeye ve paylaşmaya devam edebilir | Bu cihazda `forum.db` silinene kadar |
 | Özel mesajlar | `dm_gecmis.bin`; kimliğinden türetilen anahtarla AES-256-GCM şifreli | Sen, alıcı ve `dm` izni verdiğin eklentiler | Son 500 mesaj; `AND_DM_GECMISI=0` ile yalnızca bellekte |
 | Gönderilen ve alınan dosyalar | Alıcının `dosyalar/` dizini | Gönderen ve alıcı | Alıcı silene kadar |
 | Yarım kalan dosya aktarımları | Alıcının `dosyalar/.yarim/` dizini (gelen parçalar; dosyanın adı, boyutu ve gönderenin Peer ID'si) | Yalnızca alıcı | Aktarım tamamlanana kadar; sürdürülmezse 14 gün sonra, AND'ın bir sonraki açılışında silinir |
@@ -102,7 +102,7 @@ cihazının güvenliği sana bağlıdır.
 
 ## 4. Ne herkese açık, ne gizli?
 
-- Forum, genel sohbet, profil ve kişisel site içerikleri Ed25519 ile **imzalanır**, ama
+- Forum, genel sohbet ve profil içerikleri Ed25519 ile **imzalanır**, ama
   **şifrelenmez**: ağdaki herkes okuyabilir ve kimin yazdığını doğrulayabilir.
 - Özel mesajlar ve dosya aktarımları iki uç arasında doğrudan, şifreli bir bağlantıyla gider.
   Açık metin yalnızca iki uçtaki AND süreçlerinde ve `dm` izni verdiğin eklentilerde bulunur.
@@ -118,7 +118,7 @@ cihazının güvenliği sana bağlıdır.
 
 ## 6. Eklentiler
 
-Eklentiler AND'dan ayrı programlardır. Her eklenti herkese açık içeriği (forum, siteler, genel
+Eklentiler AND'dan ayrı programlardır. Her eklenti herkese açık içeriği (forum, genel
 sohbet, kimliğinin açık kısmı) izinsiz okuyabilir; özel mesaj, dosya, moderasyon gibi işlemler
 için ilk açılışta senden izin ister. İzinleri **Ayarlar › Eklentiler**'den geri alabilirsin.
 Üçüncü taraf eklentilerin verileri nasıl işlediğinden o eklentilerin yazarları sorumludur.

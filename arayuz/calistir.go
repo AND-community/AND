@@ -12,6 +12,8 @@ import (
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/lucian95511/and/dil"
 )
 
 // Model, arayüz kipinde çalışabilen bir bubbletea modelidir: View'in (terminal
@@ -66,21 +68,25 @@ func Bildir(metin, durum string) tea.Cmd {
 // protokole ayrılır: os.Stdout standart hataya yönlendirilir, böylece
 // yanlışlıkla yapılan bir fmt.Print protokolü bozmaz. Standart girdi
 // kapanınca (AND kapandı) ya da model tea.Quit dönünce biter.
+//
+// Dil: AND'ın bildirdiği arayüz dili (Merhaba, DilDegisti) kendiliğinden
+// uygulanır (dil.Ayarla); dil değişince ekran yeni dilde yeniden çizilir.
 func Calistir(m Model) error {
 	cikti := os.Stdout
 	os.Stdout = os.Stderr
-	return calistir(m, os.Stdin, cikti)
+	return calistir(m, os.Stdin, cikti, true)
 }
 
 // CalistirBoru, modeli alt süreç açmadan bellek içi borular (io.Pipe)
 // üzerinden çalıştırır; mobil (Android/iOS) gibi alt süreç başlatmanın yasak
-// olduğu ortamlarda gömülü eklentiler için kullanılır.
+// olduğu ortamlarda gömülü eklentiler için kullanılır. Etkin dil AND'ınkiyle
+// ortaktır ve onu yalnızca AND değiştirir: dil değişince ekran yenilenir.
 func CalistirBoru(m Model, girdi io.Reader, cikti io.Writer) error {
-	return calistir(m, girdi, cikti)
+	return calistir(m, girdi, cikti, false)
 }
 
-func calistir(m Model, girdi io.Reader, cikti io.Writer) error {
-	s := &sarmal{m: m, yaz: &yazici{w: cikti}}
+func calistir(m Model, girdi io.Reader, cikti io.Writer, surec bool) error {
+	s := &sarmal{m: m, yaz: &yazici{w: cikti}, surec: surec}
 	p := tea.NewProgram(s, tea.WithoutRenderer(), tea.WithInput(nil),
 		tea.WithOutput(io.Discard), tea.WithoutSignalHandler())
 	go func() {
@@ -149,6 +155,9 @@ type sarmal struct {
 	yaz *yazici
 	// surum, AND'ın merhabada bildirdiği protokol sürümüdür (0: henüz yok).
 	surum int
+	// surec, eklentinin kendi sürecinde çalıştığıdır: AND'ın bildirdiği dil bu
+	// süreçte uygulanır.
+	surec bool
 }
 
 func (s *sarmal) Init() tea.Cmd {
@@ -191,6 +200,17 @@ func (s *sarmal) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	case Merhaba:
 		s.surum = m.Surum
+		if s.surec {
+			dil.Ayarla(m.Dil)
+		}
+	case DilDegisti:
+		if s.surec {
+			dil.Ayarla(m.Dil)
+		}
+		// Onay ekrandan sonra yazılır: AND onu alınca yeni ekran da gelmiştir.
+		if dil.Gecerli(m.Dil) {
+			defer s.yaz.satir(AndMesaji{Tur: TurDil, Dil: m.Dil})
+		}
 	}
 	yeni, cmd := s.m.Update(msg)
 	if m, ok := yeni.(Model); ok {

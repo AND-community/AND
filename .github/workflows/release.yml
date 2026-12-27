@@ -18,7 +18,7 @@ jobs:
       # dosyasını bu adla bulur. Adlar internal/pluginmgr/resmi.go'daki
       # ResmiAdlar listesiyle aynı olmalı: kullanıcı yalnızca o listedekileri
       # "and eklenti kur <ad>" ya da Ayarlar › Eklentiler ile kurabilir.
-      EKLENTILER: "admin:admin ozel_chat:ozel_chat DeltaX:DeltaX gazetez:gazetez site:site"
+      EKLENTILER: "admin:admin ozel_chat:ozel_chat DeltaX:DeltaX gazetez:gazetez"
     strategy:
       matrix:
         include:
@@ -259,7 +259,7 @@ jobs:
               Recommends: libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37, libgtk-3-0t64 | libgtk-3-0, libayatana-appindicator3-1 | libappindicator3-1, libnotify-bin
               Maintainer: AND Community <https://github.com/AND-community/AND>
               Description: Peer-to-peer network without a central server
-               Portable P2P forum, sites, direct messages, and sandboxed .and plugins.
+               Portable P2P forum, direct messages, and sandboxed .and plugins.
           EOF
               sed 's/^    //' > "${DEB_DIR}/DEBIAN/postinst" <<'EOF'
               #!/bin/sh

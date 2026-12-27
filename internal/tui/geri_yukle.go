@@ -6,8 +6,7 @@ package tui
 // unutulduğunda geri getirmenin tek yoludur; ama giriş ekranında bu kodu
 // girecek bir yer yoktu. Kimlik dosyası kaybolan ya da şifresini unutan
 // kullanıcı kimliğini — ve onunla birlikte kimlikten türetilen anahtarla
-// şifreli DM geçmişini, moderatörlüğünü, site sayfalarını düzenleme
-// hakkını — geri dönüşsüz kaybediyordu. Giriş ekranında ctrl+r artık
+// şifreli DM geçmişini, moderatörlüğünü — geri dönüşsüz kaybediyordu. Giriş ekranında ctrl+r artık
 // kurtarma kodunu sorar, kimliği yeniden üretir ve bir şifreyle kaydeder.
 // Şifresi unutulan eski kimlik dosyası silinmez, kenara alınır.
 //

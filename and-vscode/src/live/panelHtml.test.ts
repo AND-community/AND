@@ -129,7 +129,7 @@ test("panel: açılışta yenileme ister, CSP dışarıdan betik/stil yüklemez"
   assert.deepEqual(posted, [{ type: "refreshAll" }]);
   assert.match(html, /default-src 'none'/);
   assert.doesNotMatch(html, /<script src=|<link /);
-  for (const id of ["connBadge", "refreshBtn", "identityBody", "peersBody", "chatList", "chatInput", "chatSend", "dmNewPeer", "dmNewBtn", "dmConvs", "dmCount", "dmHead", "dmInput", "dmSend", "forumKategori", "forumYeniBtn", "forumKonular", "forumEski", "forumSag", "viewPostBtn", "siteNewBtn", "siteBody", "fileSendBtn", "consentBody", "receivedFilesBody", "themeName"]) {
+  for (const id of ["connBadge", "refreshBtn", "identityBody", "peersBody", "chatList", "chatInput", "chatSend", "dmNewPeer", "dmNewBtn", "dmConvs", "dmCount", "dmHead", "dmInput", "dmSend", "forumKategori", "forumYeniBtn", "forumKonular", "forumEski", "forumSag", "viewPostBtn", "fileSendBtn", "consentBody", "receivedFilesBody", "themeName"]) {
     assert.ok(html.includes(`id="${id}"`), `${id} eksik`);
   }
 });
@@ -178,26 +178,6 @@ test("panel: eş sayacı ve alıcı önerileri", () => {
   assert.ok(els.peerIdsList.innerHTML.includes('value="p2"'));
   send({ type: "peers", data: [] });
   assert.equal(els.peerCount.textContent, "", "eş yokken sayaç gizlenmeli");
-});
-
-test("panel: site listesi kaçırılır, sınırda Yeni sayfa kapanır", () => {
-  const { els, posted, send } = boot();
-  send({ type: "sitePages", data: { max: 20, maxBody: 8000, pages: [{ slug: "hakkimda", title: 'B "t" <b>', updated_at: "2026-10-18T10:00:00Z", bytes: 12, preview: "ö" }] } });
-  const h = els.siteBody.innerHTML;
-  assert.ok(h.includes("B &quot;t&quot; &lt;b&gt;"));
-  assert.equal(els.siteCount.textContent, "1/20");
-  for (const attr of ["data-site-open", "data-site-code", "data-site-delete"]) {
-    assert.ok(h.includes(`${attr}="hakkimda"`), `${attr} eksik`);
-  }
-  const page = (slug: string) => ({ slug, title: slug, updated_at: "x", bytes: 1, preview: "" });
-  send({ type: "sitePages", data: { max: 2, maxBody: 8000, pages: [page("a"), page("b")] } });
-  assert.equal(els.siteNewBtn.disabled, true);
-  send({ type: "siteUnavailable", message: "404 <x>" });
-  assert.ok(els.siteBody.innerHTML.includes("404 &lt;x&gt;"));
-  posted.length = 0;
-  els.siteNewBtn.click();
-  els.siteRefreshBtn.click();
-  assert.deepEqual(posted, [{ type: "siteNew" }, { type: "siteRefresh" }]);
 });
 
 test("panel: sohbet geçmişi canlı akışla birleşir, yinelenmez, sıralanır", () => {
@@ -528,11 +508,10 @@ test("panel forum: profil kaçırılır; moderatöre yasak formu, kendine ve üy
       link: "https://ornek.dev",
       github_user: "ali",
       ban: { permanent: true, reason: "spam" },
-      site_pages: [{ slug: "cv", title: "Özgeçmiş", body: "", updated_at: "2026-11-02T10:00:00Z" }],
     },
   });
   const sag = els.forumSag.innerHTML;
-  for (const parca of ["&lt;ali&gt;", "Moderatör", "2 konu", "5 yanıt", "meşgul", "merhaba", "https://ornek.dev", "ali", "Özgeçmiş", "/cv", "spam", "Konuya dön"]) {
+  for (const parca of ["&lt;ali&gt;", "Moderatör", "2 konu", "5 yanıt", "meşgul", "merhaba", "https://ornek.dev", "ali", "spam", "Konuya dön"]) {
     assert.ok(sag.includes(parca), `${parca} yok: ${sag}`);
   }
   assert.ok(!sag.includes("<ali>"));
@@ -650,13 +629,12 @@ test("panel: her dilde HTML, betik çıktısı, kategori ve tema adları çevril
       const yeniKonu = els.forumSag.innerHTML;
       send({
         type: "profile",
-        data: { key: "z1", name: "z", role: "moderator", post_count: 1, reply_count: 3, first_seen: "2026-11-01T10:00:00Z", tags: ["Yapay Zeka"], ban: { expires_at: "2026-12-01T10:00:00Z", reason: "r" }, site_pages: [{ slug: "s", title: "S" }] },
+        data: { key: "z1", name: "z", role: "moderator", post_count: 1, reply_count: 3, first_seen: "2026-11-01T10:00:00Z", tags: ["Yapay Zeka"], ban: { expires_at: "2026-12-01T10:00:00Z", reason: "r" } },
       });
       const profil = els.forumSag.innerHTML;
       send({ type: "postGone", id: "x", ac: true });
       const gitti = els.forumSag.innerHTML;
       send({ type: "theme", data: { themeName: "Gece Moru" } });
-      send({ type: "sitePages", data: { max: 20, maxBody: 8000, pages: [] } });
       send({ type: "dmData", data: { konusmalar: [], gecmisYok: true } });
       const cikti = [
         els.connBadge.textContent,
@@ -667,7 +645,6 @@ test("panel: her dilde HTML, betik çıktısı, kategori ve tema adları çevril
         profil,
         gitti,
         els.themeName.textContent,
-        els.siteBody.innerHTML,
         els.dmLede.textContent,
       ].join("\n");
       assert.deepEqual(kalintilar(kod, gorunenMetin(cikti)), [], `${kod}: betik çıktısında çevrilmemiş metin`);

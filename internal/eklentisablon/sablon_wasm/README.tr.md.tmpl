@@ -12,3 +12,7 @@ and eklenti paketle .
 ```
 
 Oluşan `[[.Ad]].and` dosyasını **Ayarlar › Eklentiler** bölümünden yükleyebilir, Windows'ta çift tıklayabilir ya da Android'de açabilirsiniz.
+
+## Diller
+
+Koddaki Türkçe metin anahtardır; İngilizce, Almanca, İspanyolca, Fransızca ve Rusça karşılıkları `ceviri.json`'dadır, eksikleri `go test ./...` söyler. Kullanıcı eklenti açıkken AND'ın dilini değiştirirse AND `DilDegisti`'yi çağırır ve ekran yeni dilde çizilir. AND'ın listelerindeki ad ve açıklama `plugin.json`'daki `translations`'tan gelir.

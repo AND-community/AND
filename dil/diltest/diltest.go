@@ -23,7 +23,7 @@
 // Eksik kayıtların iskeleti DIL_ISKELET ortam değişkeniyle verilen dosyaya
 // yazılır:
 //
-//	DIL_ISKELET=eksik.json go test ./Eklentiler/site -run Ceviri
+//	DIL_ISKELET=eksik.json go test ./Eklentiler/gazetez/eklenti -run Ceviri
 package diltest
 
 import (

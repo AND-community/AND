@@ -66,34 +66,6 @@ func (m *mockForum) GetPost(id string) (*PostDetail, error) {
 }
 func (m *mockForum) CreateReply(_ context.Context, _, _ string) error { return nil }
 
-type publishedSitePage struct {
-	slug, title, body string
-}
-
-type mockSite struct {
-	pages       []SitePageInfo
-	published   []publishedSitePage
-	publishErr  error
-	deletedSlug []string
-	deleteErr   error
-}
-
-func (m *mockSite) MyPages() ([]SitePageInfo, error) { return m.pages, nil }
-func (m *mockSite) PublishPage(_ context.Context, slug, title, body string) error {
-	if m.publishErr != nil {
-		return m.publishErr
-	}
-	m.published = append(m.published, publishedSitePage{slug: slug, title: title, body: body})
-	return nil
-}
-func (m *mockSite) DeletePage(_ context.Context, slug string) error {
-	if m.deleteErr != nil {
-		return m.deleteErr
-	}
-	m.deletedSlug = append(m.deletedSlug, slug)
-	return nil
-}
-
 type mockModeration struct {
 	bans      []BanEntryInfo
 	unbanned  []string
@@ -200,7 +172,7 @@ func startTestServer(t *testing.T, id IdentityBackend, f ForumBackend, dm DMBack
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	srv := NewServer(id, f, nil, dm, nil, nil, nil, "", nil)
+	srv := NewServer(id, f, dm, nil, nil, nil, "", nil)
 	addr, token, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatalf("server start: %v", err)
@@ -319,184 +291,31 @@ func TestCreatePost_RateLimited(t *testing.T) {
 	}
 }
 
-// ─── Site endpoints (Eklentiler/site eklentisi) ───────────────────────────────
-//
-// Her uç nokta ÖRTÜK olarak çağıranın kendi kimliğine sınırlıdır (bkz.
-// SiteBackend'in doc yorumu) — forum'un getAllPosts/postDeletePost'unun
-// aksine burada rol denetimi YOKTUR: kendi sayfalarını yönetmek, foruma
-// gönderi atmaktan daha fazla yetki gerektirmez.
-
-func startTestServerWithSite(t *testing.T, site SiteBackend) *Client {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	srv := NewServer(&mockID{}, &mockForum{}, site, nil, nil, nil, nil, "", nil)
-	addr, token, err := srv.Start(ctx)
-	if err != nil {
-		t.Fatalf("server start: %v", err)
-	}
-	t.Setenv("AND_API_ADDR", addr)
-	t.Setenv("AND_API_TOKEN", token)
-	c, err := NewClientFromEnv()
-	if err != nil {
-		t.Fatalf("client: %v", err)
-	}
-	return c
-}
-
-func TestSitePages_ReturnsOwnPages(t *testing.T) {
-	s := &mockSite{pages: []SitePageInfo{{Slug: "home", Title: "Ana Sayfa", Body: "merhaba"}}}
-	c := startTestServerWithSite(t, s)
-
-	pages, err := c.SitePages()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(pages) != 1 || pages[0].Slug != "home" || pages[0].Title != "Ana Sayfa" {
-		t.Fatalf("unexpected pages: %+v", pages)
-	}
-}
-
-func TestSitePages_EmptyIsEmptyArrayNotNull(t *testing.T) {
-	c := startTestServerWithSite(t, &mockSite{})
-	pages, err := c.SitePages()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pages == nil || len(pages) != 0 {
-		t.Fatalf("expected empty (non-nil) slice, got %+v", pages)
-	}
-}
-
-func TestSitePages_NilBackend(t *testing.T) {
-	c := startTestServer(t, &mockID{}, &mockForum{}, nil)
-	if _, err := c.SitePages(); err == nil {
-		t.Fatal("expected error with nil site backend")
-	}
-}
-
-func TestPublishSitePage_Success(t *testing.T) {
-	s := &mockSite{}
-	c := startTestServerWithSite(t, s)
-
-	if err := c.PublishSitePage("home", "Başlık", "gövde"); err != nil {
-		t.Fatal(err)
-	}
-	if len(s.published) != 1 {
-		t.Fatalf("expected 1 published page, got %d", len(s.published))
-	}
-	p := s.published[0]
-	if p.slug != "home" || p.title != "Başlık" || p.body != "gövde" {
-		t.Errorf("unexpected publish: %+v", p)
-	}
-}
-
-func TestPublishSitePage_EmptySlugRejected(t *testing.T) {
-	s := &mockSite{}
-	c := startTestServerWithSite(t, s)
-
-	if err := c.PublishSitePage("", "t", "b"); err == nil {
-		t.Fatal("expected 400 for empty slug")
-	}
-	if len(s.published) != 0 {
-		t.Fatal("backend should never be called for a rejected request")
-	}
-}
-
-func TestPublishSitePage_BackendErrorSurfaces(t *testing.T) {
-	s := &mockSite{publishErr: errors.New("en fazla 20 sayfan olabilir")}
-	c := startTestServerWithSite(t, s)
-
-	if err := c.PublishSitePage("home", "t", "b"); err == nil {
-		t.Fatal("expected error from backend")
-	}
-}
-
-func TestPublishSitePage_NilBackend(t *testing.T) {
-	c := startTestServer(t, &mockID{}, &mockForum{}, nil)
-	if err := c.PublishSitePage("home", "t", "b"); err == nil {
-		t.Fatal("expected error with nil site backend")
-	}
-}
-
-func TestPublishSitePage_RateLimited(t *testing.T) {
-	s := &mockSite{}
-	c := startTestServerWithSite(t, s)
+// TestRateLimit_ForumVeSohbetButcesiAyri, sınırlayıcıların KASITLI OLARAK AYRI
+// örnekler olduğunu doğrular (bkz. Server struct'ındaki doc yorumu):
+// hatalı/kötü niyetli bir eklentinin forum/post'u kötüye kullanıp KENDİ
+// bütçesini tüketmesi, İLGİSİZ chat/send uç noktasını hiç etkilememelidir —
+// startTestServerWithChat AYNI Server örneğinde hem bir mockForum hem sohbet
+// backend'i barındırdığından bu ikisi arasındaki izolasyonu gerçek HTTP
+// katmanı üzerinden kanıtlar.
+func TestRateLimit_ForumVeSohbetButcesiAyri(t *testing.T) {
+	chat := &mockChat{}
+	c := startTestServerWithChat(t, chat)
 
 	for i := 0; i < contentActionLimit; i++ {
-		if err := c.PublishSitePage("home", "t", "b"); err != nil {
-			t.Fatalf("istek %d sınır içinde olmalıydı ama reddedildi: %v", i+1, err)
-		}
-	}
-	if err := c.PublishSitePage("home", "t", "b"); err == nil {
-		t.Fatal("sınır aşıldıktan sonraki istek reddedilmeliydi")
-	}
-}
-
-// TestSiteRateLimit_DoesNotShareBudgetWithForum, forumLimiter/siteLimiter'ın
-// KASITLI OLARAK AYRI örnekler olduğunu doğrular (bkz. Server struct'ındaki
-// doc yorumu): hatalı/kötü niyetli bir eklentinin site/publish'i kötüye
-// kullanıp KENDİ bütçesini tüketmesi, İLGİSİZ forum/post uç noktasını hiç
-// etkilememelidir — startTestServerWithSite AYNI Server örneğinde hem bir
-// mockForum hem site backend'i barındırdığından bu ikisi arasındaki
-// izolasyonu gerçek HTTP katmanı üzerinden kanıtlar.
-func TestSiteRateLimit_DoesNotShareBudgetWithForum(t *testing.T) {
-	s := &mockSite{}
-	c := startTestServerWithSite(t, s)
-
-	for i := 0; i < contentActionLimit; i++ {
-		if err := c.PublishSitePage("home", "t", "b"); err != nil {
+		if err := c.CreatePost("genel", "başlık", "gövde"); err != nil {
 			t.Fatalf("kurulum: istek %d başarılı olmalıydı: %v", i+1, err)
 		}
 	}
-	if err := c.PublishSitePage("home", "t", "b"); err == nil {
-		t.Fatal("kurulum: site bütçesi burada tükenmiş olmalıydı")
+	if err := c.CreatePost("genel", "başlık", "gövde"); err == nil {
+		t.Fatal("kurulum: forum bütçesi burada tükenmiş olmalıydı")
 	}
 
-	// site/publish'in bütçesi tükendi — forum/post AYRI bir bütçeye sahip
-	// olduğundan hâlâ çalışmalı.
-	if err := c.CreatePost("genel", "başlık", "gövde"); err != nil {
-		t.Fatalf("forum/post, site'ın hız sınırından ETKİLENMEMELİYDİ, ama hata verdi: %v", err)
+	if err := c.SendChat("selam"); err != nil {
+		t.Fatalf("chat/send, forumun hız sınırından ETKİLENMEMELİYDİ, ama hata verdi: %v", err)
 	}
-}
-
-func TestDeleteSitePage_Success(t *testing.T) {
-	s := &mockSite{}
-	c := startTestServerWithSite(t, s)
-
-	if err := c.DeleteSitePage("home"); err != nil {
-		t.Fatal(err)
-	}
-	if len(s.deletedSlug) != 1 || s.deletedSlug[0] != "home" {
-		t.Fatalf("unexpected delete calls: %+v", s.deletedSlug)
-	}
-}
-
-func TestDeleteSitePage_EmptySlugRejected(t *testing.T) {
-	s := &mockSite{}
-	c := startTestServerWithSite(t, s)
-
-	if err := c.DeleteSitePage(""); err == nil {
-		t.Fatal("expected 400 for empty slug")
-	}
-	if len(s.deletedSlug) != 0 {
-		t.Fatal("backend should never be called for a rejected request")
-	}
-}
-
-func TestDeleteSitePage_BackendErrorSurfaces(t *testing.T) {
-	s := &mockSite{deleteErr: errors.New("böyle bir sayfa yok")}
-	c := startTestServerWithSite(t, s)
-
-	if err := c.DeleteSitePage("home"); err == nil {
-		t.Fatal("expected error from backend")
-	}
-}
-
-func TestDeleteSitePage_NilBackend(t *testing.T) {
-	c := startTestServer(t, &mockID{}, &mockForum{}, nil)
-	if err := c.DeleteSitePage("home"); err == nil {
-		t.Fatal("expected error with nil site backend")
+	if len(chat.sent) != 1 {
+		t.Fatalf("sohbet mesajı backend'e ulaşmalıydı: %+v", chat.sent)
 	}
 }
 
@@ -864,7 +683,7 @@ func startTestServerWithMod(t *testing.T, id IdentityBackend, mb ModerationBacke
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(id, &mockForum{}, nil, nil, nil, nil, mb, "", nil)
+	srv := NewServer(id, &mockForum{}, nil, nil, nil, mb, "", nil)
 	addr, token, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatalf("server start: %v", err)
@@ -882,7 +701,7 @@ func startTestServerWithFile(t *testing.T, id IdentityBackend, f ForumBackend, d
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(id, f, nil, dm, file, nil, nil, "", nil)
+	srv := NewServer(id, f, dm, file, nil, nil, "", nil)
 	addr, token, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatalf("server start: %v", err)
@@ -1171,7 +990,7 @@ func TestGetPeers_WithPeers(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(id, &mockForum{}, nil, nil, nil, nil, nil, "", nil)
+	srv := NewServer(id, &mockForum{}, nil, nil, nil, nil, "", nil)
 	addr, token, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatalf("server start: %v", err)
@@ -1268,7 +1087,7 @@ func startTestServerWithChat(t *testing.T, chat ChatBackend) *Client {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(&mockID{name: "ali"}, &mockForum{}, nil, nil, nil, chat, nil, "", nil)
+	srv := NewServer(&mockID{name: "ali"}, &mockForum{}, nil, nil, chat, nil, "", nil)
 	addr, token, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatalf("server start: %v", err)
@@ -1419,7 +1238,7 @@ func TestGetTheme_LegacyDefaultMigrated(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(id, &mockForum{}, nil, nil, nil, nil, nil, dataDir, nil)
+	srv := NewServer(id, &mockForum{}, nil, nil, nil, nil, dataDir, nil)
 	addr, token, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatalf("server start: %v", err)
@@ -1454,7 +1273,7 @@ func TestGetTheme_ReadsPersistedFile(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(id, &mockForum{}, nil, nil, nil, nil, nil, dataDir, nil)
+	srv := NewServer(id, &mockForum{}, nil, nil, nil, nil, dataDir, nil)
 	addr, token, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatalf("server start: %v", err)
@@ -1481,7 +1300,7 @@ func TestSetTheme_ForwardsToChannel(t *testing.T) {
 	t.Cleanup(cancel)
 
 	themeCh := make(chan ThemeReq, 1)
-	srv := NewServer(id, &mockForum{}, nil, nil, nil, nil, nil, "", themeCh)
+	srv := NewServer(id, &mockForum{}, nil, nil, nil, nil, "", themeCh)
 	addr, token, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatalf("server start: %v", err)
@@ -1599,7 +1418,7 @@ func (m *yasaklayanMod) Ban(_ context.Context, authorKey string, d time.Duration
 type eskiMod struct{ ModerationBackend }
 
 func TestModBan_RouteModerasyonIzniIster(t *testing.T) {
-	s := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, "", nil)
+	s := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, "", nil)
 	for _, r := range s.routeTable() {
 		if r.pattern == "/api/v1/mod/ban" {
 			if r.izin != IzinModerasyon {
@@ -1728,7 +1547,7 @@ func hamIstek(t *testing.T, yontem, yol string) int {
 }
 
 func TestForumEklentisiUclari_Izinler(t *testing.T) {
-	s := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, "", nil)
+	s := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, "", nil)
 	beklenen := map[string]string{
 		"/api/v1/forum/posts":      IzinTemel,
 		"/api/v1/forum/changes":    IzinTemel,

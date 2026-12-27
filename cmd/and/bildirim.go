@@ -14,6 +14,7 @@ import (
 	"github.com/lucian95511/and/internal/masaustu"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/pluginapi"
+	"github.com/lucian95511/and/pluginui"
 	"github.com/lucian95511/and/protokol"
 )
 
@@ -40,21 +41,9 @@ func bildirimLogosuHazirla(dir string) string {
 // bildirimAdapter, bildirim.Merkez'i pluginapi.NotificationBackend arayüzüne
 // bağlar ve eklenti adlarını görünen etiketlerine çevirir.
 type bildirimAdapter struct {
-	merkez    *bildirim.Merkez
-	etiketler map[string]string
-	izinli    func(string) bool
-}
-
-func eklentiEtiketleri(plugins []pluginmgr.Plugin) map[string]string {
-	m := make(map[string]string, len(plugins))
-	for _, p := range plugins {
-		etiket := p.Label()
-		if etiket == "" {
-			etiket = p.Name()
-		}
-		m[p.Name()] = etiket
-	}
-	return m
+	merkez     *bildirim.Merkez
+	eklentiler []pluginmgr.Plugin
+	izinli     func(string) bool
 }
 
 func (a *bildirimAdapter) kaynakEtiketi(kaynak string) string {
@@ -64,8 +53,10 @@ func (a *bildirimAdapter) kaynakEtiketi(kaynak string) string {
 	if kaynak == bildirim.KaynakForum {
 		return dil.T("Forum")
 	}
-	if e := a.etiketler[kaynak]; e != "" {
-		return dil.T(e)
+	for _, p := range a.eklentiler {
+		if p.Name() == kaynak {
+			return pluginui.Safe(p.Manifest.GorunenAd())
+		}
 	}
 	return kaynak
 }

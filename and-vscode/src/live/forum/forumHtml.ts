@@ -272,10 +272,6 @@ export function forumBetigi(j: (kaynak: string) => string): string {
     if (p.link) baglar.push(esc(p.link));
     if (p.github_user) baglar.push('GitHub: ' + esc(p.github_user));
     if (baglar.length) html += '<p class="muted">' + baglar.join('<br>') + '</p>';
-    if (p.site_pages && p.site_pages.length) {
-      html += '<h3>' + esc(${j("Site sayfaları")}) + '</h3><ul class="list">' + p.site_pages.map(s =>
-        '<li><div class="grow"><strong>' + esc(s.title || s.slug) + '</strong> <span class="mono muted">/' + esc(s.slug) + '</span></div></li>').join('') + '</ul>';
-    }
     const yasaklanabilir = isModerator && !kendimMi(p.key);
     if (yasaklanabilir) {
       const sureler = [['3600', ${j("1 saat")}], ['86400', ${j("1 gün")}], ['604800', ${j("7 gün")}], ['2592000', ${j("30 gün")}], ['kalici', ${j("Kalıcı")}]];

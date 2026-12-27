@@ -16,19 +16,8 @@ import { PencereLideri } from "./live/lider";
 import { LiveConnection } from "./live/liveConnection";
 import { isLivePanelVisible, redrawLivePanel } from "./live/livePanel";
 import { FileConsentReq } from "./live/liveTypes";
-import { registerSiteCommands } from "./live/site/siteCommands";
-import { SiteEditorStatus } from "./live/site/siteEditorStatus";
-import { SITE_EDIT_SCHEME, SiteFileSystem } from "./live/site/siteFileSystem";
 import { redrawLogPanels } from "./logPanel";
 
-/**
- * Açık bir site sayfası editörü varken sayfaların AND'dan yeniden okunma
- * aralığı — sayfa başka bir istemciden (ör. AND TUI) değiştirilirse, VS Code
- * değişmemiş editörü yenilesin, kaydedilmemiş olanda ise kaydederken
- * "dosya daha yeni" çakışmasını gösterebilsin. Yerel pipe üzerinden tek bir
- * hafif istek; hiçbir site editörü açık değilse hiç yapılmaz.
- */
-const SITE_POLL_MS = 15_000;
 /** Okunmamış DM rozetinin AND'dan yeniden okunma aralığı (Özel Chat'te okunanlar da yansısın). */
 const ROZET_POLL_MS = 60_000;
 import { findProjectForFolder } from "./projectLocator";
@@ -46,7 +35,6 @@ export class DeltaXExtension {
   readonly liveStatusBar: vscode.StatusBarItem;
   readonly backgroundSync: BackgroundSync;
   readonly deltaxSync: DeltaXSyncService;
-  readonly siteFs: SiteFileSystem;
   readonly dm = new DmMerkezi();
   private readonly dmChangedEmitter = new vscode.EventEmitter<void>();
   /** DM'ler değişti (yeni mesaj geldi, gönderildi ya da okundu işaretlendi). */
@@ -79,7 +67,6 @@ export class DeltaXExtension {
       () => this.repo?.proje.id,
       () => this.deltaxSync.bekleyenDavetler().length
     );
-    this.siteFs = new SiteFileSystem(this.liveConnection);
     this.liveStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
     this.liveStatusBar.command = "and.openLivePanel";
   }
@@ -99,16 +86,12 @@ export class DeltaXExtension {
         this.dmQueue = this.dmQueue.then(() => this.onDMBatch(batch)).catch(() => undefined);
       }),
       this.backgroundSync.onFileMsg((msg) => void this.deltaxSync.handleFile(msg)),
-      this.backgroundSync.onConsentReq((req) => void this.onConsentReceived(req)),
-      vscode.workspace.registerFileSystemProvider(SITE_EDIT_SCHEME, this.siteFs, { isCaseSensitive: true }),
-      this.siteFs,
-      new SiteEditorStatus()
+      this.backgroundSync.onConsentReq((req) => void this.onConsentReceived(req))
     );
 
     registerCommands(this.context, this);
     registerEditorActions(this.context, this.liveConnection);
     registerGroupActions(this.context, this);
-    registerSiteCommands(this.context, this.liveConnection, this.siteFs);
 
     this.context.subscriptions.push(
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.attachCurrentWorkspace()),
@@ -131,8 +114,6 @@ export class DeltaXExtension {
       this.liveConnection.onDidChangeConnection((connected) => {
         this.updateLiveStatusBar(connected);
         if (connected) {
-          // Bağlantı yokken başka bir istemciden (ör. AND TUI) değişen sayfalar, açık site editörlerine bildirilsin.
-          void this.siteFs.listPages(true).catch(() => undefined);
           void this.refreshUnreadDM();
         }
       }),
@@ -145,14 +126,6 @@ export class DeltaXExtension {
     );
     const unreadPoll = setInterval(() => void this.refreshUnreadDM(), ROZET_POLL_MS);
     this.context.subscriptions.push(new vscode.Disposable(() => clearInterval(unreadPoll)));
-
-    const sitePoll = setInterval(() => {
-      const siteDocOpen = vscode.workspace.textDocuments.some((d) => d.uri.scheme === SITE_EDIT_SCHEME);
-      if (siteDocOpen && this.liveConnection.isConnected()) {
-        void this.siteFs.listPages(true).catch(() => undefined);
-      }
-    }, SITE_POLL_MS);
-    this.context.subscriptions.push(new vscode.Disposable(() => clearInterval(sitePoll)));
 
     this.dilDosyasiniIzle();
     this.attachCurrentWorkspace();

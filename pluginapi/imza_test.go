@@ -18,7 +18,7 @@ func imzaSunucusu(t *testing.T, dataDir string, imzalayan bool) (srv *Server, ad
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv = NewServer(&mockID{name: "ben", peerID: "12D3KooWBen", pubKeyHex: hex.EncodeToString(pub)}, &mockForum{}, nil, nil, nil, nil, nil, dataDir, nil)
+	srv = NewServer(&mockID{name: "ben", peerID: "12D3KooWBen", pubKeyHex: hex.EncodeToString(pub)}, &mockForum{}, nil, nil, nil, nil, dataDir, nil)
 	if imzalayan {
 		srv.ImzalayiciAyarla(func(b []byte) []byte { return ed25519.Sign(priv, b) })
 	}

@@ -45,10 +45,10 @@ func TestBildirimAPI(t *testing.T) {
 			},
 			{
 				Manifest: pluginapi.Manifest{
-					Name:        "site",
-					Label:       "Kişisel site",
+					Name:        "gazetez",
+					Label:       "Gazetez paylaşımları",
 					Category:    pluginapi.KategoriIcerik,
-					Permissions: []string{pluginapi.IzinSite},
+					Permissions: []string{pluginapi.IzinForum},
 				},
 				Enabled: true,
 			},

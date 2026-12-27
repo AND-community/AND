@@ -21,8 +21,6 @@ import (
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/internal/moderation"
 	"github.com/lucian95511/and/internal/network"
-	"github.com/lucian95511/and/internal/site"
-	"github.com/lucian95511/and/internal/storage"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 )
@@ -172,7 +170,7 @@ func TestForumModel_BanKey_NoopWhenCannotBan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fm := newForumModel(context.Background(), nil, id, nil, nil, t.TempDir(), nil, nil)
+	fm := newForumModel(context.Background(), nil, id, nil, t.TempDir(), nil, nil)
 	fm.ekran = fEkProfil
 	fm.profilKey = "someone"
 	fm.profilAd = "Someone"
@@ -191,7 +189,7 @@ func TestForumModel_BanKey_OpensConfirmWhenCanBan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fm := newForumModel(context.Background(), nil, id, nil, nil, t.TempDir(), nil, nil)
+	fm := newForumModel(context.Background(), nil, id, nil, t.TempDir(), nil, nil)
 	fm.ekran = fEkProfil
 	fm.profilKey = "someone"
 	fm.profilAd = "Someone"
@@ -210,7 +208,7 @@ func TestForumModel_BanConfirm_EmptyReasonRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fm := newForumModel(context.Background(), nil, id, nil, nil, t.TempDir(), nil, nil)
+	fm := newForumModel(context.Background(), nil, id, nil, t.TempDir(), nil, nil)
 	fm.ekran = fEkProfil
 	fm.profilKey = "someone"
 	fm.profilCanBan = true
@@ -509,7 +507,7 @@ func TestProfilMetni_ShowsBanStatusForBannedAuthor(t *testing.T) {
 		t.Fatalf("IssueBanFor: %v", err)
 	}
 
-	out := profilMetni(80, nil, nil, nil, nil, mod, targetKeyHex)
+	out := profilMetni(80, nil, nil, nil, mod, targetKeyHex)
 	if !strings.Contains(out, "⛔ Banlı") {
 		t.Fatalf("banlı bir yazarın profilinde ban durumu gösterilmeliydi, got:\n%s", out)
 	}
@@ -535,7 +533,7 @@ func TestProfilMetni_NoBanStatusForUnbannedAuthor(t *testing.T) {
 		t.Fatalf("GenerateKey: %v", err)
 	}
 
-	out := profilMetni(80, nil, nil, nil, nil, mod, hex.EncodeToString(otherPub))
+	out := profilMetni(80, nil, nil, nil, mod, hex.EncodeToString(otherPub))
 	if strings.Contains(out, "⛔ Banlı") {
 		t.Fatalf("banlanmamış bir yazarın profilinde ban durumu gösterilmemeliydi, got:\n%s", out)
 	}
@@ -546,50 +544,8 @@ func TestProfilMetni_NilModeratorDoesNotPanicOrShowBan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateKey: %v", err)
 	}
-	out := profilMetni(80, nil, nil, nil, nil, nil, hex.EncodeToString(pub))
+	out := profilMetni(80, nil, nil, nil, nil, hex.EncodeToString(pub))
 	if strings.Contains(out, "⛔ Banlı") {
 		t.Fatal("mod nil'ken ban durumu gösterilmemeliydi")
 	}
-}
-
-// ─── profilMetni: kişisel site sayfaları bölümü ────────────────────────────────
-//
-// Sitenin KENDİSİ (oluşturma/düzenleme) artık Eklentiler/site eklentisinde —
-// bkz. o eklentinin README'si; burada yalnızca profilMetni'nin başka bir
-// yazarın YAYINLANMIŞ sayfalarını salt okunur gömme davranışı test edilir.
-
-// TestProfilMetni_ShowsAuthorSitePages, bir yazarın profil metninde kendi
-// site sayfalarının (başlık + tam gövde, sanitize edilmiş) göründüğünü
-// doğrular — bkz. forum.go'nun profilMetni'sine eklenen "Site" bölümü.
-func TestProfilMetni_ShowsAuthorSitePages(t *testing.T) {
-	id, err := stdcrypto.GenerateIdentity()
-	if err != nil {
-		t.Fatalf("GenerateIdentity: %v", err)
-	}
-	db, err := storage.Open(filepath.Join(t.TempDir(), "forum.db"))
-	if err != nil {
-		t.Fatalf("storage.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	ss, err := site.New(id, nil, db)
-	if err != nil {
-		t.Fatalf("site.New: %v", err)
-	}
-	if err := ss.PublishPage(context.Background(), "home", "Ana Sayfa Başlığım", "burada kendimden bahsediyorum"); err != nil {
-		t.Fatalf("PublishPage: %v", err)
-	}
-
-	myKey := hex.EncodeToString(id.PublicKey())
-	out := profilMetni(80, nil, nil, nil, ss, nil, myKey)
-	if !strings.Contains(out, "Ana Sayfa Başlığım") || !strings.Contains(out, "burada kendimden bahsediyorum") {
-		t.Fatalf("profil metni yazarın site sayfasını içermeliydi:\n%s", out)
-	}
-}
-
-func TestProfilMetni_NilSiteStoreNoPanic(t *testing.T) {
-	pub, _, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatalf("GenerateKey: %v", err)
-	}
-	_ = profilMetni(80, nil, nil, nil, nil, nil, hex.EncodeToString(pub))
 }

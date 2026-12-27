@@ -22,7 +22,6 @@ Instagram: **[@andcomunity.en](https://www.instagram.com/andcomunity.en/)** · [
 - [Usage](#usage)
 - [Moderation](#moderation)
 - [Plugin system](#plugin-system)
-- [Ecosystem](#ecosystem)
 - [Configuration](#configuration)
 - [Contributing](#contributing)
 - [Security](#security)
@@ -49,14 +48,13 @@ A user's identity is an Ed25519 key pair derived from 128 bits of entropy (the e
 | Ed25519-signed content | Every topic, reply and moderation decision is signed |
 | Local SQLite store | WAL mode for high concurrency, schema versioning |
 | Forum categories | Python, Rust, Go, Cybersecurity, Artificial Intelligence and more (34 in total) |
-| Personal site | Every user can build a personal "site" of independent pages addressed by slug — signed, spread over GossipSub and synced retroactively (edited pages included) |
 | Private messages | Direct P2P messages over a libp2p stream (`/and/dm/1.1.0`; older versions `/and/dm/1.0.0`) |
 | File transfer | Resumable chunked transfer (`/and/file/2.0.0`) with a consent dialog |
 | Moderation | Flexible bans (1 hour to permanent) and unbans, delegable and revocable moderator certificates, an Admin Panel plugin and an audit history |
-| Dynamic plugins | Standalone programs with their own permissions plus sandboxed `.and` (WebAssembly/WASI) bundles; the official plugins are optional and installed with one click in Settings › Plugins or with `and plugin install <name>` (`admin`, `DeltaX`, `gazetez`, `ozel_chat`, `site`); others install from the Showcase or via `and plugin install` (folder, archive or https address) — see [PLUGINS.md](PLUGINS.md) |
+| Dynamic plugins | Standalone programs with their own permissions plus sandboxed `.and` (WebAssembly/WASI) bundles; the official plugins are optional and installed with one click in Settings › Plugins or with `and plugin install <name>` (`admin`, `DeltaX`, `gazetez`, `ozel_chat`); others install from the Showcase or via `and plugin install` (folder, archive or https address) — see [PLUGINS.md](PLUGINS.md) |
 | Automatic updates | Official release builds update themselves in the background from GitHub Releases, together with the official plugins you installed, only if the release's signature is valid (`and update` updates official plugins too); builds made from source never replace themselves. AND checks 30 seconds after it starts and then every 6 hours (15 minutes after a failed attempt; a download is abandoned only after 60 seconds without data). The new version starts when AND fully quits: in the desktop app closing the window only hides it in the tray, so use **Restart now** in the update banner or Quit |
 | Desktop interface | The default: AND opens in its own window (WebView2 + system tray on Windows, CGo-free GTK3/WebKit2GTK + embedded PTY + optional AppIndicator3 tray on Linux, `AND.app` / Chromium `--app` on macOS), draws plugins that support it with its own components, and includes an enhanced notification center — see [Desktop interface](#desktop-interface) |
-| Terminal interface | Full-screen TUI built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) (`and --terminal`); AND, its plugins and the AND Search Engine share one design system (`ui`) |
+| Terminal interface | Full-screen TUI built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) (`and --terminal`); AND and its plugins share one design system (`ui`) |
 | Themes | 10 built-in themes (Classic, Turquoise, Night Purple, Amber, Forest, Rose, Ocean, Sunset, Lavender, Mono), a custom accent colour in the desktop interface, plus theme plugins; the chosen theme also applies to plugins and the VS Code panel |
 | Interface languages | Turkish (default), English, German, Spanish, French, Russian; switch instantly in Settings → Language or with `ctrl+l` on the login screen — see [Interface language](#interface-language) |
 | Sign in with AND | Websites can add a "Sign up with AND" button: sign-in without email or password, with a separate identity for every site and only with your approval — see [Sign in with AND](#sign-in-with-and) |
@@ -74,7 +72,7 @@ cmd/
 Eklentiler/         — plugins ("eklentiler" is Turkish for "plugins")
   admin/            — Admin Panel plugin (standalone binary)
   ozel_chat/        — private messaging + file transfer plugin
-  site/             — personal site creation/editing plugin
+  gazetez/          — a daily digital newspaper written by its readers
   ornek/            — an example plugin that uses most of the API ("örnek" means "example")
   DeltaX/           — separate repository; clone it here to build it (see Building from source)
 
@@ -83,7 +81,7 @@ pluginapi/          — PUBLIC plugin SDK: the plugin HTTP API client and server
 ui/                 — PUBLIC shared design system: theme/palette, styles, full-screen page frame, components
 pluginui/           — PUBLIC ANSI/control-character sanitising for plugin and remote content
 dil/                — PUBLIC interface languages (catalogs, plural forms, coverage tests)
-protokol/           — PUBLIC wire constants shared with the search engine and plugins
+protokol/           — PUBLIC wire constants shared with plugins
 
 internal/
   crypto/           — BIP-39 → Ed25519 identity, AES-GCM encrypted storage
@@ -94,7 +92,6 @@ internal/
   moderation/       — founder/moderator certificates, flexible bans/unbans, audit
                        history, ConnectionGater
   profile/          — user profiles (bio/status/link/tags), role badges
-  site/             — multi-page personal sites (signed page publish/delete, its own sync protocol)
   peersync/         — scheduling of history sync: with which peer, and when (see below)
   storage/          — SQLite WAL, schema versioning
   pluginmgr/        — plugin discovery, launch, external plugin installation and integrity checks
@@ -160,9 +157,9 @@ Target peer  →  /and/file/2.0.0 stream handler  →  wait for consent (30 s)
 
 ### History sync
 
-GossipSub reaches only the peers that are connected at that moment. AND collects the topics, chat
-messages and site pages published while it was offline through separate sync protocols that it
-speaks with its peers (`/and/sync/1.0.0`, `/and/chatsync/1.0.0`, `/and/sitesync/1.0.0`).
+GossipSub reaches only the peers that are connected at that moment. AND collects the topics and chat
+messages published while it was offline through separate sync protocols that it speaks with its
+peers (`/and/sync/1.0.0`, `/and/chatsync/1.0.0`).
 `internal/peersync` decides when to sync and with whom:
 
 | Situation | Behaviour |
@@ -217,7 +214,7 @@ from bringing down the whole node:
 |---|---|
 | Atomic file writes (`internal/dosya`) | `identity.dat`, bans, moderation history, plugin permissions, the theme and DM history are written to a temporary file, flushed to disk and then moved into place. A crash or power cut while writing doesn't corrupt the old file; leftover temporary files are removed at startup |
 | Panic guards (`internal/guvenli`) | An unexpected error in code that handles a gossip message or a stream opened by a peer drops only that input (the stack trace goes to `and.log`); the node keeps running. If one of the background loops stops, the interface closes cleanly and shows the error — the terminal is not left broken |
-| Fuzz tests | Forum, chat, profile, site and moderation messages and file-transfer frames are exercised with malformed, random and edge-case input, including input validly signed with an attacker's own key (`go test -fuzz`) |
+| Fuzz tests | Forum, chat, profile and moderation messages and file-transfer frames are exercised with malformed, random and edge-case input, including input validly signed with an attacker's own key (`go test -fuzz`) |
 | SQLite settings | `busy_timeout` (5 s), WAL and `synchronous=NORMAL` are applied on every connection; another process using the file at the same time (e.g. `andmod`) doesn't immediately get "database is locked". At shutdown the background jobs stop first, then the database is closed |
 | Reconnection | If all peers drop after waking from sleep or a network change, AND reconnects to the bootstrap nodes and the known AND peers within 15 s, backing off (up to 5 min) while that fails; once a connection is back, or the last AND peer leaves, it searches without waiting. Private messages waiting in the outbox are retried every 2 minutes by dialling the recipient at its known address, instead of only when the recipient happens to connect |
 | Log limit | `and.log` rotates to `and.log.1` at 5 MB, even while running; a noisy library can't fill the disk |
@@ -239,7 +236,7 @@ Every release on the [Releases](https://github.com/AND-community/AND/releases) p
 - **macOS:** `AND-<version>-darwin-arm64.tar.gz` / `amd64.tar.gz` (with `AND.app`)
 - **Mobile:** `AND-android.apk` (Android) and unsigned `AND-ios-unsigned.ipa` (iOS, via AltStore/SideStore/Sideloadly/Xcode)
 
-You can also extract a portable archive anywhere and run `and` (`and.exe` on Windows); the moderation tool `andmod` is next to it. Archives contain no plugins: install the ones you want from **Settings › Plugins › Official plugins** or with `and plugin install <name>` (`admin`, `DeltaX`, `gazetez`, `ozel_chat`, `site`). AND downloads the plugin built for this computer from its own release, checks it against the signed `SHA256SUMS.txt` and puts it into `Eklentiler/<name>/` next to `and`; on read-only Linux system installs such as `.deb` (`/usr/bin/and`), it automatically uses `~/.local/share/and/`. You can check a download against the release's `SHA256SUMS.txt`, and that file's signature (`SHA256SUMS.txt.sig`) against the public key in [SECURITY.md](SECURITY.md). A release build keeps itself and the official plugins you installed up to date automatically.
+You can also extract a portable archive anywhere and run `and` (`and.exe` on Windows); the moderation tool `andmod` is next to it. Archives contain no plugins: install the ones you want from **Settings › Plugins › Official plugins** or with `and plugin install <name>` (`admin`, `DeltaX`, `gazetez`, `ozel_chat`). AND downloads the plugin built for this computer from its own release, checks it against the signed `SHA256SUMS.txt` and puts it into `Eklentiler/<name>/` next to `and`; on read-only Linux system installs such as `.deb` (`/usr/bin/and`), it automatically uses `~/.local/share/and/`. You can check a download against the release's `SHA256SUMS.txt`, and that file's signature (`SHA256SUMS.txt.sig`) against the public key in [SECURITY.md](SECURITY.md). A release build keeps itself and the official plugins you installed up to date automatically.
 
 > [!NOTE]
 > **Windows SmartScreen warning:** Because AND is an independent, open-source project without a paid EV/OV Authenticode certificate, Windows may show *"Windows protected your PC"* when opening the installer `.exe`. Click **More info → Run anyway** to continue, and optionally verify the download against `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` using the public key in [SECURITY.md](SECURITY.md).
@@ -265,7 +262,7 @@ go build -o andmod  ./cmd/andmod
 # and-plugin-<name> (<name> is the "name" field of plugin.json)
 go build -o Eklentiler/admin/and-plugin-admin          ./Eklentiler/admin
 go build -o Eklentiler/ozel_chat/and-plugin-ozel_chat  ./Eklentiler/ozel_chat
-go build -o Eklentiler/site/and-plugin-site            ./Eklentiler/site
+go build -o Eklentiler/gazetez/and-plugin-gazetez      ./Eklentiler/gazetez
 
 # DeltaX lives in a separate repository; clone it under Eklentiler/ first
 git clone https://github.com/AND-community/DeltaX.git   Eklentiler/DeltaX
@@ -437,7 +434,7 @@ a change in one shows up in the other. Only one AND can run on a data directory 
   Settings (profile, account, appearance, language, plugins, sign in to websites, network, and system tray
   settings), About AND, and plugins. A Ctrl+K quick-access palette jumps to any screen, category, plugin or topic.
 - **Plugins** run inside AND's window, grouped in the sidebar by their category. A plugin whose
-  manifest declares `"ui"` (Private Chat, Site, Admin Panel, Gazetez and DeltaX do) sends its screens
+  manifest declares `"ui"` (Private Chat, Admin Panel, Gazetez and DeltaX do) sends its screens
   to AND, which checks them and draws them with its own components, so they look like the rest of
   the app on every system. Portable `.and` (WebAssembly/WASI) plugins run inside an isolated sandbox on
   every platform. Other plugins are terminal programs: on Windows (ConPTY) and Linux (pure-Go PTY) they
@@ -615,7 +612,7 @@ emblem hide themselves.
 │    └── Private Chat            │  Recent topics                                                    │
 │                                │                                                                   │
 │  ▾ Content                     │  ▸ How do I connect from behind a NAT with libp2p?                │
-│    └── Website                 │    Go  ·  zeynep  ·  2h ago  ·  3 replies                         │
+│    └── Gazetez                 │    Go  ·  zeynep  ·  2h ago  ·  3 replies                         │
 │                                │                                                                   │
 │  ▾ Moderation                  │  ▸ Common mistakes with Ed25519 signatures                        │
 │    └── Admin Panel             │    Cybersecurity  ·  mehmet  ·  5h ago                            │
@@ -662,8 +659,7 @@ active theme and version on the right; each screen starts with a breadcrumb such
 painted across the full width with a `▌` accent bar on its left; notices are one-line `✓`/`✗`
 messages. Long text such as a topic body wraps at 100 columns at most so that lines stay easy to
 read. This language is defined in the `ui` package (palette, styles, full-screen page frame
-and components); plugins use the same package. The AND Search Engine is a separate Go module, so it
-repeats the same palette on its own.
+and components); plugins use the same package.
 
 Built-in themes:
 
@@ -681,11 +677,19 @@ Built-in themes:
 | Mono | white/grey | No colour; for screenshots and presentations |
 
 In the desktop interface, Settings › Appearance also takes a custom accent colour: AND derives the
-other colours from it so that text stays readable.
+other colours from it so that text stays readable. The theme also tints the window itself: the
+backgrounds, the lines and the title bar carry a trace of the accent, while every theme stays equally
+dark. A new theme spreads from the card you clicked and needs no restart.
+
+Motion in the desktop interface shows what changed: the selection marker slides to the new row,
+screens come in from the side they sit on, and notifications make room for each other. When the
+operating system asks for reduced motion, nothing animates.
 
 In every theme the selected-row text and the secondary text reach a contrast of at least 4.5:1 on a
 dark terminal background (WCAG AA). The floor is 3:1 only for the accent colour, which is used for
-bold headings, keys, the emblem and the frame. This is checked by the `ui` tests.
+bold headings, keys, the emblem and the frame. This is checked by the `ui` tests; the
+`internal/masaustu` tests hold the secondary text and links on the desktop interface's own
+backgrounds to the same 4.5:1, custom accents included.
 
 The chosen theme is written to `theme.json` in the data directory and reaches plugins through
 `GET /api/v1/theme`: every plugin reads it at startup and paints itself in the same colours, and the
@@ -722,10 +726,14 @@ skeleton of the missing translations of a new text is produced like this:
 DIL_ISKELET=eksik.json go test ./dil -run Kapsam
 ```
 
-Forum and all of AND's own plugins (DeltaX, Özel Chat, Site, Admin Panel, Example Plugin) open in
+Forum and all of AND's own plugins (DeltaX, Özel Chat, Gazetez, Admin Panel, Example Plugin) open in
 AND's language: AND passes the active language to the plugin it starts through `AND_DIL`, and the
-plugin calls `dil.OrtamdanAyarla()` at startup. Each plugin keeps its own catalog in its own
-folder:
+plugin calls `dil.OrtamdanAyarla()` at startup. When the language is changed while plugins are
+running, the desktop interface tells them and they switch without a restart, together with their web
+pages and menus; AND names the ones that cannot (plugins running in a terminal, or ones that do not
+support this yet) and they switch after a restart. The name and description a plugin shows in AND's
+lists can be translated with `translations` in its `plugin.json` (see
+[PLUGINS.md](PLUGINS.md#languages)). Each plugin keeps its own catalog in its own folder:
 
 | File | Purpose |
 |---|---|
@@ -758,15 +766,6 @@ DIL_ISKELET=eksik.json go test ./Eklentiler/<name> -run CeviriKapsami
 | `n` | new topic (with per-category drafts) |
 | `tab` | change category |
 | `esc` | back to the main menu |
-
-### Personal site
-
-Creating and editing your own multi-page personal site is done with the **Site** plugin (see
-[Eklentiler/site/README.md](Eklentiler/site/README.md), in Turkish — keyboard shortcuts,
-validation rules). There you see and edit only YOUR OWN pages; another user's site is shown
-read-only under the "Site" section of their profile screen (see the profile shortcuts below).
-
-A page can be at most 8000 bytes, and an author can have at most 20 pages.
 
 ### Keyboard shortcuts — profile screen (forum + chat)
 
@@ -902,7 +901,7 @@ and can be distributed independently of AND; see [PLUGINS.md](PLUGINS.md) for th
 4. The plugin performs identity, forum, DM and file operations by sending HTTP requests to AND at `AND_API_ADDR`.
 5. In the terminal interface, AND takes the terminal back when the plugin's TUI exits.
 
-> Özel Chat, Site, the Admin Panel and DeltaX open with AND's own interface in the
+> Özel Chat, Gazetez, the Admin Panel and DeltaX open with AND's own interface in the
 > desktop app (interface mode, see PLUGINS.md).
 
 ### Standalone external tools (e.g. the VS Code extension)
@@ -927,10 +926,9 @@ the operating system (same user only); the pipe/socket name is derived from `AND
 not secret (see `and-vscode/src/live/liveAddr.ts`, which computes it independently with the same
 formula). If the setting is off and `AND_ENABLE_EXTERNAL_API` is not set, this listener is never
 opened and nothing changes.
-Example use: the live Forum/DM/Chat/Network/Site panel in [and-vscode](and-vscode/README.md), and
-editing and publishing personal site pages in the VS Code editor.
+Example use: the live Forum/DM/Chat/Network panel in [and-vscode](and-vscode/README.md).
 
-Endpoints that publish or send content (forum, site, chat, DM, file) are also subject to a local
+Endpoints that publish or send content (forum, chat, DM, file) are also subject to a local
 rate limit (`pluginapi/ratelimit.go`) — ANY plugin on the token listener, or any local
 process on the external API, could otherwise flood the network quickly with the node's own valid
 signature; without this layer such a bug or abuse would spread over the network unnoticed. It never
@@ -944,19 +942,19 @@ minute, and returns `429 Too Many Requests`.
 | `and-plugin-admin` | Admin Panel | Topics/Bans/History tabs (founder/moderator) + Moderators tab (founder only) — see [Eklentiler/admin/README.md](Eklentiler/admin/README.md) |
 | `and-plugin-ozel_chat` | Özel Chat (private chat) | Direct P2P messaging: conversation list with unread counts, session history, sending files and consenting to incoming ones (see [Eklentiler/ozel_chat/README.md](Eklentiler/ozel_chat/README.md)) |
 | `and-plugin-DeltaX` | DeltaX | Private groups + their own version control system; end-to-end encrypted P2P sync (separate repository: [AND-community/DeltaX](https://github.com/AND-community/DeltaX)) |
-| `and-plugin-site` | Website | Create/edit/delete your own multi-page personal site — no role restriction (see [Eklentiler/site/README.md](Eklentiler/site/README.md)) |
+| `and-plugin-gazetez` | Gazetez | A daily digital newspaper written by its readers: today's issue, reader letters and the archive (see [Eklentiler/gazetez/README.md](Eklentiler/gazetez/README.md)) |
 
 The READMEs of the plugins inside this repository are in Turkish.
 
 ### Installing plugins
 
-AND's official plugins (`admin`, `DeltaX`, `ozel_chat`, `site`) are optional and not part of the
+AND's official plugins (`admin`, `DeltaX`, `gazetez`, `ozel_chat`) are optional and not part of the
 release archive. Install the ones you want with the **Install** button under Settings › Plugins ›
 Official plugins, or from the command line:
 
 ```bash
-and plugin install site        # an official plugin, by name
-and plugin remove site
+and plugin install gazetez     # an official plugin, by name
+and plugin remove gazetez
 ```
 
 AND downloads the plugin from the release of the AND version you are running, checks it against the
@@ -1005,19 +1003,6 @@ The full guide covers the manifest, permissions, every API endpoint, the `ui` co
 testing with `pluginapitest`, multi-platform packaging and licensing: [PLUGINS.md](PLUGINS.md) (Turkish:
 [EKLENTILER.md](EKLENTILER.md)). [Eklentiler/ornek](Eklentiler/ornek/README.md) is a larger example
 inside this repository.
-
----
-
-## Ecosystem
-
-**[AND Search Engine](https://github.com/AND-community/and-arama-motoru)** ("arama motoru" is Turkish for "search engine") is a separate system in its own repository; to build it, clone it next to AND. It is an independent peer that joins AND's P2P network with its own identity and makes forum/chat content searchable in a local SQLite FTS5 index. It doesn't use AND's internal packages, doesn't run AND as a subprocess and keeps working while AND is closed — two separate programs that speak **the same network** (the same GossipSub topics, the same Ed25519 signature format, the same sync protocols). Topic names and protocol IDs come from the `protokol/` package that both programs use (the search engine takes it from the AND checkout next to it); sample messages produced with AND's real code (`protokol/testdata/`) are verified in the search engine's tests, so if the message format changes on one side, the tests break.
-
-What shows that they belong to the same family:
-- The same ANSI 256-colour palette (accent/error/success/muted tones — see `ui`) and the same "AND" block-letter logo.
-- Exactly the same identity derivation scheme (BIP-39 mnemonic → Ed25519), but the two programs have COMPLETELY independent identities.
-- The signature payload formats and GossipSub topic names of the forum/chat/personal-site protocols are identical — which is why the Search Engine can verify and index the content produced by AND. This is tested on every test run with the samples in `protokol/testdata/`.
-
-For details, see the search engine's own README: [AND-community/and-arama-motoru](https://github.com/AND-community/and-arama-motoru).
 
 ---
 

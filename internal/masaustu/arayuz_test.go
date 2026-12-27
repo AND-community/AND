@@ -92,6 +92,9 @@ func sahteArayuzEklentisi(kip string) {
 	case "vitrin":
 		_ = arayuz.Calistir(vitrin{})
 		return
+	case "ceviren":
+		_ = arayuz.Calistir(ceviren{})
+		return
 	}
 	// Standart girdi kapanınca (AND kapandı) çıkar.
 	_, _ = io.Copy(io.Discard, os.Stdin)

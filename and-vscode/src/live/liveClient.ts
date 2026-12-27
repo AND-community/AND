@@ -16,11 +16,9 @@ import {
   PostDetail,
   PostSummary,
   ProfileInfo,
-  PublishSitePageReq,
   RoleInfo,
   SendDMReq,
   SendFileReq,
-  SitePageInfo,
   ThemeReq,
 } from "./liveTypes";
 import { t } from "../dil/dil";
@@ -207,19 +205,6 @@ export class LiveClient {
   /** Yerelde bilinen TÜM sohbet geçmişi (kalıcı) — pollChat'in aksine yalnızca yeni gelenler değil. */
   getAllChat(): Promise<ChatMsg[]> {
     return this.get("/api/v1/chat/all");
-  }
-
-  /** Çağıranın KENDİ kişisel site sayfaları. */
-  getSitePages(): Promise<SitePageInfo[]> {
-    return this.get("/api/v1/site/pages");
-  }
-
-  publishSitePage(req: PublishSitePageReq): Promise<void> {
-    return this.post("/api/v1/site/publish", req);
-  }
-
-  deleteSitePage(slug: string): Promise<void> {
-    return this.post("/api/v1/site/delete", { slug });
   }
 
   sendFile(req: SendFileReq): Promise<void> {

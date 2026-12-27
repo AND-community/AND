@@ -6,10 +6,8 @@ AND ekosistemiyle tam uyumlu bir VS Code uzantısı. İki bağımsız katmandan 
    (`AND_DATA_DIR/DeltaX/…`) okuyup yazar. Commit/dal/birleştirme/diff gibi tamamen yerel işlemler
    **AND kapalıyken de** çalışır; grup oluşturma/davet/yönetici/Gönder(push)/Çek(pull) ise (TUI'de
    olduğu gibi) AND'ın canlı P2P bağlantısını gerektirir — bkz. [Grup senkronizasyonu](#deltax-grup-senkronizasyonu-davet--yönetici--gönder--çek).
-2. **Canlı AND paneli** (Forum/DM/Sohbet/Ağ/Site) — AND açıkken, `pluginapi`'nin yerel
-   API'sine bağlanır; bkz. [Canlı Panel](#canlı-panel-forum--dm--sohbet--ağ) bölümü. Kişisel site
-   sayfaların gerçek bir VS Code editöründe düzenlenip **Ctrl+S ile ağa yayınlanır** — bkz.
-   [Kişisel Site](#kişisel-site-editörde-düzenle-ctrls-ile-yayınla).
+2. **Canlı AND paneli** (Forum/DM/Sohbet/Ağ) — AND açıkken, `pluginapi`'nin yerel
+   API'sine bağlanır; bkz. [Canlı Panel](#canlı-panel-forum--dm--sohbet--ağ) bölümü.
 
 Bu uzantı **AND TUI ile aynı anda, birbirini bozmadan** kullanılabilir: DeltaX katmanı ikisi de
 aynı içerik-adresli nesne deposunu (`nesneler/`), aynı `meta.json`/`MERGE_HEAD` dosyalarını
@@ -70,14 +68,14 @@ işler; aynı DM için her pencerede ayrı bildirim çıkmaz.
 ## Canlı Panel (Forum / DM / Sohbet / Ağ)
 
 AND açıkken (ve aşağıdaki tek seferlik kurulum yapıldıysa) Komut Paleti → **"AND: Canlı Panel"**
-ile: kimlik/rol bilgisi, bağlı eşler, genel sohbet, doğrudan mesaj (DM), forum, kişisel site ve
+ile: kimlik/rol bilgisi, bağlı eşler, genel sohbet, doğrudan mesaj (DM), forum ve
 dosyalar.
 
 Durum çubuğunda sol altta **"AND: bağlı" / "AND: bağlı değil"** göstergesi vardır; tıklayınca
 paneli açar.
 
 Panelin solunda bölümler arasında geçiş yapılan bir gezinme rayı bulunur (Kimlik, Ağ, Sohbet,
-Doğrudan mesaj, Forum, Site, Dosyalar). Panel daraltılınca ray yalnızca ikonlara iner. Yüzeyler ve
+Doğrudan mesaj, Forum, Dosyalar). Panel daraltılınca ray yalnızca ikonlara iner. Yüzeyler ve
 form öğeleri VS Code temanızı izler. AND'da seçili tema (TUI → Ayarlar → Temalar) ise marka
 işaretinde, etkin bölümde ve birincil düğmelerde kullanılır. Temayı TUI'de değiştirince panel de
 birkaç saniye içinde, Yenile'ye basmadan yeni renklere geçer. Sohbet ve DM kutularında **Enter** gönderir.
@@ -99,7 +97,7 @@ grup mesajları burada hiç görünmez.
 | Okuma ve yanıtlama | Konuya tıkla; `[code]` / `[code=dil]` blokları kod olarak görünür. Yanıt kutusunda **Enter** gönderir, **Shift+Enter** yeni satır |
 | Yeni konu | **Yeni konu** → kategori, başlık, içerik. Yazdığın taslak, başka bir konuya bakıp dönünce durur; **Vazgeç** atar. AND'da onay kuyruğu yoktur — konu yayınlandığı anda ağa yayılır ve 5 gün sonra silinir |
 | Kendi konunu silme | Konunun sağ üstündeki **Sil** (onay sorulur); kurucu ya da moderatörsen her konuda görünür |
-| Yazar profili | Yazarın adına tıkla: rol, konu/yanıt sayısı, ilk görülme, durum, hakkında, ilgi alanları, bağlantı, doğrulanmış GitHub, yasak durumu ve site sayfaları |
+| Yazar profili | Yazarın adına tıkla: rol, konu/yanıt sayısı, ilk görülme, durum, hakkında, ilgi alanları, bağlantı, doğrulanmış GitHub ve yasak durumu |
 | Yasaklama | Kurucu ya da moderatörsen profilde **Yazarı yasakla**: 1 saat, 1 gün, 7 gün, 30 gün ya da kalıcı, sebep zorunlu (onay sorulur). Yasak listesi, geçmiş ve moderatör atama AND'daki Yönetici Paneli'ndedir |
 
 Konu listesi vermeyen eski bir AND'da moderatöre eski tüm-konular listesi, üyeye ID ile konu açma
@@ -166,44 +164,6 @@ erişim) hiçbir şekilde değiştirmez — ikinci dinleyici hiç açılmaz.
 - Bu katman AND kapalıyken hiçbir şey yapmaz — DeltaX'in yerel dosya tabanlı özellikleri bundan
   etkilenmez.
 
-## Kişisel Site (editörde düzenle, Ctrl+S ile yayınla)
-
-AND'ın çok sayfalı kişisel sitesi (bkz. `Eklentiler/site`) VS Code'dan da yönetilebilir — ve sayfalar
-bir form kutusunda değil, **gerçek bir VS Code editöründe** düzenlenir (Markdown vurgulama, bul/değiştir,
-çoklu imleç, geri al…). Canlı bağlantı gerekir (bkz. [Kurulum](#kurulum-tek-seferlik)).
-
-| Özellik | Nasıl |
-|---|---|
-| Sayfaları listele | Canlı Panel → **Site** sekmesi (sayfa sayısı N/20, son güncelleme, bayt kullanımı, önizleme) |
-| Yeni sayfa | Site sekmesi → "Yeni sayfa" ya da Komut Paleti → **"AND: Yeni Site Sayfası"** — slug ve başlık sorulur, boş bir taslak açılır; ilk kayıtta yayınlanır |
-| Düzenle | Site sekmesi → "Düzenle" ya da **"AND: Site Sayfası Aç…"** |
-| Yayınla | Editörde **kaydet (Ctrl+S)** — AND TUI'sindeki site eklentisinin `ctrl+s`'i gibi "kaydet ve ağa yayınla" |
-| Paylaş | Editör başlığındaki bağlantı düğmesi, Site sekmesi ya da **"AND: Site Paylaşım Kodunu Kopyala"** — `yazarAnahtarı/slug` kodunu (istenirse `and-site://` bağlantısını) panoya kopyalar; alan kişi sayfayı AND Arama Motoru'nun "Kodla Git" ekranında ya da `-site` ile açar |
-| Sil | Site sekmesi → "Sil" ya da **"AND: Site Sayfasını Sil…"** (onay ister) |
-
-- **Belge biçimi:** ilk satır `# Başlık`, bir boş satırdan sonrası sayfanın gövdesidir. Satır sonları
-  LF'ye çevrilir; başlığın ve gövdenin baştaki/sondaki boşlukları kırpılır (TUI ile aynı). AND gövdeyi
-  Markdown olarak render ETMEZ — vurgulama yalnızca yazarken kolaylık içindir.
-- **Sınırlar canlı gösterilir:** durum çubuğunda `başlık 12/100 · gövde 1.234/8.000 bayt`; sınırı aşan
-  kısım editörde tam aşıldığı karakterden itibaren hata olarak işaretlenir. Sınırlar AND'ın kendisiyle
-  aynıdır ve karakter değil **bayt** sayar (ğ, ş gibi Türkçe karakterler 2 bayttır). Sınıra ya da
-  kurala (boş gövde) uymayan bir kayıt ağa hiç gönderilmeden reddedilir.
-- **Kaydetmek bazen birkaç saniye sürebilir:** AND eşleri aynı sayfanın 5 sn'den sık gelen canlı
-  güncellemelerini düşürür (`internal/site.minPageEditInterval`). Uzantı bu yüzden aynı sayfanın
-  ardışık yayınlarını en az 6 sn aralıkla gönderir; gerekirse kayıt, durum çubuğunda "… sn içinde
-  yayınlanacak" göstererek bekler.
-- **Otomatik kaydetme yayın yapmaz:** kaydetmek ağa yayınlamak demek olduğundan bu sayfalar için
-  `files.autoSave` varsayılan olarak kapalıdır (`[and-site]` dil ayarı) — yazarken yarım bir taslak
-  ağa yayılmaz. Bu dil için otomatik kaydetmeyi bilerek açsan bile otomatik bir kayıt reddedilir;
-  yayın için Ctrl+S gerekir.
-- **Çakışma:** açık bir site editörü varken uzantı sayfaları 15 sn'de bir AND'dan yeniden okur. Sayfa
-  başka bir yerde (ör. AND TUI'sinde) değişirse, değişmemiş bir editör yenilenir; kaydedilmemiş
-  değişikliklerin varsa VS Code'un yerleşik "dosya daha yeni — Karşılaştır / Üzerine Yaz" akışı çalışır.
-- **Sınırlamalar:** silinen bir slug bir daha kullanılamaz (AND'ın silme kaydı kalıcıdır — böyle bir
-  yayın açık bir hatayla reddedilir); bir sayfanın slug'ı değiştirilemez (yeniden adlandırma yok);
-  en fazla 20 sayfa. Yalnızca KENDİ sayfaların düzenlenebilir — başkalarının sayfaları AND'ın profil
-  ekranında ya da AND Arama Motoru'nda görüntülenir.
-
 ## ⚠️ Dal değiştirme / birleştirme çalışma klasörünü tamamen siler
 
 DeltaX'in TUI'siyle birebir aynı davranış: bir dala geçerken (`dalaGec`), çalışma klasöründeki
@@ -226,7 +186,7 @@ cd and-vscode
 npm install
 npm run build        # dist/extension.js üretir (esbuild)
 npm run typecheck     # tsc --noEmit
-npm test              # DeltaX veri katmanı, src/live/deltax/ (crypto/tarball/packSync) ve src/live/site/ testleri (node:test)
+npm test              # DeltaX veri katmanı, src/live/deltax/ (crypto/tarball/packSync) ve panel testleri (node:test)
 ```
 
 VS Code'da bu klasörü açıp **F5** ile bir Extension Development Host penceresi başlatabilir,
@@ -300,13 +260,9 @@ Canlı panel katmanı (`src/live/`) yukarıdaki DeltaX veri katmanından tamamen
 | `src/live/dmMerkezi.ts` | `Eklentiler/ozel_chat` | Panel ve rozet için DM durumu: AND'ın geçmişi ve okundu bilgisi, eski AND'da yerel yedek |
 | `src/live/lider.ts` | — | Birden çok VS Code penceresinden yalnızca birinin DM'leri işlemesi |
 | `src/live/livePanel.ts` | — | Canlı Panel'in uzantı tarafı: webview mesajlarını AND API çağrılarına bağlar, canlı akışları panele iletir |
-| `src/live/panelHtml.ts` | — | Panelin HTML/CSS/betiği (Kimlik/Ağ/Sohbet/DM/Forum/Site/Dosyalar); `vscode`'a bağımlı değildir, sahte DOM ile birim testi vardır |
+| `src/live/panelHtml.ts` | — | Panelin HTML/CSS/betiği (Kimlik/Ağ/Sohbet/DM/Forum/Dosyalar); `vscode`'a bağımlı değildir, sahte DOM ile birim testi vardır |
 | `src/live/themeColor.ts` | `ui/theme.go` (`Presets`) | AND tema renklerini (xterm-256 kodu ya da hex) CSS'e çevirir, vurgu üzerindeki yazı rengini seçer |
 | `src/live/liveTypes.ts` | `pluginapi/api.go` (struct'lar) | JSON tip tanımları |
-| `src/live/site/sitePage.ts` | `internal/site/site.go` (sınırlar, `reSlug`) + `Eklentiler/site` (`kaydet()`) | Saf yardımcılar: belge biçimi, doğrulama, bayt taşma ofseti, paylaşım kodu, yayın aralığı |
-| `src/live/site/siteFileSystem.ts` | `pluginapi` `/api/v1/site/*` | `and-site-edit:` sanal dosya sistemi — okuma, kaydet = yayınla, silme, değişiklik olayları |
-| `src/live/site/siteEditorStatus.ts` | `Eklentiler/site` (canlı bayt sayaçları) | Durum çubuğu sayacı + sınır aşımı tanılamaları |
-| `src/live/site/siteCommands.ts` | `Eklentiler/site` (liste/yeni/sil) | Yeni / Aç / Sil / Paylaşım Kodunu Kopyala komutları |
 
 DeltaX grup senkronizasyon katmanı (`src/live/deltax/`) `Eklentiler/DeltaX/sync.go` + `crypto.go`'nun
 birebir karşılığıdır — DM/dosya taşıması için yukarıdaki `liveClient.ts`'i kullanır:

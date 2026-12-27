@@ -755,7 +755,6 @@
   "Sohbet": {"en": "Chat", "de": "Chat", "es": "Chat", "fr": "Chat", "ru": "Чат"},
   "Doğrudan mesaj": {"en": "Direct messages", "de": "Direktnachrichten", "es": "Mensajes directos", "fr": "Messages directs", "ru": "Личные сообщения"},
   "Forum": {"en": "Forum", "de": "Forum", "es": "Foro", "fr": "Forum", "ru": "Форум"},
-  "Site": {"en": "Website", "de": "Website", "es": "Sitio web", "fr": "Site web", "ru": "Сайт"},
   "Dosyalar": {"en": "Files", "de": "Dateien", "es": "Archivos", "fr": "Fichiers", "ru": "Файлы"},
   "Bu AND düğümünün kimliği ve ağdaki rolün.": {
     "en": "This AND node's identity and your role on the network.",
@@ -837,22 +836,6 @@
   "Konuyu yayınla": {"en": "Publish topic", "de": "Thema veröffentlichen", "es": "Publicar tema", "fr": "Publier le sujet", "ru": "Опубликовать тему"},
   "Konu ID": {"en": "Topic ID", "de": "Themen-ID", "es": "ID del tema", "fr": "ID du sujet", "ru": "ID темы"},
   "Göster": {"en": "Show", "de": "Anzeigen", "es": "Mostrar", "fr": "Afficher", "ru": "Показать"},
-  "Kişisel site": {"en": "Personal website", "de": "Persönliche Website", "es": "Sitio personal", "fr": "Site personnel", "ru": "Личный сайт"},
-  "Sayfaların VS Code editöründe açılır; %s. Paylaşım kodunu alan kişi sayfayı AND Arama Motoru'ndaki Kodla Git ekranında ya da %s bayrağıyla açabilir.": {
-    "en": "Your pages open in the VS Code editor; %s. Anyone with the share code can open the page in the \"Open by Code\" screen of AND Search Engine or with the %s flag.",
-    "de": "Deine Seiten öffnen sich im VS-Code-Editor; %s. Wer den Teilungscode hat, kann die Seite im Bildschirm „Per Code öffnen“ der AND-Suchmaschine oder mit dem Flag %s öffnen.",
-    "es": "Tus páginas se abren en el editor de VS Code; %s. Quien tenga el código para compartir puede abrir la página en la pantalla \"Abrir por código\" del Buscador AND o con la opción %s.",
-    "fr": "Vos pages s'ouvrent dans l'éditeur VS Code ; %s. Toute personne disposant du code de partage peut ouvrir la page dans l'écran « Ouvrir par code » du moteur de recherche AND ou avec l'option %s.",
-    "ru": "Ваши страницы открываются в редакторе VS Code; %s. Получатель кода общего доступа может открыть страницу на экране «Открыть по коду» поисковика AND или с флагом %s."
-  },
-  "kaydetmek (Ctrl+S) sayfayı ağa yayınlar": {
-    "en": "saving (Ctrl+S) publishes the page to the network",
-    "de": "Speichern (Strg+S) veröffentlicht die Seite im Netzwerk",
-    "es": "guardar (Ctrl+S) publica la página en la red",
-    "fr": "enregistrer (Ctrl+S) publie la page sur le réseau",
-    "ru": "сохранение (Ctrl+S) публикует страницу в сети"
-  },
-  "Yeni sayfa": {"en": "New page", "de": "Neue Seite", "es": "Página nueva", "fr": "Nouvelle page", "ru": "Новая страница"},
   "Bir eşe dosya gönder; gelen istekleri onayla. Alınan dosyalar AND'ın veri dizinine kaydedilir.": {
     "en": "Send a file to a peer; approve incoming requests. Received files are saved to AND's data folder.",
     "de": "Sende einem Peer eine Datei; bestätige eingehende Anfragen. Empfangene Dateien werden im Datenordner von AND gespeichert.",
@@ -919,33 +902,10 @@
   "Yanıtını yaz…": {"en": "Write your reply…", "de": "Antwort schreiben…", "es": "Escribe tu respuesta…", "fr": "Écrivez votre réponse…", "ru": "Напишите ответ…"},
   "Yanıtla": {"en": "Reply", "de": "Antworten", "es": "Responder", "fr": "Répondre", "ru": "Ответить"},
   "Sil": {"en": "Delete", "de": "Löschen", "es": "Eliminar", "fr": "Supprimer", "ru": "Удаление"},
-  "Henüz bir sayfan yok. İlk sayfanı oluşturmak için Yeni sayfa’yı kullan.": {
-    "en": "You don't have any pages yet. Use New page to create your first one.",
-    "de": "Du hast noch keine Seiten. Erstelle deine erste mit „Neue Seite“.",
-    "es": "Aún no tienes páginas. Usa Nueva página para crear la primera.",
-    "fr": "Vous n'avez encore aucune page. Utilisez Nouvelle page pour créer la première.",
-    "ru": "У вас пока нет страниц. Создайте первую кнопкой «Новая страница»."
-  },
-  "%s güncellendi, %s / %s bayt": {
-    "en": "updated %s, %s / %s bytes",
-    "de": "aktualisiert %s, %s / %s Byte",
-    "es": "actualizada el %s, %s / %s bytes",
-    "fr": "mise à jour le %s, %s / %s octets",
-    "ru": "обновлено %s, %s / %s байт"
-  },
-  "Düzenle": {"en": "Edit", "de": "Bearbeiten", "es": "Editar", "fr": "Modifier", "ru": "Редактирование"},
-  "Paylaşım kodu": {"en": "Share code", "de": "Teilungscode", "es": "Código para compartir", "fr": "Code de partage", "ru": "Код общего доступа"},
   "%s gönderdi, %s": {"en": "sent by %s, %s", "de": "gesendet von %s, %s", "es": "enviado por %s, %s", "fr": "envoyé par %s, %s", "ru": "отправитель %s, %s"},
   "Klasörde göster": {"en": "Show in folder", "de": "Im Ordner anzeigen", "es": "Mostrar en la carpeta", "fr": "Afficher dans le dossier", "ru": "Показать в папке"},
   "bağlı": {"en": "connected", "de": "verbunden", "es": "conectado", "fr": "connecté", "ru": "подключено"},
   "bağlı değil": {"en": "not connected", "de": "nicht verbunden", "es": "no conectado", "fr": "non connecté", "ru": "не подключено"},
-  "Kişisel site sayfaları alınamadı: %s": {
-    "en": "Could not load personal site pages: %s",
-    "de": "Seiten der persönlichen Website konnten nicht geladen werden: %s",
-    "es": "No se pudieron cargar las páginas del sitio personal: %s",
-    "fr": "Impossible de charger les pages du site personnel : %s",
-    "ru": "Не удалось загрузить страницы личного сайта: %s"
-  },
   "Bu AND sürümü mesaj geçmişi tutmuyor: yalnızca bu oturumda gelen ve gönderilen mesajlar görünür.": {
     "en": "This AND version keeps no message history: only messages received and sent in this session are shown.",
     "de": "Diese AND-Version speichert keinen Nachrichtenverlauf: Es werden nur in dieser Sitzung empfangene und gesendete Nachrichten angezeigt.",
@@ -954,243 +914,6 @@
     "ru": "Эта версия AND не хранит историю сообщений: видны только сообщения, полученные и отправленные в этом сеансе."
   },
   "%s teması": {"en": "%s theme", "de": "Design: %s", "es": "Tema %s", "fr": "Thème %s", "ru": "Тема «%s»"},
-  "Yeni Sayfa": {"en": "New Page", "de": "Neue Seite", "es": "Nueva página", "fr": "Nouvelle page", "ru": "Новая страница"},
-  "Henüz bir site sayfan yok.": {
-    "en": "You don't have any site pages yet.",
-    "de": "Du hast noch keine Website-Seiten.",
-    "es": "Aún no tienes páginas en tu sitio.",
-    "fr": "Vous n'avez encore aucune page de site.",
-    "ru": "У вас пока нет страниц сайта."
-  },
-  "%s/%s bayt": {"en": "%s/%s bytes", "de": "%s/%s Byte", "es": "%s/%s bytes", "fr": "%s/%s octets", "ru": "%s/%s байт"},
-  "En fazla %d sayfan olabilir — yenisi için önce birini sil.": {
-    "en": "You can have at most %d page — delete one first to add a new one.|You can have at most %d pages — delete one first to add a new one.",
-    "de": "Du kannst höchstens %d Seite haben — lösche zuerst eine, um eine neue anzulegen.|Du kannst höchstens %d Seiten haben — lösche zuerst eine, um eine neue anzulegen.",
-    "es": "Puedes tener como máximo %d página: borra una antes de crear otra.|Puedes tener como máximo %d páginas: borra una antes de crear otra.",
-    "fr": "Vous pouvez avoir au plus %d page — supprimez-en une pour en créer une nouvelle.|Vous pouvez avoir au plus %d pages — supprimez-en une pour en créer une nouvelle.",
-    "ru": "У вас может быть не больше %d страницы — чтобы создать новую, удалите одну из старых.|У вас может быть не больше %d страниц — чтобы создать новую, удалите одну из старых.|У вас может быть не больше %d страниц — чтобы создать новую, удалите одну из старых."
-  },
-  "Yeni Site Sayfası (1/2) — slug": {
-    "en": "New Site Page (1/2) — slug",
-    "de": "Neue Website-Seite (1/2) — Slug",
-    "es": "Nueva página del sitio (1/2): slug",
-    "fr": "Nouvelle page de site (1/2) — slug",
-    "ru": "Новая страница сайта (1/2) — slug"
-  },
-  "Sayfanın kalıcı adresi: küçük harf, rakam ve tire (ör. hakkimda, projeler). Sonradan değiştirilemez.": {
-    "en": "The page's permanent address: lowercase letters, digits and hyphens (e.g. about-me, projects). It cannot be changed later.",
-    "de": "Die dauerhafte Adresse der Seite: Kleinbuchstaben, Ziffern und Bindestriche (z. B. ueber-mich, projekte). Kann später nicht geändert werden.",
-    "es": "La dirección permanente de la página: minúsculas, dígitos y guiones (p. ej., sobre-mi, proyectos). No se puede cambiar después.",
-    "fr": "L'adresse permanente de la page : minuscules, chiffres et tirets (p. ex. a-propos, projets). Elle ne peut pas être modifiée ensuite.",
-    "ru": "Постоянный адрес страницы: строчные латинские буквы, цифры и дефисы (например, obo-mne, proekty). Позже изменить нельзя."
-  },
-  "hakkimda": {"en": "about-me", "de": "ueber-mich", "es": "sobre-mi", "fr": "a-propos", "ru": "obo-mne"},
-  "Yeni Site Sayfası (2/2) — başlık": {
-    "en": "New Site Page (2/2) — title",
-    "de": "Neue Website-Seite (2/2) — Titel",
-    "es": "Nueva página del sitio (2/2): título",
-    "fr": "Nouvelle page de site (2/2) — titre",
-    "ru": "Новая страница сайта (2/2) — заголовок"
-  },
-  "Sayfa başlığı — sonradan editördeki ilk satırdan da değiştirebilirsin.": {
-    "en": "Page title — you can also change it later on the first line in the editor.",
-    "de": "Seitentitel — du kannst ihn später auch in der ersten Zeile im Editor ändern.",
-    "es": "Título de la página: también puedes cambiarlo después en la primera línea del editor.",
-    "fr": "Titre de la page — vous pourrez aussi le modifier ensuite sur la première ligne de l'éditeur.",
-    "ru": "Заголовок страницы — позже его можно изменить и в первой строке редактора."
-  },
-  "Başlık en fazla %d bayt olabilir (şu an %d bayt).": {
-    "en": "The title can be at most %d bytes (currently %d bytes).",
-    "de": "Der Titel darf höchstens %d Byte lang sein (derzeit %d Byte).",
-    "es": "El título puede tener como máximo %d bytes (ahora tiene %d bytes).",
-    "fr": "Le titre peut faire au plus %d octets (actuellement %d octets).",
-    "ru": "Заголовок может занимать не больше %d байт (сейчас %d байт)."
-  },
-  "\"%s\" taslağı açıldı. İlk satır başlıktır; içeriği altına yaz. Hazır olduğunda kaydet (Ctrl+S) — kaydetmek sayfayı ağa yayınlar.": {
-    "en": "Draft \"%s\" opened. The first line is the title; write the content below it. When it's ready, save (Ctrl+S) — saving publishes the page to the network.",
-    "de": "Entwurf „%s“ geöffnet. Die erste Zeile ist der Titel; schreibe den Inhalt darunter. Wenn alles fertig ist, speichere (Strg+S) — Speichern veröffentlicht die Seite im Netzwerk.",
-    "es": "Borrador \"%s\" abierto. La primera línea es el título; escribe el contenido debajo. Cuando esté listo, guarda (Ctrl+S): guardar publica la página en la red.",
-    "fr": "Brouillon « %s » ouvert. La première ligne est le titre ; écrivez le contenu en dessous. Quand c'est prêt, enregistrez (Ctrl+S) — enregistrer publie la page sur le réseau.",
-    "ru": "Черновик «%s» открыт. Первая строка — заголовок; содержимое пишите ниже. Когда всё готово, сохраните (Ctrl+S) — сохранение публикует страницу в сети."
-  },
-  "Düzenlenecek sayfa": {"en": "Page to edit", "de": "Zu bearbeitende Seite", "es": "Página que editar", "fr": "Page à modifier", "ru": "Страница для правки"},
-  "\"%s\" açılamadı: %s": {
-    "en": "Could not open \"%s\": %s",
-    "de": "„%s“ konnte nicht geöffnet werden: %s",
-    "es": "No se pudo abrir \"%s\": %s",
-    "fr": "Impossible d'ouvrir « %s » : %s",
-    "ru": "Не удалось открыть «%s»: %s"
-  },
-  "Silinecek sayfa": {"en": "Page to delete", "de": "Zu löschende Seite", "es": "Página que borrar", "fr": "Page à supprimer", "ru": "Страница для удаления"},
-  "\"%s\" adlı yayınlanmış bir sayfan yok.": {
-    "en": "You have no published page named \"%s\".",
-    "de": "Du hast keine veröffentlichte Seite namens „%s“.",
-    "es": "No tienes ninguna página publicada llamada \"%s\".",
-    "fr": "Vous n'avez aucune page publiée nommée « %s ».",
-    "ru": "У вас нет опубликованной страницы «%s»."
-  },
-  "\"%s\" (%s) sayfası silinsin mi?": {
-    "en": "Delete the page \"%s\" (%s)?",
-    "de": "Seite „%s“ (%s) löschen?",
-    "es": "¿Borrar la página \"%s\" (%s)?",
-    "fr": "Supprimer la page « %s » (%s) ?",
-    "ru": "Удалить страницу «%s» (%s)?"
-  },
-  "Ağa bir silme kaydı yayınlanır; diğer eşlerdeki ve AND Arama Motoru indekslerindeki kopyalar da kaldırılır. Silinen bir slug bir daha kullanılamaz.": {
-    "en": "A deletion record is published to the network; copies on other peers and in AND Search Engine indexes are removed too. A deleted slug can never be used again.",
-    "de": "Ein Löschvermerk wird im Netzwerk veröffentlicht; Kopien bei anderen Peers und in den Indizes der AND-Suchmaschine werden ebenfalls entfernt. Ein gelöschter Slug kann nie wieder verwendet werden.",
-    "es": "Se publica en la red un registro de borrado; también se eliminan las copias de otros pares y de los índices del Buscador AND. Un slug borrado no se puede volver a usar.",
-    "fr": "Un enregistrement de suppression est publié sur le réseau ; les copies chez les autres pairs et dans les index du moteur de recherche AND sont aussi supprimées. Un slug supprimé ne peut plus jamais être réutilisé.",
-    "ru": "В сеть публикуется запись об удалении; копии у других узлов и в индексах поисковика AND тоже удаляются. Удалённый slug больше нельзя использовать."
-  },
-  "\"%s\" silindi.": {"en": "\"%s\" deleted.", "de": "„%s“ gelöscht.", "es": "\"%s\" borrada.", "fr": "« %s » supprimée.", "ru": "«%s» удалена."},
-  "\"%s\" silinemedi: %s": {
-    "en": "Could not delete \"%s\": %s",
-    "de": "„%s“ konnte nicht gelöscht werden: %s",
-    "es": "No se pudo borrar \"%s\": %s",
-    "fr": "Impossible de supprimer « %s » : %s",
-    "ru": "Не удалось удалить «%s»: %s"
-  },
-  "Paylaşım kodu kopyalanacak sayfa": {
-    "en": "Page whose share code to copy",
-    "de": "Seite, deren Teilungscode kopiert werden soll",
-    "es": "Página cuyo código copiar",
-    "fr": "Page dont copier le code de partage",
-    "ru": "Страница, код которой скопировать"
-  },
-  "\"%s\" henüz yayınlanmadı — önce kaydet (Ctrl+S), sonra paylaş.": {
-    "en": "\"%s\" is not published yet — save it first (Ctrl+S), then share.",
-    "de": "„%s“ ist noch nicht veröffentlicht — speichere zuerst (Strg+S) und teile dann.",
-    "es": "\"%s\" aún no está publicada: guarda primero (Ctrl+S) y luego comparte.",
-    "fr": "« %s » n'est pas encore publiée — enregistrez d'abord (Ctrl+S), puis partagez.",
-    "ru": "«%s» ещё не опубликована — сначала сохраните (Ctrl+S), затем делитесь."
-  },
-  "\"%s\" paylaşım kodu panoya kopyalandı — alan kişi AND Arama Motoru'nda \"Kodla Git\" ekranına yapıştırarak (ya da -site ile) sayfayı açabilir.": {
-    "en": "Share code for \"%s\" copied to the clipboard — the recipient can open the page by pasting it into the \"Open by Code\" screen of AND Search Engine (or with -site).",
-    "de": "Teilungscode für „%s“ in die Zwischenablage kopiert — der Empfänger kann die Seite öffnen, indem er ihn im Bildschirm „Per Code öffnen“ der AND-Suchmaschine einfügt (oder mit -site).",
-    "es": "Código de \"%s\" copiado al portapapeles: quien lo reciba puede abrir la página pegándolo en la pantalla \"Abrir por código\" del Buscador AND (o con -site).",
-    "fr": "Code de partage de « %s » copié dans le presse-papiers — le destinataire peut ouvrir la page en le collant dans l'écran « Ouvrir par code » du moteur de recherche AND (ou avec -site).",
-    "ru": "Код общего доступа для «%s» скопирован — получатель может открыть страницу, вставив его на экране «Открыть по коду» поисковика AND (или через -site)."
-  },
-  "and-site:// Bağlantısını Kopyala": {
-    "en": "Copy and-site:// Link",
-    "de": "and-site://-Link kopieren",
-    "es": "Copiar enlace and-site://",
-    "fr": "Copier le lien and-site://",
-    "ru": "Копировать ссылку and-site://"
-  },
-  "Paylaşım kodu alınamadı: %s": {
-    "en": "Could not get the share code: %s",
-    "de": "Teilungscode konnte nicht abgerufen werden: %s",
-    "es": "No se pudo obtener el código para compartir: %s",
-    "fr": "Impossible d'obtenir le code de partage : %s",
-    "ru": "Не удалось получить код общего доступа: %s"
-  },
-  "Başlık en fazla %d bayt olabilir (şu an %d bayt) — AND bu sayfayı kabul etmez.": {
-    "en": "The title can be at most %d bytes (currently %d bytes) — AND will not accept this page.",
-    "de": "Der Titel darf höchstens %d Byte lang sein (derzeit %d Byte) — AND nimmt diese Seite nicht an.",
-    "es": "El título puede tener como máximo %d bytes (ahora tiene %d bytes): AND no aceptará esta página.",
-    "fr": "Le titre peut faire au plus %d octets (actuellement %d octets) — AND n'acceptera pas cette page.",
-    "ru": "Заголовок может занимать не больше %d байт (сейчас %d байт) — AND не примет эту страницу."
-  },
-  "Sayfa en fazla %d bayt olabilir (şu an %d bayt) — işaretli kısım sığmıyor.": {
-    "en": "A page can be at most %d bytes (currently %d bytes) — the highlighted part does not fit.",
-    "de": "Eine Seite darf höchstens %d Byte groß sein (derzeit %d Byte) — der markierte Teil passt nicht hinein.",
-    "es": "Una página puede tener como máximo %d bytes (ahora tiene %d bytes): la parte marcada no cabe.",
-    "fr": "Une page peut faire au plus %d octets (actuellement %d octets) — la partie surlignée ne tient pas.",
-    "ru": "Страница может занимать не больше %d байт (сейчас %d байт) — выделенная часть не помещается."
-  },
-  "başlık %s/%s · gövde %s/%s bayt": {
-    "en": "title %s/%s · body %s/%s bytes",
-    "de": "Titel %s/%s · Inhalt %s/%s Byte",
-    "es": "título %s/%s · cuerpo %s/%s bytes",
-    "fr": "titre %s/%s · corps %s/%s octets",
-    "ru": "заголовок %s/%s · текст %s/%s байт"
-  },
-  "AND kişisel site sayfası — kaydetmek (Ctrl+S) sayfayı ağa yayınlar. Sınırlar AND'ın kendisiyle aynıdır ve karakter değil BAYT sayar (ğ, ş gibi Türkçe karakterler 2 bayttır).": {
-    "en": "AND personal site page — saving (Ctrl+S) publishes the page to the network. The limits are the same as AND's own and count BYTES, not characters (non-ASCII letters such as é or ş take 2 bytes).",
-    "de": "Seite der persönlichen AND-Website — Speichern (Strg+S) veröffentlicht die Seite im Netzwerk. Die Grenzen entsprechen denen von AND und zählen BYTES, nicht Zeichen (Umlaute wie ä oder ü belegen 2 Byte).",
-    "es": "Página del sitio personal de AND: guardar (Ctrl+S) publica la página en la red. Los límites son los mismos que los de AND y cuentan BYTES, no caracteres (letras como ñ o á ocupan 2 bytes).",
-    "fr": "Page du site personnel AND — enregistrer (Ctrl+S) publie la page sur le réseau. Les limites sont celles d'AND et comptent des OCTETS, pas des caractères (les lettres accentuées comme é ou ç occupent 2 octets).",
-    "ru": "Страница личного сайта AND — сохранение (Ctrl+S) публикует её в сети. Ограничения те же, что и в самом AND, и считаются в БАЙТАХ, а не символах (каждая буква кириллицы занимает 2 байта)."
-  },
-  "Kişisel sitede klasör yoktur — her sayfa tek bir slug'dır.": {
-    "en": "A personal site has no folders — each page is a single slug.",
-    "de": "Eine persönliche Website hat keine Ordner — jede Seite ist ein einzelner Slug.",
-    "es": "Un sitio personal no tiene carpetas: cada página es un único slug.",
-    "fr": "Un site personnel n'a pas de dossiers — chaque page est un slug unique.",
-    "ru": "В личном сайте нет папок — каждая страница это отдельный slug."
-  },
-  "Otomatik kaydetme bir site sayfasını ağa YAYINLAMAZ — sayfa hazır olduğunda Ctrl+S ile kaydet.": {
-    "en": "Auto save does NOT publish a site page to the network — save with Ctrl+S when the page is ready.",
-    "de": "Automatisches Speichern veröffentlicht eine Website-Seite NICHT im Netzwerk — speichere mit Strg+S, wenn die Seite fertig ist.",
-    "es": "El guardado automático NO publica una página del sitio en la red: guarda con Ctrl+S cuando la página esté lista.",
-    "fr": "L'enregistrement automatique NE publie PAS une page de site sur le réseau — enregistrez avec Ctrl+S quand la page est prête.",
-    "ru": "Автосохранение НЕ публикует страницу сайта в сети — сохраните её через Ctrl+S, когда она будет готова."
-  },
-  "Bir sayfanın slug'ı değiştirilemez — yeni bir sayfa oluşturup içeriği taşıyabilir, eskisini silebilirsin.": {
-    "en": "A page's slug cannot be changed — you can create a new page, move the content over and delete the old one.",
-    "de": "Der Slug einer Seite kann nicht geändert werden — du kannst eine neue Seite anlegen, den Inhalt übertragen und die alte löschen.",
-    "es": "El slug de una página no se puede cambiar: puedes crear una página nueva, mover el contenido y borrar la antigua.",
-    "fr": "Le slug d'une page ne peut pas être modifié — vous pouvez créer une nouvelle page, y déplacer le contenu et supprimer l'ancienne.",
-    "ru": "Slug страницы изменить нельзя — можно создать новую страницу, перенести в неё содержимое и удалить старую."
-  },
-  "AND: \"%s\" %d sn içinde yayınlanacak…": {
-    "en": "AND: \"%s\" will be published in %d second…|AND: \"%s\" will be published in %d seconds…",
-    "de": "AND: „%s“ wird in %d Sekunde veröffentlicht…|AND: „%s“ wird in %d Sekunden veröffentlicht…",
-    "es": "AND: \"%s\" se publicará en %d segundo…|AND: \"%s\" se publicará en %d segundos…",
-    "fr": "AND : « %s » sera publiée dans %d seconde…|AND : « %s » sera publiée dans %d secondes…",
-    "ru": "AND: «%s» будет опубликована через %d секунду…|AND: «%s» будет опубликована через %d секунды…|AND: «%s» будет опубликована через %d секунд…"
-  },
-  "AND \"%s\" sayfasını kaydetmedi — bu slug daha önce silinmiş olabilir (silinen bir slug yeniden kullanılamaz). Farklı bir slug ile yeni bir sayfa oluştur.": {
-    "en": "AND did not save the page \"%s\" — this slug may have been deleted before (a deleted slug cannot be reused). Create a new page with a different slug.",
-    "de": "AND hat die Seite „%s“ nicht gespeichert — dieser Slug wurde möglicherweise schon einmal gelöscht (ein gelöschter Slug kann nicht wiederverwendet werden). Lege eine neue Seite mit einem anderen Slug an.",
-    "es": "AND no guardó la página \"%s\": puede que este slug se haya borrado antes (un slug borrado no se puede reutilizar). Crea una página nueva con otro slug.",
-    "fr": "AND n'a pas enregistré la page « %s » — ce slug a peut-être déjà été supprimé (un slug supprimé ne peut pas être réutilisé). Créez une nouvelle page avec un autre slug.",
-    "ru": "AND не сохранил страницу «%s» — возможно, этот slug уже удалялся (удалённый slug нельзя использовать снова). Создайте новую страницу с другим slug."
-  },
-  "Geçersiz slug \"%s\" — yalnızca küçük harf, rakam ve tire (baş/son tire olamaz), en fazla %d karakter.": {
-    "en": "Invalid slug \"%s\" — only lowercase letters, digits and hyphens (no leading/trailing hyphen), at most %d characters.",
-    "de": "Ungültiger Slug „%s“ — nur Kleinbuchstaben, Ziffern und Bindestriche (kein Bindestrich am Anfang/Ende), höchstens %d Zeichen.",
-    "es": "Slug no válido \"%s\": solo minúsculas, dígitos y guiones (sin guion al principio ni al final), como máximo %d caracteres.",
-    "fr": "Slug invalide « %s » — uniquement des minuscules, des chiffres et des tirets (pas de tiret au début ni à la fin), %d caractères au plus.",
-    "ru": "Недопустимый slug «%s» — только строчные латинские буквы, цифры и дефисы (без дефиса в начале и в конце), не больше %d символов."
-  },
-  "Sayfa içeriği boş olamaz — başlık satırının altına bir şeyler yaz.": {
-    "en": "The page content cannot be empty — write something below the title line.",
-    "de": "Der Seiteninhalt darf nicht leer sein — schreibe etwas unter die Titelzeile.",
-    "es": "El contenido de la página no puede estar vacío: escribe algo debajo de la línea del título.",
-    "fr": "Le contenu de la page ne peut pas être vide — écrivez quelque chose sous la ligne de titre.",
-    "ru": "Содержимое страницы не может быть пустым — напишите что-нибудь под строкой заголовка."
-  },
-  "Sayfa en fazla %d bayt olabilir (şu an %d bayt).": {
-    "en": "A page can be at most %d bytes (currently %d bytes).",
-    "de": "Eine Seite darf höchstens %d Byte groß sein (derzeit %d Byte).",
-    "es": "Una página puede tener como máximo %d bytes (ahora tiene %d bytes).",
-    "fr": "Une page peut faire au plus %d octets (actuellement %d octets).",
-    "ru": "Страница может занимать не больше %d байт (сейчас %d байт)."
-  },
-  "Slug boş olamaz.": {
-    "en": "Slug cannot be empty.",
-    "de": "Der Slug darf nicht leer sein.",
-    "es": "El slug no puede estar vacío.",
-    "fr": "Le slug ne peut pas être vide.",
-    "ru": "Slug не может быть пустым."
-  },
-  "Yalnızca küçük harf, rakam ve tire (baş/son tire olamaz), en fazla %d karakter.": {
-    "en": "Only lowercase letters, digits and hyphens (no leading/trailing hyphen), at most %d characters.",
-    "de": "Nur Kleinbuchstaben, Ziffern und Bindestriche (kein Bindestrich am Anfang/Ende), höchstens %d Zeichen.",
-    "es": "Solo minúsculas, dígitos y guiones (sin guion al principio ni al final), como máximo %d caracteres.",
-    "fr": "Uniquement des minuscules, des chiffres et des tirets (pas de tiret au début ni à la fin), %d caractères au plus.",
-    "ru": "Только строчные латинские буквы, цифры и дефисы (без дефиса в начале и в конце), не больше %d символов."
-  },
-  "\"%s\" adlı bir sayfan zaten var — onu düzenlemek için \"Site Sayfası Aç\" komutunu kullan.": {
-    "en": "You already have a page named \"%s\" — use the \"Open Site Page\" command to edit it.",
-    "de": "Du hast bereits eine Seite namens „%s“ — bearbeite sie mit dem Befehl „Website-Seite öffnen“.",
-    "es": "Ya tienes una página llamada \"%s\": usa el comando \"Abrir página del sitio\" para editarla.",
-    "fr": "Vous avez déjà une page nommée « %s » — utilisez la commande « Ouvrir une page du site » pour la modifier.",
-    "ru": "У вас уже есть страница «%s» — откройте её командой «Открыть страницу сайта»."
-  },
   "Günlük: %s": {"en": "Log: %s", "de": "Verlauf: %s", "es": "Historial: %s", "fr": "Historique : %s", "ru": "Журнал: %s"},
   "silinen — %s": {"en": "deleted — %s", "de": "gelöscht — %s", "es": "borrado — %s", "fr": "supprimé — %s", "ru": "удалён — %s"},
   "%s — Commit Günlüğü": {"en": "%s — Commit Log", "de": "%s — Commit-Verlauf", "es": "%s — Historial de commits", "fr": "%s — Historique des commits", "ru": "%s — журнал коммитов"},
@@ -1288,7 +1011,6 @@
   "%s tarihine kadar yasaklı.": {"en": "Banned until %s.", "de": "Gesperrt bis %s.", "es": "Baneado hasta el %s.", "fr": "Banni jusqu'au %s.", "ru": "Заблокирован до %s."},
   "Sebep: %s": {"en": "Reason: %s", "de": "Grund: %s", "es": "Motivo: %s", "fr": "Motif : %s", "ru": "Причина: %s"},
   "İlgi alanları": {"en": "Interests", "de": "Interessen", "es": "Intereses", "fr": "Centres d'intérêt", "ru": "Интересы"},
-  "Site sayfaları": {"en": "Site pages", "de": "Website-Seiten", "es": "Páginas del sitio", "fr": "Pages du site", "ru": "Страницы сайта"},
   "1 saat": {"en": "1 hour", "de": "1 Stunde", "es": "1 hora", "fr": "1 heure", "ru": "1 час"},
   "1 gün": {"en": "1 day", "de": "1 Tag", "es": "1 día", "fr": "1 jour", "ru": "1 день"},
   "7 gün": {"en": "7 days", "de": "7 Tage", "es": "7 días", "fr": "7 jours", "ru": "7 дней"},

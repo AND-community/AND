@@ -14,6 +14,7 @@ import (
 	"go/format"
 	"html"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -54,6 +55,9 @@ var dosyalar = []struct{ sablon, hedef string }{
 var wasmDosyalar = []struct{ sablon, hedef string }{
 	{"go.mod.tmpl", "go.mod"},
 	{"main.go.tmpl", "main.go"},
+	{"../sablon/ceviri.go.tmpl", "ceviri.go"},
+	{"ceviri.json.tmpl", "ceviri.json"},
+	{"../sablon/ceviri_test.go.tmpl", "ceviri_test.go"},
 	{"README.md.tmpl", "README.md"},
 	{"README.tr.md.tmpl", "README.tr.md"},
 	{"gitignore.tmpl", ".gitignore"},
@@ -212,10 +216,11 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 	}{
 		Manifest: pluginapi.Manifest{
 			Name: s.Ad, Label: s.Etiket, Version: "0.1.0", Author: s.Yazar, MinAPI: pluginapi.APIVersion,
-			UI:          uiSurum,
-			WebUI:       webUIYol,
-			Category:    pluginapi.KategoriArac,
-			Description: dil.T("Kimliğini, bağlı AND düğümlerini ve genel sohbeti gösteren bir AND eklentisi."),
+			UI:           uiSurum,
+			WebUI:        webUIYol,
+			Category:     pluginapi.KategoriArac,
+			Description:  dil.T(aciklama),
+			Translations: aciklamaCevirileri(),
 		},
 		Permissions: []string{},
 	}, "", "  ")
@@ -228,13 +233,31 @@ func Olustur(hedef string, s Secenekler) ([]string, error) {
 	return append(yazilan, pluginmgr.ManifestDosyasi), nil
 }
 
+// aciklama, iskeletin plugin.json'ındaki açıklamadır.
+var aciklama = dil.K("Kimliğini, bağlı AND düğümlerini ve genel sohbeti gösteren bir AND eklentisi.")
+
+// aciklamaCevirileri, açıklamanın etkin dil dışındaki dillerdeki
+// karşılıklarıdır (plugin.json'daki translations).
+func aciklamaCevirileri() map[string]pluginapi.ManifestMetni {
+	katalog, err := dil.Gomulu()
+	if err != nil {
+		return nil
+	}
+	out := map[string]pluginapi.ManifestMetni{dil.Kaynak: {Description: aciklama}}
+	for kod, metin := range katalog[aciklama] {
+		out[kod] = pluginapi.ManifestMetni{Description: metin}
+	}
+	delete(out, dil.Etkin())
+	return out
+}
+
 // isle, bir şablonu doldurur; Go dosyaları gofmt'tan geçer.
 func isle(ad string, veri any) ([]byte, error) {
 	return isleKlasor("sablon", ad, veri)
 }
 
 func isleKlasor(kok, ad string, veri any) ([]byte, error) {
-	ham, err := sablonlar.ReadFile(kok + "/" + ad)
+	ham, err := sablonlar.ReadFile(path.Join(kok, ad))
 	if err != nil {
 		return nil, err
 	}

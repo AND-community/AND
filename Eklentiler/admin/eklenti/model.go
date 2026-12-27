@@ -245,6 +245,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case arayuz.Merhaba:
 		m.arayuzKipi = true
 		return m, nil
+	case arayuz.DilDegisti:
+		// Ekran yeni dilde çizilir; eski dilde yazılmış bildirim kalmasın.
+		m.notice, m.isErr = "", false
+		return m, nil
 	case arayuz.Olay:
 		return m.olayIsle(msg)
 	}

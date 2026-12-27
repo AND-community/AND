@@ -25,7 +25,7 @@ gerekmez.
 ## Eklenti kurmak
 
 ```sh
-and eklenti kur site                                # AND'ın resmi bir eklentisi, adıyla
+and eklenti kur gazetez                             # AND'ın resmi bir eklentisi, adıyla
 and eklenti kur ./hava                              # bir klasörden
 and eklenti kur hava-1.0.0.zip                      # bir .zip ya da .tar.gz arşivinden
 and eklenti kur https://ornek.org/hava-1.0.0.zip --sha256 <yazarın-yayımladığı-özet>
@@ -46,8 +46,9 @@ SHA-256 özetlerini ve istediği izinleri gösterip onay ister (`-e`/`--evet` so
   dosya başlığından okunur; **kurarken hiçbir şey çalıştırılmaz.**
 - Arşivdeki yollar paketin dışına çıkamaz; bağlantılar, aygıt dosyaları ve 512 MB'ı aşan paketler
   reddedilir. https dışındaki adreslerden indirilmez.
-- Resmi bir eklentinin (`admin`, `DeltaX`, `ozel_chat`, `site`) ya da AND'ın klasöründeki bir
-  eklentinin adını taşıyan paket kurulmaz (ör. sahte bir `site`).
+- Resmi bir eklentinin (`admin`, `DeltaX`, `gazetez`, `ozel_chat`) ya da AND'ın
+  klasöründeki bir eklentinin adını taşıyan paket kurulmaz (ör. sahte bir `gazetez`). `site` adı da
+  ayrılmış kalır: AND'ın kişisel site eklentisi kaldırıldı, eski bir AND'dan kalan kopyası yüklenmez.
 
 Eklenti veri dizinindeki `eklentiler/<ad>/` klasörüne kurulur (Windows'ta `%APPDATA%\and\eklentiler`,
 Linux'ta `~/.config/and/eklentiler`, macOS'ta `~/Library/Application Support/and/eklentiler`); AND
@@ -127,6 +128,7 @@ kopyanın özetiyle tutmayan bir programı başlatmaz.
 | `category` | Hayır | Menüdeki bölümü: `communication` (İletişim), `content` (İçerik), `moderation` (Yönetim), `development` (Geliştirme), `tools` (Araçlar), `theme` (Görünüm). Boş ya da tanınmayan değer "Diğer" bölümüne düşer. `theme` eklentileri menüde görünmez, Ayarlar › Tema'da seçilir |
 | `permissions` | Hayır | İstenen izinler ([İzinler](#i̇zinler)); yoksa yalnızca herkese açık okumalar |
 | `min_api` | Hayır | Gereken en düşük eklenti API sürümü; AND daha eskiyse eklenti kurulmaz ve başlatılmaz |
+| `translations` | Hayır | `label` ve `description`'ın başka dillerdeki karşılıkları ([Dil desteği](#dil-desteği)); AND listelerinde ve menüsünde kullanıcının dilindekini gösterir |
 
 Metin alanlarındaki kontrol karakterleri ve terminal kaçış dizileri AND tarafından silinir; tanınmayan
 izinler yok sayılır.
@@ -210,7 +212,8 @@ Enter), `gonder` (form; `Degerler` bütün alanları taşır, onay kutusu `"1"`/
 girdi 250 ms, `Canli` metin alanı 600 ms susunca; `Aninda` seçim), `sekme`, `diyalogKapat` (Esc ya da ×), `geri` (diyalog yokken Esc
 ya da Alt+←). Formun içindeki bir düğmenin `tikla`sı, `geri` ve diyaloğun `diyalogKapat`ı, ekrandaki (ya da diyalogdaki)
 formun o anki değerlerini `Degerler`de taşır (ör. "Taslak olarak sakla" ya da kaydedilmemiş değişiklik uyarısı için); bu
-alanlar kullanıcının yazdığı olarak kalır. Ayrıca `arayuz.Merhaba{Surum, Dil}` ilk mesajdır; `arayuz.Gorunurluk{Gorunur}` kullanıcı
+alanlar kullanıcının yazdığı olarak kalır. Ayrıca `arayuz.Merhaba{Surum, Dil}` ilk mesajdır; `arayuz.DilDegisti{Dil}` kullanıcı AND'ın
+dilini eklenti açıkken değiştirince gelir (bkz. [Dil desteği](#dil-desteği)); `arayuz.Gorunurluk{Gorunur}` kullanıcı
 ekranına geçince/ayrılınca gelir (başlangıçta görünmez sayılır). `arayuz.Bildir(metin, durum)` AND'ın
 köşe bildirimini gösterir.
 
@@ -229,7 +232,7 @@ sıklıkta gönderebilirsin (aynı ekran yeniden yazılmaz, AND pencereye en ço
 gösterilmez (eklentinin ekranında hata çıkar); büyük listeleri sayfala, büyük farkları kısalt. Metinler
 AND'da temizlenir (kaçış dizileri, yön değiştiren karakterler).
 
-**Protokol sürüm 4** (`arayuz.Surum`; AND bunu `Merhaba.Surum`'da bildirir). Manifest'teki `ui`,
+**Protokol sürüm 5** (`arayuz.Surum`; AND bunu `Merhaba.Surum`'da bildirir). Manifest'teki `ui`,
 eklentinin gereksindiği en düşük sürümdür: sürüm 2'yi isteğe bağlı kullanan eklenti yine `1` yazar ve
 `Merhaba.Surum`'a bakar. AND tanımadığı mesaj türünü yok sayar (oturum sürer).
 
@@ -254,8 +257,12 @@ eklentinin gereksindiği en düşük sürümdür: sürüm 2'yi isteğe bağlı k
   başlarken yoksa (ör. eklenti gömülü sayfasını açılışta kendisi çıkarıyor) AND onu eklentinin sonraki
   ekranında yeniden arar. Korumalı sayfanın pano izni yoktur: `AND.copy(metin)` ile panoya AND yazar
   (yalnızca bir kullanıcı tıklamasının hemen ardından, en çok 64 KiB; bildirimi AND gösterir).
+- Sürüm 5: kullanıcı AND'ın dilini değiştirince çalışan eklentiye `{"tur":"dil","dil":"en"}` gider
+  (`arayuz.DilDegisti`). Yeni dile geçen eklenti, yeni ekranından sonra aynı satırı geri yazar;
+  `arayuz.Calistir` bunu senin yerine yapar. Birkaç saniye içinde onaylamayan eklentiyi AND kullanıcıya
+  "yeniden başlatılınca geçecek" diye söyler.
 
-**Test:** `arayuz/arayuztest` modeli AND olmadan sürer (`s.Git(hedef)`, `s.Menu()`, `s.Web(veri)`, `s.WebMesajlari()`):
+**Test:** `arayuz/arayuztest` modeli AND olmadan sürer (`s.Git(hedef)`, `s.DilDegistir("en")`, `s.Menu()`, `s.Web(veri)`, `s.WebMesajlari()`):
 
 ```go
 s := arayuztest.Yeni(yeniModel())
@@ -267,7 +274,7 @@ arayuztest.Denetle(t, s.Ekran()) // AND'ın kabul edeceği bir ekran mı?
 ## İzinler
 
 Eklentiye verilen anahtar yalnızca `plugin.json`'da istenen **ve** kullanıcının onayladığı izinleri taşır.
-Kimlik, roller, eşler, forum konuları, kişisel siteler, genel sohbet ve tema her eklenti tarafından izinsiz
+Kimlik, roller, eşler, forum konuları, genel sohbet ve tema her eklenti tarafından izinsiz
 okunabilir. Verilmemiş bir izni gerektiren istek `403` döner (`pluginapi.IsForbidden(err)`).
 
 | İzin | Açtıkları |
@@ -276,7 +283,6 @@ okunabilir. Verilmemiş bir izni gerektiren istek `403` döner (`pluginapi.IsFor
 | `file` | Dosya göndermek, gelen dosya isteklerini görmek ve yanıtlamak (`/api/v1/file/*`) |
 | `chat` | Genel sohbete yazmak (`POST /api/v1/chat/send`) |
 | `forum` | Konu açmak, yanıt yazmak ve kendi konusunu silmek (`POST /api/v1/forum/post`, `/forum/reply`, `/forum/delete-own`) |
-| `site` | Kişisel sitede sayfa yayımlamak ve silmek (`/api/v1/site/publish`, `/site/delete`) |
 | `moderation` | Kurucu ya da moderatörün yetkisiyle konu silmek, ban kaldırmak, moderatör atamak (`/api/v1/forum/delete`, `/api/v1/mod/*`) |
 | `theme` | AND'ın temasını değiştirmek (`POST /api/v1/theme`) |
 | `sign` | Eklentinin kendi verisini kullanıcının AND kimliğiyle imzalatmak (`POST /api/v1/sign`); bkz. İmza |
@@ -323,8 +329,6 @@ yöntemi vardır.
 | `GET /api/v1/profile?key=` | — (terminaldeki yazar profilinin gösterdikleri) | `Profile` |
 | `POST /api/v1/forum/post`, `/forum/reply` | `forum` | `CreatePost(kategori, başlık, gövde)`, `CreateReply` |
 | `POST /api/v1/forum/delete` | `moderation` | `DeletePost` |
-| `GET /api/v1/site/pages` | — | `SitePages` (kullanıcının kendi sayfaları) |
-| `POST /api/v1/site/publish`, `/site/delete` | `site` | `PublishSitePage`, `DeleteSitePage` |
 | `GET /api/v1/chat/all`, `/chat/poll` | — | `AllChat`, `PollChat` |
 | `POST /api/v1/chat/send` | `chat` | `SendChat` |
 | `POST /api/v1/dm/send` | `dm` | `SendDM`, `SendDMQueued` (alıcı çevrimdışıysa giden kutusuna) |
@@ -425,6 +429,42 @@ karşılığı olmalı. Çoğul biçimler `|` ile ayrılır (Rusçada üç biçi
 kullanma. `diltest.Kapsam` eksik, fazla ya da biçim fiilleri tutmayan çevirileri yakalar;
 `DIL_ISKELET=eksik.json go test` eksikleri bir dosyaya döker.
 
+**Dil eklenti açıkken değişirse.** Eklentiler AND'la birlikte arka planda çalışır; kullanıcı dili
+değiştirince eklentin de yeniden başlamadan geçmelidir:
+
+- `arayuz.Calistir` kullanan eklentide `dil.T` kendiliğinden yeni dile geçer ve ekran yeniden çizilir;
+  metinleri çizerken çeviriyorsan yapacak bir şey yoktur. Modelde çevrilmiş olarak sakladığın metinler
+  (bildirimler gibi) ve `arayuz.Menu` ile gönderdiğin menü eski dilde kalır: `arayuz.DilDegisti` gelince
+  bildirimi temizle, menüyü yeniden gönder.
+
+  ```go
+  case arayuz.DilDegisti:
+      m.bildirim = ""
+      return m, m.menuCmd()
+  ```
+
+- Taşınabilir (`wasmsdk`) eklenti `DilDegisti(o *wasmsdk.Oturum, kod string)` yöntemini ekler ve ekranını
+  orada yeniden gönderir. Uygulamazsa AND, eklentinin yeniden başlatılması gerektiğini söyler.
+- Web UI sayfası dili `AND.lang()` ile okur, `AND.onLang(fn)` ile izler: `fn(kod)` dil bilinince ve her
+  değişince çağrılır. AND 1.3.10 ve öncesinde `onLang` yoktur; orada `AND.onTheme`'in verdiği `dil` alanı
+  aynı işi görür.
+- Terminalde çalışan eklenti dili yalnızca açılışta (`AND_DIL`) alır.
+
+**Ad ve açıklama.** `plugin.json`'daki `translations`, eklentinin AND'ın listelerinde görünen adını ve
+açıklamasını çevirir. Verilmeyen dil ya da alan için `label` ve `description` gösterilir:
+
+```json
+"label": "Hava Durumu",
+"description": "Forum için hava durumu",
+"translations": {
+  "en": { "label": "Weather", "description": "Weather for the forum" },
+  "de": { "label": "Wetter" }
+}
+```
+
+`and eklenti yeni` ile kurulan iskeletler (Go, WebAssembly, Rust, TypeScript, C ve Web UI) dil değişimini
+hazır işler.
+
 ## Test etmek
 
 `pluginapitest` AND'ın gerçek API sunucusunu bellekteki verilerle çalıştırır. Uç noktalar, girdi
@@ -494,7 +534,8 @@ Protokol HTTP ve JSON'dur; eklenti herhangi bir dilde yazılabilir. İki koşul 
 program **yerel bir çalıştırılabilir dosyadır** (Windows'ta PE, Linux'ta ELF, macOS'ta Mach-O; betik
 dosyaları değil) ve istekler `AND_API_ADDR`'a `X-And-Token` başlığıyla gider. JSON alanları
 `pluginapi/api.go`'daki tiplerle aynıdır; [and-vscode](and-vscode/README.md) aynı API'yi TypeScript'ten
-kullanır.
+kullanır. Arayüz kipindeki eklenti `{"tur":"dil","dil":"en"}` satırını alınca ekranını yeni dilde yazar ve
+aynı satırı onay olarak geri gönderir.
 
 ## Lisans
 

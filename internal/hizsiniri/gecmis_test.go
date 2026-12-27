@@ -52,3 +52,26 @@ func TestGecmis_EskiSaatlerUnutulur(t *testing.T) {
 		t.Fatalf("saklama süresinden eski saat sayımları silinmeli, %d saat kaldı", n)
 	}
 }
+
+// TestGecmis_BosYazarlarUnutulur: her kimlik için bir kayıt tutulur ve kimlik
+// üretmek bedavadır; saklama süresi geçen yazarların kaydı silinmeli, süresi
+// geçmiş içerik gönderen yazar için hiç kayıt açılmamalı.
+func TestGecmis_BosYazarlarUnutulur(t *testing.T) {
+	var g Gecmis
+	for i := range 5000 {
+		g.Izin(fmt.Sprint("eski", i), simdi.Add(-30*24*time.Hour), simdi, 10, 1<<20, 24*time.Hour)
+	}
+	if n := len(g.yazarSaat); n != 0 {
+		t.Fatalf("reddedilen eski içerik kayıt bırakmamalı: %d", n)
+	}
+	for i := range 5000 {
+		g.Izin(fmt.Sprint("a", i), simdi, simdi, 10, 1<<20, 24*time.Hour)
+	}
+	sonra := simdi.Add(3 * 24 * time.Hour)
+	for i := range 6000 {
+		g.Izin(fmt.Sprint("b", i), sonra, sonra, 10, 1<<20, 24*time.Hour)
+	}
+	if n := len(g.yazarSaat); n > 6000 {
+		t.Fatalf("saklama süresi geçen yazarlar unutulmalı: %d kayıt", n)
+	}
+}

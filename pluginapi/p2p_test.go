@@ -54,7 +54,7 @@ func TestAppP2P_IzinVeAdAlaniYalitimi(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, t.TempDir(), nil)
 	arka := &sahteP2PBackend{
 		mesajlar: map[string][]AppP2PMessage{
 			"yayinciA/satranc": {{Seq: 1, ID: "m1", Channel: "masa-1", Payload: `{"hamle":"e2e4"}`, SentAt: time.Now()}},
@@ -118,7 +118,7 @@ func TestAppP2P_IstemciYontemleri(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, t.TempDir(), nil)
 	ikili := []byte{0x1f, 0x8b, 0x00, 0xff, 'a'}
 	arka := &sahteP2PBackend{
 		mesajlar: map[string][]AppP2PMessage{

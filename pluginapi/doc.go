@@ -27,7 +27,9 @@
 // verilmeyen bir izni gerektiren istek 403 döner (IsForbidden).
 //
 // APIVersion yalnızca geriye dönük uyumlu biçimde büyür: uç noktalar ve
-// JSON alanları eklenir, mevcutlar kaldırılmaz. Yeni bir uç noktaya dayanan
+// JSON alanları eklenir, mevcutlar kaldırılmaz (tek istisna: kişisel site
+// sistemi AND'dan kaldırılırken "site" izni, /api/v1/site/* uçları ve
+// profildeki site_pages alanı da kalktı). Yeni bir uç noktaya dayanan
 // eklenti manifest'ine min_api yazar; daha eski bir AND onu başlatmaz ve
 // kullanıcıya AND'ı güncellemesini söyler. Eski bir AND'da olmayan bir uç
 // nokta 404 döner (IsNotFound); eklenti buna göre geri çekilebilir.

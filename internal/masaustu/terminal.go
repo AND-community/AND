@@ -49,6 +49,7 @@ type terminal struct {
 	id, ad, etiket string
 	p              pty
 	geriAl         func()
+	dil            string // eklentinin açıldığı dil
 
 	mu     sync.Mutex
 	gecmis []byte // çıktının son kısmı (gecmisSiniri ile 2×gecmisSiniri arası)
@@ -95,7 +96,7 @@ func (y *terminaller) baslat(ad, etiket string, cmd *exec.Cmd, sutun, satir int,
 	}
 	var b [8]byte
 	_, _ = rand.Read(b[:])
-	t := &terminal{id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket, p: p, geriAl: geriAl, sutun: sutun, satir: satir}
+	t := &terminal{id: hex.EncodeToString(b[:]), ad: ad, etiket: etiket, p: p, geriAl: geriAl, dil: dil.Etkin(), sutun: sutun, satir: satir}
 	y.mu.Lock()
 	y.liste[t.id] = t
 	y.mu.Unlock()

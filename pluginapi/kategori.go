@@ -8,7 +8,7 @@ import "github.com/lucian95511/and/dil"
 // bilinmeyen bir değerse eklenti "Diğer" bölümünde görünür.
 const (
 	KategoriIletisim   = "communication" // özel mesaj, sohbet, dosya paylaşımı
-	KategoriIcerik     = "content"       // konu açma, kişisel site, yayın
+	KategoriIcerik     = "content"       // konu açma, yayın
 	KategoriYonetim    = "moderation"    // moderasyon ve yönetim
 	KategoriGelistirme = "development"   // sürüm denetimi, geliştirici araçları
 	KategoriArac       = "tools"         // genel araçlar

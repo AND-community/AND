@@ -64,7 +64,7 @@ type model struct {
 	arsiv          []BaskiOzeti
 	arsivYuklendi  bool
 	arsivYukleniyr bool
-	hata           string
+	hata           error // son yükleme hatası (bkz. hataMetni)
 
 	// Terminal görünümü durumu
 	w, h        int
@@ -185,6 +185,11 @@ func (m model) siraliArsiv() []BaskiOzeti {
 	return out
 }
 
+// hataMetni, son yükleme hatasının etkin dildeki metnidir.
+func (m model) hataMetni() string {
+	return dil.F("Gazetez'e ulaşılamadı: %s", m.hata.Error())
+}
+
 func (m model) menuCmd() tea.Cmd {
 	if m.andSurumu < 2 {
 		return nil
@@ -211,7 +216,7 @@ func (m *model) baskiyaGit(yazimGunu int) tea.Cmd {
 	m.okumaModu = false
 	m.okumaKaydir = 0
 	m.baskiYukleniyr = true
-	m.hata = ""
+	m.hata = nil
 	return m.baskiYukleCmd(yazimGunu)
 }
 
@@ -230,12 +235,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.baskiYukleniyr = false
 		if msg.err != nil {
-			m.hata = dil.F("Gazetez'e ulaşılamadı: %s", msg.err.Error())
+			m.hata = msg.err
 			return m, nil
 		}
 		m.baski = msg.baski
 		m.baskiYuklendi = true
-		m.hata = ""
+		m.hata = nil
 		liste := m.gorunenHaberler()
 		if len(liste) > 0 {
 			bulundu := false
@@ -263,10 +268,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case arayuz.Merhaba:
 		m.andSurumu = msg.Surum
-		if msg.Dil != "" {
-			dil.Ayarla(msg.Dil)
-		}
 		return m, m.menuCmd()
+
+	case arayuz.DilDegisti:
+		return m, m.menuCmd() // ekran kendiliğinden yeni dilde çizilir; menü yeniden gönderilmeli
 
 	case arayuz.Gorunurluk:
 		m.gorunur = msg.Gorunur
@@ -349,7 +354,7 @@ func (m model) arayuzOlayiIsle(o arayuz.Olay) (tea.Model, tea.Cmd) {
 	case o.Olay == arayuz.OlayTikla && o.ID == "yenile":
 		m.baskiYukleniyr = true
 		m.arsivYukleniyr = true
-		m.hata = ""
+		m.hata = nil
 		return m, tea.Batch(m.baskiYukleCmd(m.yazimGunu), m.arsivYukleCmd())
 
 	case o.Olay == arayuz.OlayGeri:
@@ -390,7 +395,7 @@ func (m model) tusIsle(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "r":
 		m.baskiYukleniyr = true
 		m.arsivYukleniyr = true
-		m.hata = ""
+		m.hata = nil
 		return m, tea.Batch(m.baskiYukleCmd(m.yazimGunu), m.arsivYukleCmd())
 	case "[", "left":
 		if !m.okumaModu && m.yazimGunu > m.ilkYazimGunu() {

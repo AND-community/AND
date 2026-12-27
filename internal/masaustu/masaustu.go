@@ -49,6 +49,13 @@ type arkaPlanPenceresi interface {
 	arkaPlandaTut(etkin bool)
 }
 
+// renkliPencere, başlık çubuğunun rengi açıkken değiştirilebilen pencerelerin
+// isteğe bağlı arayüzüdür: tema değişince çubuk da yeni temaya geçer
+// (bkz. pencere_windows.go).
+type renkliPencere interface {
+	zeminDegistir(zemin [3]uint8)
+}
+
 // arkaPlanKontrollu, çalışma zamanında sistem tepsisi kütüphanesinin var olup
 // olmadığını bildiren isteğe bağlı arayüzdür (ör. Linux'ta AppIndicator3).
 type arkaPlanKontrollu interface {

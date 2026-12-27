@@ -60,10 +60,34 @@ function cagirAPI(method: string, path: string): string {
   return String.UTF8.decode(out.slice(0, ok));
 }
 
+// dil, AND'ın dilidir; "merhaba" ve "dil" satırlarıyla gelir.
+let dil: string = "tr";
+
+function dilOku(satir: string): void {
+  const anahtar = '"dil":"';
+  const i = satir.indexOf(anahtar);
+  if (i < 0) return;
+  const bas = i + anahtar.length;
+  const son = satir.indexOf('"', bas);
+  if (son > bas) dil = satir.substring(bas, son);
+}
+
+// t, metnin AND'ın dilindeki karşılığıdır.
+function t(tr: string, en: string, de: string, es: string, fr: string, ru: string): string {
+  if (dil == "en") return en;
+  if (dil == "de") return de;
+  if (dil == "es") return es;
+  if (dil == "fr") return fr;
+  if (dil == "ru") return ru;
+  return tr;
+}
+
 function ekraniCiz(): void {
   const kimlik = cagirAPI("GET", "/api/v1/identity");
+  const yenile = t("Yenile", "Refresh", "Aktualisieren", "Actualizar", "Actualiser", "Обновить");
+  const selam = t("Merhaba AND!", "Hello AND!", "Hallo AND!", "¡Hola, AND!", "Bonjour AND !", "Привет, AND!");
   yazStdout(
-    '{"tur":"ekran","ekran":{"baslik":' + [[printf "%q" (jsonStr .Etiket)]] + ',"altBaslik":"TypeScript WASI .and","araclar":[{"tur":"dugme","id":"yenile","metin":"Yenile","varyant":"birincil"}],"govde":{"tur":"metin","metin":"Merhaba AND!"}}}',
+    '{"tur":"ekran","ekran":{"baslik":' + [[printf "%q" (jsonStr .Etiket)]] + ',"altBaslik":"TypeScript WASI .and","araclar":[{"tur":"dugme","id":"yenile","metin":"' + yenile + '","varyant":"birincil"}],"govde":{"tur":"metin","metin":"' + selam + '"}}}',
   );
   if (kimlik.length > 0) {
     yazStdout('{"tur":"webMesaj","veri":{"hazir":true}}');
@@ -74,7 +98,16 @@ export function _start(): void {
   while (true) {
     const satir = okuSatir();
     if (satir === null) break;
-    if (satir.includes('"merhaba"') || satir.includes('"yenile"')) {
+    if (satir.includes('"tur":"merhaba"')) {
+      dilOku(satir);
+      ekraniCiz();
+    } else if (satir.includes('"tur":"dil"')) {
+      // Kullanıcı AND'ın dilini değiştirdi: ekran yeni dilde çizilir ve aynı
+      // satır geri yazılarak AND'a geçildiği bildirilir.
+      dilOku(satir);
+      ekraniCiz();
+      yazStdout('{"tur":"dil","dil":"' + dil + '"}');
+    } else if (satir.includes('"yenile"')) {
       ekraniCiz();
     } else if (satir.includes('"webMesaj"')) {
       yazStdout('{"tur":"webMesaj","veri":{"durum":"ok","kaynak":"ts"}}');

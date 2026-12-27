@@ -248,7 +248,7 @@ func (u *Uygulama) resmiEklentiListesi(w http.ResponseWriter, r *http.Request, d
 			m := g.Manifest
 			kat, sira := kategorisi(g)
 			liste = append(liste, resmiEklentiBilgisi{
-				Ad: m.Name, Etiket: etiketi(g), Aciklama: dil.T(pluginui.Safe(m.Description)),
+				Ad: m.Name, Etiket: etiketi(g), Aciklama: pluginui.Safe(m.GorunenAciklama()),
 				Surum: pluginui.Safe(m.Version), Izinler: izinOzetleri(m.Permissions),
 				Kategori: kat, KategoriKodu: m.Category, Kurulu: kurulu[m.Name], sira: sira,
 			})
@@ -276,7 +276,7 @@ func (u *Uygulama) resmiEklentiListesi(w http.ResponseWriter, r *http.Request, d
 		p := pluginmgr.Plugin{Manifest: m}
 		kat, sira := kategorisi(p)
 		liste = append(liste, resmiEklentiBilgisi{
-			Ad: m.Name, Etiket: etiketi(p), Aciklama: dil.T(pluginui.Safe(m.Description)),
+			Ad: m.Name, Etiket: etiketi(p), Aciklama: pluginui.Safe(m.GorunenAciklama()),
 			Surum: pluginui.Safe(m.Version), Izinler: izinOzetleri(m.Permissions),
 			Kategori: kat, KategoriKodu: m.Category, Kurulu: kurulu[m.Name], sira: sira,
 		})

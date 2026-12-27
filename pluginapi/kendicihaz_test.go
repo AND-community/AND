@@ -63,7 +63,7 @@ func (s *sahteKendiCihaz) PollOwnDevice(alan string, since uint64) ([]OwnDeviceM
 func TestKendiCihazAPI_EtkinDegilken503(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, t.TempDir(), nil)
 	addr, _, err := srv.Start(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestKendiCihazAPI_EtkinDegilken503(t *testing.T) {
 func TestKendiCihazAPI_IzinAdAlaniVeIstemci(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, t.TempDir(), nil)
 	arka := &sahteKendiCihaz{mesajlar: map[string][]OwnDeviceMessage{
 		"resmi/DeltaX": {{Seq: 3, Device: "bb", DeviceName: "Tel", Channel: "deltax-cihaz", PayloadB64: "AAH/", At: time.Now()}},
 	}}
@@ -161,7 +161,7 @@ func TestKendiCihazAPI_IzinAdAlaniVeIstemci(t *testing.T) {
 func TestKendiCihazAPI_DosyaBoyutuZorunlu(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, t.TempDir(), nil)
 	arka := &sahteKendiCihaz{}
 	srv.KendiCihazAyarla(arka)
 	addr, _, err := srv.Start(ctx)
@@ -204,7 +204,7 @@ func TestDosyaAdiTemizle(t *testing.T) {
 func TestKendiCihazAPI_P2PButcesindenAyri(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, nil, t.TempDir(), nil)
+	srv := NewServer(&mockID{}, &mockForum{}, nil, nil, nil, nil, t.TempDir(), nil)
 	srv.KendiCihazAyarla(&sahteKendiCihaz{})
 	srv.EklentiKapsamiAyarla("DeltaX", "resmi", nil)
 	addr, _, err := srv.Start(ctx)

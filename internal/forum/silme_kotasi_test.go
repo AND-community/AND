@@ -153,7 +153,7 @@ func TestSilmeKotasi_EsCihazSikEsitleme(t *testing.T) {
 
 	// Telefonda birkaç deneme konusu açılıp silinir.
 	for i := 0; i < 4; i++ {
-		p, err := telefon.CreatePost(ctx, "General", fmt.Sprintf("Deneme %d", i), "silinecek")
+		p, err := telefon.CreatePost(ctx, "Go", fmt.Sprintf("Deneme %d", i), "silinecek")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,11 +167,11 @@ func TestSilmeKotasi_EsCihazSikEsitleme(t *testing.T) {
 		esitle()
 	}
 
-	pPC, err := pc.CreatePost(ctx, "General", "PC'den silinecek", "metin")
+	pPC, err := pc.CreatePost(ctx, "Go", "PC'den silinecek", "metin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pTel, err := telefon.CreatePost(ctx, "General", "Telefondan silinecek", "metin")
+	pTel, err := telefon.CreatePost(ctx, "Go", "Telefondan silinecek", "metin")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,11 +240,11 @@ func TestSilmeKotasi_KendiHesabimKotayaTakilmaz(t *testing.T) {
 			f.rl.allowDelete(benim) // diskten yüklenen dolu kota
 		}
 	}
-	pPC, err := pc.CreatePost(ctx, "General", "PC'de açılıp silinecek", "metin")
+	pPC, err := pc.CreatePost(ctx, "Go", "PC'de açılıp silinecek", "metin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pTel, err := telefon.CreatePost(ctx, "General", "Telefonda açılıp silinecek", "metin")
+	pTel, err := telefon.CreatePost(ctx, "Go", "Telefonda açılıp silinecek", "metin")
 	if err != nil {
 		t.Fatal(err)
 	}

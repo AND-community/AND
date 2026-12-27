@@ -78,7 +78,7 @@ func kurallariOnayla(dataDir string, zaman time.Time) error {
 // görebileceğinin özetidir (tamamı GIZLILIK.md'de).
 var gizlilikMaddeleri = []string{
 	dil.K("Hesap, e-posta ya da telefon numarası istenmez. Kimliğin bu cihazda üretilen bir anahtar çiftidir ve şifrenle korunur."),
-	dil.K("Forum konuları, yanıtlar, genel sohbet mesajları, profilin ve kişisel site sayfaların herkese açıktır: eşlere yayılır ve onların cihazlarında da saklanır."),
+	dil.K("Forum konuları, yanıtlar, genel sohbet mesajları ve profilin herkese açıktır: eşlere yayılır ve onların cihazlarında da saklanır."),
 	dil.K("Forum konuları 5 gün, sohbet mesajları 48 saat sonra kendiliğinden silinir. Yayılmış bir içeriğin her eşten silineceği garanti edilemez."),
 	dil.K("Bağlandığın eşler IP adresini görebilir; bu, eşten eşe iletişimin doğal bir sonucudur."),
 	dil.K("AND düğümleri birbirine bağlı oldukları öteki AND düğümlerini söyler; bir düğüm senin hangi AND düğümlerine bağlı olduğunu öğrenebilir. Daha önce bağlandığın AND düğümlerinin adresleri bu cihazda saklanır."),

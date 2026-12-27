@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lucian95511/and/dil"
 	"github.com/lucian95511/and/pluginui"
 )
 
@@ -63,7 +64,9 @@ type EklentiMesaji struct {
 	Ekran    *Ekran
 	Bildirim *Bildirim
 	// Menu, Tur TurMenu iken eklentinin menüsüdür (boşsa menü kalkar).
-	Menu        []MenuOgesi
+	Menu []MenuOgesi
+	// Dil, Tur TurDil iken eklentinin geçtiği dildir.
+	Dil         string
 	WebVeri     json.RawMessage
 	DosyaAc     *DosyaAcIstegi
 	DosyaKaydet *DosyaKaydetIstegi
@@ -118,6 +121,7 @@ func Coz(satir []byte) (EklentiMesaji, error) {
 		Ad         string          `json:"ad"`
 		TurMime    string          `json:"turMime"`
 		VeriBase64 string          `json:"veriBase64"`
+		Dil        string          `json:"dil"`
 	}
 	if err := json.Unmarshal(satir, &ham); err != nil {
 		return EklentiMesaji{}, fmt.Errorf("%w: %v", ErrBicim, err)
@@ -144,6 +148,11 @@ func Coz(satir []byte) (EklentiMesaji, error) {
 		return EklentiMesaji{Tur: turBildirim, Bildirim: b}, nil
 	case TurMenu:
 		return EklentiMesaji{Tur: TurMenu, Menu: menuTemizle(ham.Ogeler)}, nil
+	case TurDil:
+		if !dil.Gecerli(ham.Dil) {
+			return EklentiMesaji{}, fmt.Errorf("%w: bilinmeyen dil", ErrBicim)
+		}
+		return EklentiMesaji{Tur: TurDil, Dil: ham.Dil}, nil
 	case TurWebMesaj:
 		if len(ham.Veri) == 0 || !json.Valid(ham.Veri) {
 			return EklentiMesaji{}, fmt.Errorf("%w: webMesaj veri eksik", ErrBicim)

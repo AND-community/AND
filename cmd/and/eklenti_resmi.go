@@ -20,6 +20,7 @@ import (
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/updater"
 	"github.com/lucian95511/and/pluginapi"
+	"github.com/lucian95511/and/pluginui"
 )
 
 // GitHub'a giden adımlar; testler değiştirir.
@@ -131,23 +132,19 @@ func eklentiResmiKur(ad string, evet bool, in io.Reader, out io.Writer) error {
 
 // resmiOzeti, kurulacak resmi eklentiyi kullanıcıya anlatır.
 func resmiOzeti(out io.Writer, m pluginapi.Manifest, surum string) {
-	etiket := m.Label
-	if etiket == "" {
-		etiket = m.Name
-	}
-	lw := etiketGenisligi(9, "Eklenti", "Açıklama", "Kaynak", "İzinler")
+	lw := etiketGenisligi(9, dil.K("Eklenti"), "Açıklama", "Kaynak", dil.K("İzinler"))
 	kv := func(k, v string) { fmt.Fprintf(out, "%-*s %s\n", lw, dil.T(k)+":", v) }
 	s := ""
 	if m.Version != "" {
 		s = " v" + strings.TrimPrefix(m.Version, "v")
 	}
-	kv("Eklenti", fmt.Sprintf("%s (%s)%s", dil.T(etiket), m.Name, s))
+	kv("Eklenti", fmt.Sprintf("%s (%s)%s", pluginui.Safe(m.GorunenAd()), m.Name, s))
 	if m.Description != "" {
-		kv("Açıklama", dil.T(m.Description))
+		kv("Açıklama", pluginui.Safe(m.GorunenAciklama()))
 	}
 	kv("Kaynak", dil.F("AND %s resmi sürümü (imzası doğrulandı)", surum))
 	if len(m.Permissions) == 0 {
-		kv("İzinler", dil.T("izin istemiyor: yalnızca herkese açık içeriği (forum, siteler, genel sohbet, kimliğin) okuyabilir"))
+		kv("İzinler", dil.T("izin istemiyor: yalnızca herkese açık içeriği (forum, genel sohbet, kimliğin) okuyabilir"))
 		return
 	}
 	kv("İzinler", "")

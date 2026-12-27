@@ -1,10 +1,9 @@
 {
-  "description": "Vollständig mit dem AND-Ökosystem kompatible VS-Code-Integration: DeltaX-Versionsverwaltung (Gruppen, Projekte, Commit/Branch/Merge), ein Live-Panel für Forum/DM/Chat/Netzwerk, solange AND läuft, sowie Bearbeiten und Veröffentlichen persönlicher Website-Seiten im Editor.",
+  "description": "Vollständig mit dem AND-Ökosystem kompatible VS-Code-Integration: DeltaX-Versionsverwaltung (Gruppen, Projekte, Commit/Branch/Merge) und ein Live-Panel für Forum/DM/Chat/Netzwerk, solange AND läuft.",
   "config.deltax.dataDir": "Pfad, der `AND_DATA_DIR` überschreibt. Bleibt er leer, wird der von der AND-App verwendete Standardort automatisch erkannt (z. B. `%APPDATA%\\and` unter Windows).",
   "config.deltax.authorName": "Name, der bei Commits aus VS Code als Autor verwendet wird. Bleibt er leer, wird der Benutzername des Betriebssystems verwendet. Unabhängig vom Spitznamen in der AND-App.",
   "config.and.language": "Oberflächensprache der Erweiterung. Bei **Automatisch** wird die Sprachwahl von AND (in AND: Einstellungen → Sprache) übernommen; hat AND keine Wahl, wird die Anzeigesprache von VS Code verwendet. Befehlstitel und diese Einstellungen folgen immer der Anzeigesprache von VS Code.",
   "config.and.language.auto": "Automatisch (Sprache von AND, sonst die von VS Code)",
-  "language.and-site": "AND-Website-Seite",
   "view.deltaxGroups": "Gruppen und Projekte",
   "viewsWelcome.deltaxGroups": "Für diese AND-Identität wurde noch keine DeltaX-Gruppe gefunden.\n[Neue Gruppe](command:deltax.createGroup)\n[Aktualisieren](command:deltax.refresh)",
   "deltax.refresh": "Aktualisieren",
@@ -27,9 +26,5 @@
   "deltax.openChange": "Änderung anzeigen",
   "and.openLivePanel": "Live-Panel (Forum / DM / Chat / Netzwerk)",
   "and.shareSelectionToForum": "Ausgewählten Code im Forum teilen",
-  "and.sendFileToPeer": "Datei an einen Peer senden",
-  "and.site.newPage": "Neue Website-Seite",
-  "and.site.openPage": "Website-Seite öffnen…",
-  "and.site.deletePage": "Website-Seite löschen…",
-  "and.site.copyShareCode": "Teilungscode der Website kopieren"
+  "and.sendFileToPeer": "Datei an einen Peer senden"
 }

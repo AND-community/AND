@@ -83,6 +83,10 @@ const rlWindow = time.Hour
 // accepted message).
 const rlSaveInterval = 30 * time.Second
 
+// enFazlaBosYazar: bellekte tutulan yazar kaydı bu sayıyı geçince, üzerinde
+// süren bir sayım ya da susturma kalmamış kayıtlar atılır.
+const enFazlaBosYazar = 10000
+
 // rlMaxPerAuthor/rlGlobalMax/rlCooldown are vars (not consts) so tests can
 // shrink them for fast, deterministic rate-limit coverage.
 var (
@@ -172,6 +176,8 @@ type Store struct {
 	messages []*Message
 	byID     map[string]*Message
 
+	esitlemeSinir *hizsiniri.Kova // eşitleme isteklerinin eş başına sınırı
+
 	// authors: per-author rate-limit/mute/duplicate state — see
 	// authorBucket. globalTimes stays separate since it's network-wide,
 	// not tied to one author.
@@ -211,6 +217,7 @@ func New(id *stdcrypto.Identity, topic *network.Topic, db *storage.DB, dataDir s
 		dataDir:        dataDir,
 		newMessages:    make(chan *Message, 256),
 		historyChanged: make(chan struct{}, 1),
+		esitlemeSinir:  hizsiniri.EsitlemeSiniri(),
 	}
 	if err := s.load(); err != nil {
 		return nil, fmt.Errorf("chatlog: load: %w", err)
@@ -521,6 +528,15 @@ func (s *Store) saveRates() {
 			out[k] = fresh
 		}
 	}
+	// Kayıtlar çoğalmışsa boş olanlar bellekten de kalkar. Az sayıdayken
+	// tutulurlar: silinen yazar yeniden "yeni kimlik" sayılır (bkz. FirstSeen).
+	if len(s.authors) > enFazlaBosYazar {
+		for k := range s.authors {
+			if _, dolu := out[k]; !dolu {
+				delete(s.authors, k)
+			}
+		}
+	}
 	s.mu.Unlock()
 	data, err := json.Marshal(out)
 	if err != nil {
@@ -677,11 +693,7 @@ func (s *Store) handleMessage(data []byte) {
 	if dup {
 		return
 	}
-	now := time.Now()
-	if m.SentAt.IsZero() || m.SentAt.After(now.Add(maxClockSkew)) || !m.SentAt.Add(MessageTTL).After(now) {
-		return
-	}
-	if !verify(&m) {
+	if !icerikGecerli(&m, time.Now()) || !verify(&m) {
 		return
 	}
 	if !s.allow(m.AuthorKey, true) {
@@ -870,6 +882,21 @@ type signablePayload struct {
 func payload(m *Message) []byte {
 	data, _ := json.Marshal(signablePayload{ID: m.ID, AuthorKey: m.AuthorKey, Text: m.Text, SentAt: m.SentAt})
 	return data
+}
+
+// enUzunYazarAdi, bir mesajın taşıyabileceği en uzun yazar adıdır (bayt).
+const enUzunYazarAdi = 256
+
+// icerikGecerli, ağdan gelen imzalı bir mesajın boyutlarını, tarihini ve
+// kimliğinin içeriğinden türediğini denetler; canlı alım ve eşitleme aynı
+// denetimi kullanır (imzayı verify denetler). Kimlik denetlenmezse biri,
+// başkasının mesajının kimliğini taşıyan bir mesaj imzalayıp gerçeğinin önüne
+// geçebilir. Tarih UTC olmalıdır: veritabanından öyle okunur ve imza tarihin
+// yazılışını kapsar.
+func icerikGecerli(m *Message, simdi time.Time) bool {
+	return m != nil && m.Text != "" && len(m.Text) <= MaxTextBytes && len(m.AuthorName) <= enUzunYazarAdi &&
+		m.SentAt.Location() == time.UTC && !m.SentAt.After(simdi.Add(maxClockSkew)) && m.SentAt.Add(MessageTTL).After(simdi) &&
+		m.ID == deriveID(m)
 }
 
 func deriveID(m *Message) string {

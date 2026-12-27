@@ -22,7 +22,7 @@ import (
 	"github.com/lucian95511/and/pluginapi"
 )
 
-// sahteResmi, GitHub yerine iki resmi eklentiyi (site, DeltaX) sunan sahte
+// sahteResmi, GitHub yerine iki resmi eklentiyi (gazetez, DeltaX) sunan sahte
 // bir sürümdür.
 type sahteResmi struct {
 	surumIstegi int
@@ -50,7 +50,7 @@ func resmiDeneme(t *testing.T) (*deneme, *sahteResmi, string) {
 	}
 	resmiKatalogAl = func(_ context.Context, _ *updater.ReleaseInfo, adlar []string) ([]updater.ResmiEklenti, error) {
 		return []updater.ResmiEklenti{
-			{Ad: "site", Manifest: []byte(`{"name":"site","label":"Site","version":"1.0.0","description":"Kişisel site","category":"araclar"}`)},
+			{Ad: "gazetez", Manifest: []byte(`{"name":"gazetez","label":"Gazetez","version":"1.0.0","description":"Gazetez paylaşımları","category":"araclar"}`)},
 			{Ad: "DeltaX", Manifest: []byte(`{"name":"DeltaX","label":"DeltaX","version":"2.1.0","permissions":["forum"]}`)},
 		}, nil
 	}
@@ -70,7 +70,7 @@ func resmiDeneme(t *testing.T) (*deneme, *sahteResmi, string) {
 		if err := os.WriteFile(exe, []byte("program"), 0o755); err != nil {
 			return "", err
 		}
-		return exe, os.WriteFile(filepath.Join(klasor, "plugin.json"), []byte(`{"name":"`+ad+`","label":"Site","version":"1.0.0"}`), 0o644)
+		return exe, os.WriteFile(filepath.Join(klasor, "plugin.json"), []byte(`{"name":"`+ad+`","label":"Gazetez","version":"1.0.0"}`), 0o644)
 	}
 	t.Cleanup(func() {
 		resmiSurumuAl, resmiKatalogAl, resmiEklentiyiKur = eskiSurum, eskiKatalog, eskiKur
@@ -118,7 +118,7 @@ func TestResmi_KurVeKaldir(t *testing.T) {
 	d, s, andDir := resmiDeneme(t)
 
 	liste := resmiListe(t, d)
-	if len(liste) != 2 || liste["site"]["kurulu"] != false || liste["site"]["etiket"] != "Site" {
+	if len(liste) != 2 || liste["gazetez"]["kurulu"] != false || liste["gazetez"]["etiket"] != "Gazetez" {
 		t.Fatalf("katalog = %v", liste)
 	}
 	if iz := liste["DeltaX"]["izinler"]; iz == nil || len(iz.([]any)) != 1 {
@@ -129,35 +129,35 @@ func TestResmi_KurVeKaldir(t *testing.T) {
 		t.Fatalf("katalog önbellekten gelmeli; GitHub'a %d kez soruldu", s.surumIstegi)
 	}
 
-	w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "site"})
+	w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "gazetez"})
 	if w.Code != http.StatusOK {
 		t.Fatalf("kur = %d %s", w.Code, w.Body.String())
 	}
 	o := jsonCoz(t, w)
-	if !menudeMi(o["menu"], "site") || !strings.Contains(o["mesaj"].(string), "kuruldu") {
+	if !menudeMi(o["menu"], "gazetez") || !strings.Contains(o["mesaj"].(string), "kuruldu") {
 		t.Fatalf("kurulan eklenti AND yeniden başlamadan menüde olmalı: %v", o)
 	}
-	if k := kuruluEklentiler(t, d)["site"]; k == nil || k["resmi"] != true || k["etkin"] != true {
+	if k := kuruluEklentiler(t, d)["gazetez"]; k == nil || k["resmi"] != true || k["etkin"] != true {
 		t.Fatalf("kurulu listede resmi ve açık olmalı: %v", k)
 	}
-	if resmiListe(t, d)["site"]["kurulu"] != true {
+	if resmiListe(t, d)["gazetez"]["kurulu"] != true {
 		t.Fatal("katalog kurulu olduğunu göstermeli")
 	}
-	if w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "site"}); w.Code != http.StatusConflict {
+	if w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "gazetez"}); w.Code != http.StatusConflict {
 		t.Fatalf("ikinci kurulum = %d", w.Code)
 	}
 
-	w = d.gonder("/api/eklenti/kaldir", map[string]string{"ad": "site"})
+	w = d.gonder("/api/eklenti/kaldir", map[string]string{"ad": "gazetez"})
 	if w.Code != http.StatusOK {
 		t.Fatalf("kaldır = %d %s", w.Code, w.Body.String())
 	}
-	if menudeMi(jsonCoz(t, w)["menu"], "site") || kuruluEklentiler(t, d)["site"] != nil {
+	if menudeMi(jsonCoz(t, w)["menu"], "gazetez") || kuruluEklentiler(t, d)["gazetez"] != nil {
 		t.Fatal("kaldırılan eklenti listeden ve menüden çıkmalı")
 	}
-	if _, err := os.Stat(filepath.Join(andDir, "Eklentiler", "site")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(andDir, "Eklentiler", "gazetez")); !os.IsNotExist(err) {
 		t.Fatal("klasörü silinmeli")
 	}
-	if w := d.gonder("/api/eklenti/kaldir", map[string]string{"ad": "site"}); w.Code != http.StatusNotFound {
+	if w := d.gonder("/api/eklenti/kaldir", map[string]string{"ad": "gazetez"}); w.Code != http.StatusNotFound {
 		t.Fatalf("kurulu olmayanı kaldırma = %d", w.Code)
 	}
 }
@@ -167,7 +167,7 @@ func TestResmi_YalnizcaResmiAdlar(t *testing.T) {
 	if w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "hava"}); w.Code != http.StatusNotFound {
 		t.Fatalf("resmi olmayan ad = %d", w.Code)
 	}
-	if w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "../site"}); w.Code != http.StatusNotFound {
+	if w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "../gazetez"}); w.Code != http.StatusNotFound {
 		t.Fatalf("yol içeren ad = %d", w.Code)
 	}
 	if girdiler, _ := os.ReadDir(andDir); len(girdiler) != 0 {
@@ -182,7 +182,7 @@ func TestResmi_KaynaktanDerlenmisSurum(t *testing.T) {
 	if h, _ := o["hata"].(string); !strings.Contains(h, "hazır sürüm") {
 		t.Fatalf("kaynaktan derlenmiş sürüm nedenini söylemeli: %v", o)
 	}
-	w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "site"})
+	w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "gazetez"})
 	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "hazır sürüm") {
 		t.Fatalf("kur = %d %s", w.Code, w.Body.String())
 	}
@@ -191,11 +191,11 @@ func TestResmi_KaynaktanDerlenmisSurum(t *testing.T) {
 func TestResmi_KurulumHatasi(t *testing.T) {
 	d, s, _ := resmiDeneme(t)
 	s.kurHatasi = errors.New("özet uyuşmuyor")
-	w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "site"})
-	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "site kurulamadı") {
+	w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "gazetez"})
+	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "gazetez kurulamadı") {
 		t.Fatalf("kur = %d %s", w.Code, w.Body.String())
 	}
-	if kuruluEklentiler(t, d)["site"] != nil {
+	if kuruluEklentiler(t, d)["gazetez"] != nil {
 		t.Fatal("başarısız kurulum listeye girmemeli")
 	}
 }
@@ -227,7 +227,7 @@ func TestResmi_KurulumUzunSurebilirVeIlerlemesiGorunur(t *testing.T) {
 	defer d.u.yayin.birak(c)
 
 	sonuc := make(chan *httptest.ResponseRecorder, 1)
-	go func() { sonuc <- d.gonder("/api/eklenti/kur", map[string]string{"ad": "site"}) }()
+	go func() { sonuc <- d.gonder("/api/eklenti/kur", map[string]string{"ad": "gazetez"}) }()
 	select {
 	case <-basladi:
 	case <-time.After(10 * time.Second):
@@ -239,7 +239,7 @@ func TestResmi_KurulumUzunSurebilirVeIlerlemesiGorunur(t *testing.T) {
 		t.Fatalf("kurulumun süresi %v; yavaş bağlantıda bitebilmesi için en az 30 dakika olmalı", k)
 	}
 	kur, _ := jsonCoz(t, d.al("/api/eklentiler/resmi"))["kurulum"].(map[string]any)
-	if kur == nil || kur["ad"] != "site" || kur["yuzde"] != float64(50) {
+	if kur == nil || kur["ad"] != "gazetez" || kur["yuzde"] != float64(50) {
 		close(devam)
 		t.Fatalf("liste sürmekte olan kurulumu göstermeli: %v", kur)
 	}
@@ -260,7 +260,7 @@ func TestResmi_KurulumUzunSurebilirVeIlerlemesiGorunur(t *testing.T) {
 				continue
 			}
 			var k map[string]any
-			if err := json.Unmarshal(ol.veri, &k); err != nil || k["ad"] != "site" {
+			if err := json.Unmarshal(ol.veri, &k); err != nil || k["ad"] != "gazetez" {
 				t.Fatalf("kurulum olayı = %s (%v)", ol.veri, err)
 			}
 			if k["bitti"] == true {
@@ -286,12 +286,12 @@ func TestResmi_GomuluKatalogKurVeKaldir(t *testing.T) {
 	katalog := []pluginmgr.Plugin{
 		{
 			Manifest: pluginapi.Manifest{
-				Name:        "site",
-				Label:       "Site",
+				Name:        "gazetez",
+				Label:       "Gazetez",
 				Version:     "1.4.0",
-				Description: "Kişisel site",
+				Description: "Gazetez paylaşımları",
 				Category:    pluginapi.KategoriIcerik,
-				Permissions: []string{pluginapi.IzinSite},
+				Permissions: []string{pluginapi.IzinForum},
 				UI:          arayuz.Surum,
 			},
 			Enabled: true,
@@ -304,7 +304,7 @@ func TestResmi_GomuluKatalogKurVeKaldir(t *testing.T) {
 		ResmiGomulu: katalog,
 		APIAdresi:   "127.0.0.1:1",
 		GomuluEklentiler: map[string]func(*pluginapi.Client, string) arayuz.Model{
-			"site": func(_ *pluginapi.Client, _ string) arayuz.Model { return sahteIcModel{} },
+			"gazetez": func(_ *pluginapi.Client, _ string) arayuz.Model { return sahteIcModel{} },
 		},
 	}))
 
@@ -313,39 +313,39 @@ func TestResmi_GomuluKatalogKurVeKaldir(t *testing.T) {
 		t.Fatal("kurulum öncesi kurulu eklenti olmamalı")
 	}
 	rListe := resmiListe(t, d)
-	if rListe["site"] == nil || rListe["site"]["kurulu"] != false {
-		t.Fatalf("resmi katalog site'i kurulmamış göstermeli: %+v", rListe["site"])
+	if rListe["gazetez"] == nil || rListe["gazetez"]["kurulu"] != false {
+		t.Fatalf("resmi katalog gazetez'i kurulmamış göstermeli: %+v", rListe["gazetez"])
 	}
 
 	// Kur -> menüye ve kurulu listeye (resmi=true) girer, diske kalıcı yazılır.
-	w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "site"})
+	w := d.gonder("/api/eklenti/kur", map[string]string{"ad": "gazetez"})
 	if w.Code != http.StatusOK {
 		t.Fatalf("gömülü kur = %d %s", w.Code, w.Body.String())
 	}
 	kurRes := jsonCoz(t, w)
-	if !menudeMi(kurRes["menu"], "site") {
-		t.Fatalf("site kurulduktan sonra menüde görünmeli: %v", kurRes)
+	if !menudeMi(kurRes["menu"], "gazetez") {
+		t.Fatalf("gazetez kurulduktan sonra menüde görünmeli: %v", kurRes)
 	}
-	siteKurulu := kuruluEklentiler(t, d)["site"]
-	if siteKurulu == nil || siteKurulu["resmi"] != true {
-		t.Fatalf("kurulu gömülü eklenti resmi=true olmalı: %+v", siteKurulu)
+	gazetezKurulu := kuruluEklentiler(t, d)["gazetez"]
+	if gazetezKurulu == nil || gazetezKurulu["resmi"] != true {
+		t.Fatalf("kurulu gömülü eklenti resmi=true olmalı: %+v", gazetezKurulu)
 	}
-	if yeniden := MobilKuruluEklentiler(d.u.dir, katalog); len(yeniden) != 1 || yeniden[0].Name() != "site" {
+	if yeniden := MobilKuruluEklentiler(d.u.dir, katalog); len(yeniden) != 1 || yeniden[0].Name() != "gazetez" {
 		t.Fatalf("MobilKuruluEklentiler kalıcı kaydı okumalı: %+v", yeniden)
 	}
 
 	// Aç -> gömülü model aynı süreçte başlatılabilmeli.
-	ac := d.gonder("/api/eklenti/ac", map[string]any{"ad": "site", "gomulu": true})
+	ac := d.gonder("/api/eklenti/ac", map[string]any{"ad": "gazetez", "gomulu": true})
 	if ac.Code != http.StatusOK {
 		t.Fatalf("kurulan gömülü eklenti aç = %d %s", ac.Code, ac.Body.String())
 	}
 
 	// Kaldır -> oturum durdurulur, listeden ve kalıcı dosyadan silinir.
-	kaldir := d.gonder("/api/eklenti/kaldir", map[string]string{"ad": "site"})
+	kaldir := d.gonder("/api/eklenti/kaldir", map[string]string{"ad": "gazetez"})
 	if kaldir.Code != http.StatusOK {
 		t.Fatalf("gömülü kaldır = %d %s", kaldir.Code, kaldir.Body.String())
 	}
-	if kuruluEklentiler(t, d)["site"] != nil {
+	if kuruluEklentiler(t, d)["gazetez"] != nil {
 		t.Fatal("kaldırılan gömülü eklenti kurulu listede kalmamalı")
 	}
 	if sonra := MobilKuruluEklentiler(d.u.dir, katalog); len(sonra) != 0 {

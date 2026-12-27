@@ -17,9 +17,9 @@ import (
 	"github.com/lucian95511/and/internal/peersync"
 	"github.com/lucian95511/and/internal/pluginmgr"
 	"github.com/lucian95511/and/internal/profile"
-	"github.com/lucian95511/and/internal/site"
 	"github.com/lucian95511/and/internal/tui"
 	"github.com/lucian95511/and/pluginapi"
+	"github.com/lucian95511/and/pluginui"
 )
 
 type mobilKimlik struct {
@@ -159,39 +159,6 @@ func (a *mobilForum) DeleteOwnPost(ctx context.Context, postID string) error {
 	return a.store.DeleteOwnPost(ctx, postID)
 }
 
-type mobilSite struct {
-	store *site.Store
-	id    *stdcrypto.Identity
-}
-
-func (a *mobilSite) MyPages() ([]pluginapi.SitePageInfo, error) {
-	if a.store == nil || a.id == nil {
-		return nil, nil
-	}
-	sayfalar := a.store.PagesByAuthor(hex.EncodeToString(a.id.PublicKey()))
-	out := make([]pluginapi.SitePageInfo, 0, len(sayfalar))
-	for _, p := range sayfalar {
-		out = append(out, pluginapi.SitePageInfo{
-			Slug: p.Slug, Title: p.Title, Body: p.Body, UpdatedAt: p.UpdatedAt,
-		})
-	}
-	return out, nil
-}
-
-func (a *mobilSite) PublishPage(ctx context.Context, slug, title, body string) error {
-	if a.store == nil {
-		return errors.New("site kullanılamıyor")
-	}
-	return a.store.PublishPage(ctx, slug, title, body)
-}
-
-func (a *mobilSite) DeletePage(ctx context.Context, slug string) error {
-	if a.store == nil {
-		return errors.New("site kullanılamıyor")
-	}
-	return a.store.DeletePage(ctx, slug)
-}
-
 type mobilBildirim struct {
 	merkez     *bildirim.Merkez
 	eklentiler []pluginmgr.Plugin
@@ -206,8 +173,8 @@ func (a *mobilBildirim) etiket(kaynak string) string {
 		return dil.T("Forum")
 	}
 	for _, p := range a.eklentiler {
-		if p.Name() == kaynak && p.Label() != "" {
-			return dil.T(p.Label())
+		if p.Name() == kaynak {
+			return pluginui.Safe(p.Manifest.GorunenAd())
 		}
 	}
 	return kaynak
