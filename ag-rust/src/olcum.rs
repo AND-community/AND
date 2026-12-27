@@ -1,5 +1,6 @@
 //! Sürecin harcadığı işlemci süresi ve tepe bellek kullanımı (Go tarafı aynı
-//! Windows çağrılarını kullanır, ki iki dilin sayıları karşılaştırılabilsin).
+//! kaynakları kullanır, ki iki dilin sayıları karşılaştırılabilsin): Windows'ta
+//! GetProcessTimes ve GetProcessMemoryInfo, Linux'ta getrusage ve VmHWM.
 
 /// Sürecin şimdiye dek harcadığı toplam işlemci süresi (kullanıcı + çekirdek), saniye.
 #[cfg(windows)]
@@ -16,7 +17,17 @@ pub fn islemci_sn() -> f64 {
     sn(cekirdek) + sn(kullanici)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub fn islemci_sn() -> f64 {
+    let mut k: libc::rusage = unsafe { std::mem::zeroed() };
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut k) } != 0 {
+        return 0.0;
+    }
+    let sn = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
+    sn(k.ru_utime) + sn(k.ru_stime)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn islemci_sn() -> f64 {
     0.0
 }
@@ -35,7 +46,19 @@ pub fn tepe_bellek_mb() -> f64 {
     sayac.PeakWorkingSetSize as f64 / (1024.0 * 1024.0)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub fn tepe_bellek_mb() -> f64 {
+    let Ok(durum) = std::fs::read_to_string("/proc/self/status") else {
+        return 0.0;
+    };
+    durum
+        .lines()
+        .find_map(|s| s.strip_prefix("VmHWM:"))
+        .and_then(|s| s.trim().trim_end_matches("kB").trim().parse::<f64>().ok())
+        .map_or(0.0, |kb| kb / 1024.0)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn tepe_bellek_mb() -> f64 {
     0.0
 }

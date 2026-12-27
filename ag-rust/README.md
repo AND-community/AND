@@ -56,7 +56,7 @@ AND_AG_ROLE=erken ./target/release/and-ag canli 120   # röleye AutoNAT'ı bekle
 # Go tarafı (AND deposunun kökünden)
 go test -tags olcum -run TestOlcum_Yerel -v -count=1 ./internal/network
 OLCUM_SURE=120s go test -tags olcum -run TestOlcum_Canli -v -count=1 -timeout 300s ./internal/network
-AND_AG=<and-ag.exe'nin tam yolu> go test -tags olcum -run TestOlcum_Uyum -v -count=1 ./internal/network
+AND_AG=<and-ag'ın tam yolu> go test -tags olcum -run TestOlcum_Uyum -v -count=1 ./internal/network
 ```
 
 Her ölçüm tek satırlık bir JSON yazar; iki dilin alanları aynıdır.

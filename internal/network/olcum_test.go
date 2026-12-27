@@ -1,4 +1,4 @@
-//go:build olcum && windows
+//go:build olcum && (windows || linux)
 
 package network
 
@@ -7,11 +7,11 @@ package network
 //
 //	go test -tags olcum -run TestOlcum_Yerel -v -count=1 ./internal/network
 //	go test -tags olcum -run TestOlcum_Canli -v -count=1 -timeout 300s ./internal/network
-//	AND_AG=<and-ag.exe> go test -tags olcum -run TestOlcum_Uyum -v -count=1 ./internal/network
+//	AND_AG=<and-ag'ın tam yolu> go test -tags olcum -run TestOlcum_Uyum -v -count=1 ./internal/network
 //
 // Her ölçüm, Rust tarafıyla aynı alanları taşıyan tek satırlık bir JSON yazar
-// ("OLCUM {...}"). İşlemci süresi ve tepe bellek, Rust'la aynı Windows
-// çağrılarıyla (GetProcessTimes, GetProcessMemoryInfo) okunur.
+// ("OLCUM {...}"). İşlemci süresi ve tepe bellek iki dilde de aynı
+// kaynaktan okunur: olcum_windows_test.go ve olcum_linux_test.go.
 
 import (
 	"bufio"
@@ -26,10 +26,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
-	"unsafe"
 
 	libp2p "github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p-kad-dht/dual"
@@ -45,67 +43,6 @@ import (
 	stdcrypto "github.com/lucian95511/and/internal/crypto"
 	"github.com/lucian95511/and/protokol"
 )
-
-// ─── Süreç ölçümleri ────────────────────────────────────────────────────────
-
-func islemciSn() float64 {
-	var olus, cikis, cekirdek, kullanici syscall.Filetime
-	h, err := syscall.GetCurrentProcess()
-	if err != nil || syscall.GetProcessTimes(h, &olus, &cikis, &cekirdek, &kullanici) != nil {
-		return 0
-	}
-	sn := func(f syscall.Filetime) float64 {
-		return float64(uint64(f.HighDateTime)<<32|uint64(f.LowDateTime)) / 1e7
-	}
-	return sn(cekirdek) + sn(kullanici)
-}
-
-type bellekSayaclari struct {
-	cb                         uint32
-	pageFaultCount             uint32
-	peakWorkingSetSize         uintptr
-	workingSetSize             uintptr
-	quotaPeakPagedPoolUsage    uintptr
-	quotaPagedPoolUsage        uintptr
-	quotaPeakNonPagedPoolUsage uintptr
-	quotaNonPagedPoolUsage     uintptr
-	pagefileUsage              uintptr
-	peakPagefileUsage          uintptr
-}
-
-var bellekBilgisi = syscall.NewLazyDLL("psapi.dll").NewProc("GetProcessMemoryInfo")
-
-func tepeBellekMB() float64 {
-	h, err := syscall.GetCurrentProcess()
-	if err != nil {
-		return 0
-	}
-	var s bellekSayaclari
-	s.cb = uint32(unsafe.Sizeof(s))
-	if r, _, _ := bellekBilgisi.Call(uintptr(h), uintptr(unsafe.Pointer(&s)), uintptr(s.cb)); r == 0 {
-		return 0
-	}
-	return float64(s.peakWorkingSetSize) / (1024 * 1024)
-}
-
-// Go'nun time.Now()'u Windows'ta kaba çözünürlüklüdür (art arda iki çağrı
-// çoğu zaman aynı değeri verir); Rust'ın Instant'ı gibi QueryPerformanceCounter
-// kullanılır.
-var (
-	kernel32         = syscall.NewLazyDLL("kernel32.dll")
-	qpcSayac         = kernel32.NewProc("QueryPerformanceCounter")
-	qpcSiklik        = kernel32.NewProc("QueryPerformanceFrequency")
-	qpcSiklikDegeri  int64
-	qpcSiklikBirKere sync.Once
-)
-
-// hassasAn, yüksek çözünürlüklü sayacın şimdiki değeridir (nanosaniye).
-func hassasAn() int64 {
-	qpcSiklikBirKere.Do(func() { qpcSiklik.Call(uintptr(unsafe.Pointer(&qpcSiklikDegeri))) })
-	var v int64
-	qpcSayac.Call(uintptr(unsafe.Pointer(&v)))
-	return int64(float64(v) * 1e9 / float64(qpcSiklikDegeri))
-}
 
 func olcumYaz(t *testing.T, v map[string]any) {
 	t.Helper()
@@ -423,7 +360,7 @@ func TestOlcum_Canli(t *testing.T) {
 func TestOlcum_Uyum(t *testing.T) {
 	program := os.Getenv("AND_AG")
 	if program == "" {
-		t.Skip("AND_AG verilmedi (and-ag.exe'nin yolu)")
+		t.Skip("AND_AG verilmedi (and-ag'ın tam yolu)")
 	}
 	rustKimlik, err := stdcrypto.GenerateIdentity()
 	if err != nil {
