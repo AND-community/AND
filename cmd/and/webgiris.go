@@ -64,6 +64,7 @@ var (
 	semaKaydet       = webgiris.SemaKaydet
 	semaSil          = webgiris.SemaSil
 	uzantiKaydet     = uygulama.UzantiKaydet
+	menuKaydet       = uygulama.MenuKisayoluKaydet
 	calistirilabilir = os.Executable
 )
 
@@ -76,6 +77,18 @@ func eklentiUzantiKaydet() {
 	}
 	if err := uzantiKaydet(exe); err != nil {
 		log.Printf(".and uzantısı kaydedilemedi: %v", err)
+	}
+}
+
+// menuKisayoluKaydet, AND'ı uygulama menüsüne ekler (yalnızca Linux); go
+// run/test geçici derlemelerine dokunmaz.
+func menuKisayoluKaydet() {
+	exe, err := calistirilabilir()
+	if err != nil || !semaKaydedilsin(exe) {
+		return
+	}
+	if err := menuKaydet(exe); err != nil {
+		log.Printf("menü kısayolu eklenemedi: %v", err)
 	}
 }
 

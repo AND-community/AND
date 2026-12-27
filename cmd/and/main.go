@@ -248,6 +248,7 @@ func run() error {
 	)
 	if masaustuKipi {
 		eklentiUzantiKaydet()
+		menuKisayoluKaydet()
 		// Masaüstünde konsol yoktur: günlükler en baştan and.log'a gider.
 		log.SetOutput(kutuphaneGunlugu(filepath.Join(dir, "and.log")))
 		ma, err := masaustuAc(dir, identityFile)

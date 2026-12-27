@@ -269,6 +269,8 @@ git clone https://github.com/AND-community/DeltaX.git   Eklentiler/DeltaX
 go build -o Eklentiler/DeltaX/and-plugin-DeltaX    ./Eklentiler/DeltaX
 ```
 
+On Linux, AND adds itself to the application menu the first time it opens with the desktop interface (`~/.local/share/applications/and.desktop`), so you don't need a terminal after that. If you move `and`, run it once from its new place to refresh the shortcut.
+
 On Windows add `.exe` to every binary name. Forum is built directly into AND (desktop, mobile and terminal) and needs no plugin.
 
 ### ldflags — version and repository

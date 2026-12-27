@@ -145,6 +145,22 @@ func TestWebGirisSema_GeciciDerlemeKaydaDokunmaz(t *testing.T) {
 	}
 }
 
+// TestMenuKisayoluKaydet_GeciciDerlemeAtlanir: menü kısayolu yalnızca kalıcı
+// bir AND için eklenir.
+func TestMenuKisayoluKaydet_GeciciDerlemeAtlanir(t *testing.T) {
+	eskiM, eskiE := menuKaydet, calistirilabilir
+	t.Cleanup(func() { menuKaydet, calistirilabilir = eskiM, eskiE })
+	var kaydedilen []string
+	menuKaydet = func(exe string) error { kaydedilen = append(kaydedilen, exe); return nil }
+	for _, exe := range []string{"/tmp/go-build123/b001/exe/and", "/tmp/TestX/and.test", "/home/a/AND/and"} {
+		calistirilabilir = func() (string, error) { return exe, nil }
+		menuKisayoluKaydet()
+	}
+	if len(kaydedilen) != 1 || kaydedilen[0] != "/home/a/AND/and" {
+		t.Fatalf("kaydedilen = %q, yalnızca kalıcı AND bekleniyordu", kaydedilen)
+	}
+}
+
 // TestSemaKaydedilsin: and:// yalnızca kurulu bir AND için kaydedilir; "go
 // run"/"go test"in geçici derlemesi kullanıcının kaydını ezmez.
 func TestSemaKaydedilsin(t *testing.T) {

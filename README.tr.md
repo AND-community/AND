@@ -268,6 +268,8 @@ git clone https://github.com/AND-community/DeltaX.git   Eklentiler/DeltaX
 go build -o Eklentiler/DeltaX/and-plugin-DeltaX    ./Eklentiler/DeltaX
 ```
 
+Linux'ta AND masaüstü arayüzüyle ilk açılışında kendini uygulama menüsüne ekler (`~/.local/share/applications/and.desktop`); sonraki açılışlar için terminal gerekmez. `and`'ı başka yere taşırsan oradan bir kez çalıştırman kısayolu yeniler.
+
 Windows'ta her binary adına `.exe` uzantısı ekle. Forum doğrudan AND'a gömülüdür (masaüstü, mobil ve terminal); ayrı eklenti gerekmez.
 
 ### ldflags — versiyon ve repo bilgisi
