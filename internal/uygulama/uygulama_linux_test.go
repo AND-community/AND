@@ -56,6 +56,71 @@ func TestLinuxKurulumVeBaslangic(t *testing.T) {
 	}
 }
 
+// TestMenuKisayoluKaydet: kısayol yoksa eklenir, çalışan bir kısayola
+// dokunulmaz, programı silinmiş kısayol yenilenir, paketle kurulu AND atlanır.
+func TestMenuKisayoluKaydet(t *testing.T) {
+	kok := t.TempDir()
+	t.Setenv("HOME", kok)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(kok, "data"))
+	t.Setenv("PATH", "")
+	eski := sistemMenuDosyasi
+	t.Cleanup(func() { sistemMenuDosyasi = eski; SimgeKaydet(nil) })
+	sistemMenuDosyasi = filepath.Join(kok, "sistem.desktop")
+	SimgeKaydet(func() []byte { return []byte("\x89PNG\r\n\x1a\n") })
+
+	yaz := func(yol, icerik string) {
+		t.Helper()
+		if err := os.WriteFile(yol, []byte(icerik), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	menu := filepath.Join(kok, "data", "applications", "and.desktop")
+	kaydet := func(exe string) string {
+		t.Helper()
+		if err := MenuKisayoluKaydet(exe); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(menu)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	birinci, ikinci := filepath.Join(kok, "AND 1"), filepath.Join(kok, "and2")
+	yaz(birinci, "")
+	yaz(ikinci, "")
+
+	yaz(sistemMenuDosyasi, "")
+	if got := kaydet(birinci); got != "" {
+		t.Fatalf("paketle kurulu AND varken kısayol yazılmamalı: %q", got)
+	}
+	if err := os.Remove(sistemMenuDosyasi); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := kaydet(birinci); desktopExecYolu(got) != birinci || strings.Contains(got, "NoDisplay") {
+		t.Fatalf("kısayol eklenmedi: %q", got)
+	}
+	if simge, _ := linuxSimgeYolu(); !linuxDosyaVar(simge) {
+		t.Fatal("simge yazılmadı")
+	}
+	if got := kaydet(ikinci); desktopExecYolu(got) != birinci {
+		t.Fatalf("çalışan kısayol değiştirilmemeli: %q", got)
+	}
+	if err := os.Remove(birinci); err != nil {
+		t.Fatal(err)
+	}
+	if got := kaydet(ikinci); desktopExecYolu(got) != ikinci {
+		t.Fatalf("programı silinmiş kısayol yenilenmeliydi: %q", got)
+	}
+	ozel := "[Desktop Entry]\nExec=and --terminal\n"
+	yaz(menu, ozel)
+	if got := kaydet(ikinci); got != ozel {
+		t.Fatalf("kullanıcının kısayolu değiştirilmemeli: %q", got)
+	}
+}
+
 func TestLinuxYerelMasaustuVeEklentiKopyalama(t *testing.T) {
 	kok := t.TempDir()
 	t.Setenv("HOME", kok)

@@ -249,6 +249,68 @@ func desktopDosyasiMetni(exe, arg string) string {
 	return strings.Join(satirlar, "\n") + "\n"
 }
 
+// sistemMenuDosyasi, .deb paketinin yazdığı menü kaydıdır (testler değiştirir).
+var sistemMenuDosyasi = "/usr/share/applications/and.desktop"
+
+// MenuKisayoluKaydet, AND'ı uygulama menüsüne ekler: arşivden ya da kaynaktan
+// çalıştıranlar da "and --kur" demeden AND'ı menüden açabilsin. Dosya
+// kopyalamaz, kısayol verilen exe'yi gösterir. Paketle kurulmuş AND'a ve
+// çalışan bir programı gösteren mevcut kısayola (kullanıcı düzenlemiş olabilir)
+// dokunmaz; gösterdiği program silinmiş ya da taşınmışsa kısayolu yeniler.
+func MenuKisayoluKaydet(exe string) error {
+	if strings.TrimSpace(exe) == "" || linuxDosyaVar(sistemMenuDosyasi) {
+		return nil
+	}
+	menuYol, err := linuxMenuKisayolYolu()
+	if err != nil {
+		return err
+	}
+	mevcut, err := os.ReadFile(menuYol)
+	if err == nil {
+		if hedef := desktopExecYolu(string(mevcut)); hedef == "" || linuxDosyaVar(hedef) {
+			return nil
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if simge := simgeBaytlari(); len(simge) > 0 {
+		if simgeYol, serr := linuxSimgeYolu(); serr == nil && !linuxDosyaVar(simgeYol) {
+			_ = os.MkdirAll(filepath.Dir(simgeYol), 0o755)
+			_ = dosya.AtomikYaz(simgeYol, simge, 0o644)
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(menuYol), 0o755); err != nil {
+		return err
+	}
+	if err := dosya.AtomikYaz(menuYol, []byte(desktopDosyasiMetni(exe, "")), 0o644); err != nil {
+		return err
+	}
+	if udd, lerr := exec.LookPath("update-desktop-database"); lerr == nil {
+		_ = exec.Command(udd, filepath.Dir(menuYol)).Run()
+	}
+	return nil
+}
+
+// desktopExecYolu, desktopDosyasiMetni'nin yazdığı biçimdeki (tırnaklı mutlak
+// yol) Exec satırından programın yolunu okur; başka biçimde "" döner.
+func desktopExecYolu(icerik string) string {
+	for _, satir := range strings.Split(icerik, "\n") {
+		val, ok := strings.CutPrefix(strings.TrimSpace(satir), `Exec="`)
+		if !ok {
+			continue
+		}
+		son := strings.LastIndex(val, `"`)
+		if son < 0 {
+			return ""
+		}
+		if yol := strings.ReplaceAll(val[:son], `\"`, `"`); filepath.IsAbs(yol) {
+			return yol
+		}
+		return ""
+	}
+	return ""
+}
+
 // MevcutDizindenKur, çalışan AND ikilisini ~/.local/share/and altına kopyalar,
 // uygulama menüsü / masaüstü başlatıcısını ve .and + and:// uzantılarını kaydeder.
 func MevcutDizindenKur(_ string, sec KurSecenekleri) (tasindi bool, err error) {
