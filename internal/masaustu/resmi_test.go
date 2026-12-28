@@ -186,6 +186,39 @@ func TestResmi_KaynaktanDerlenmisSurum(t *testing.T) {
 	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "hazır sürüm") {
 		t.Fatalf("kur = %d %s", w.Code, w.Body.String())
 	}
+
+	// Bölüm boş kalmaz: bütün resmi eklentiler görünür; kurulu olmayanların
+	// derleme komutu, kurulu olanların manifest bilgisi vardır.
+	kur := func(adlar ...string) {
+		d.u.cek.Load().mu.Lock()
+		defer d.u.cek.Load().mu.Unlock()
+		d.u.cek.Load().eklentiler = nil
+		for _, ad := range adlar {
+			d.u.cek.Load().eklentiler = append(d.u.cek.Load().eklentiler, pluginmgr.Plugin{
+				Manifest: pluginapi.Manifest{Name: ad, Label: "Etiket " + ad, Version: "1.2.3"}})
+		}
+	}
+	kur("gazetez")
+	o = jsonCoz(t, d.al("/api/eklentiler/resmi"))
+	liste := o["eklentiler"].([]any)
+	if len(liste) != len(pluginmgr.ResmiAdlar) || o["hata"] == nil {
+		t.Fatalf("bütün resmi eklentiler ve neden görünmeli: %v", o)
+	}
+	for _, e := range liste {
+		m := e.(map[string]any)
+		komut, _ := m["komut"].(string)
+		if m["ad"] == "gazetez" {
+			if m["kurulu"] != true || komut != "" || m["etiket"] != "Etiket gazetez" || m["surum"] != "1.2.3" {
+				t.Errorf("kurulu eklenti = %v", m)
+			}
+		} else if m["kurulu"] != false || !strings.Contains(komut, "./Eklentiler/"+m["ad"].(string)) {
+			t.Errorf("kurulu olmayan eklenti = %v", m)
+		}
+	}
+	kur(pluginmgr.ResmiAdlar...)
+	if o = jsonCoz(t, d.al("/api/eklentiler/resmi")); o["hata"] != nil {
+		t.Fatalf("hepsi kuruluyken uyarı gösterilmemeli: %v", o)
+	}
 }
 
 func TestResmi_KurulumHatasi(t *testing.T) {

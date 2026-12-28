@@ -477,11 +477,13 @@
       return el("div", { class: "eklenti-karti" },
         el("div", { class: "eklenti-simgesi" }, ikon(kategoriIkonu(e.kategoriKodu))),
         el("div", { class: "bilgi" },
-          el("div", { class: "ad" }, e.etiket),
+          el("div", { class: "ad" }, e.etiket, e.kurulu ? el("span", { class: "rozet iyi" }, t("Kurulu")) : null),
           el("div", { class: "ust-bilgi" }, [e.surum && "v" + e.surum, e.kategori].filter(Boolean).join(" · ")),
           e.aciklama ? el("p", { class: "aciklama" }, e.aciklama) : null,
-          e.izinler && e.izinler.length ? el("div", { class: "izinler" }, e.izinler.map((iz) => el("span", { class: "rozet kategori", title: iz.aciklama }, iz.baslik))) : null),
-        el("div", { class: "islemler" }, dugme));
+          e.izinler && e.izinler.length ? el("div", { class: "izinler" }, e.izinler.map((iz) => el("span", { class: "rozet kategori", title: iz.aciklama }, iz.baslik))) : null,
+          e.komut ? el("p", { class: "aciklama" }, t("Kurmak için AND'ın kaynak klasöründe bu komutu çalıştır, sonra AND'ı yeniden aç. and başka bir klasördeyse Eklentiler klasörünü onun yanına kopyala."),
+            el("br"), el("code", null, e.komut)) : null),
+        el("div", { class: "islemler" }, e.kurulu || e.komut ? null : dugme));
     };
     const resmiListesi = el("div", { class: "kutu kutu-ic soluk" }, t("Resmi eklentiler yükleniyor…"));
     const resmiBolumu = el("div", { class: "bolum" }, el("h3", null, t("Resmi eklentiler")),
@@ -508,10 +510,12 @@
     }
     if (!resmiListesi.isConnected) return;
     surenKurulum = rr.kurulum || null;
-    const kurulabilir = rr.eklentiler.filter((e) => !e.kurulu);
-    resmiListesi.replaceWith(rr.hata ? el("div", { class: "kutu kutu-ic soluk" }, rr.hata)
-      : kurulabilir.length ? el("div", { class: "kutu" }, kurulabilir.map(resmiKart))
-        : el("div", { class: "kutu kutu-ic soluk" }, t("Bütün resmi eklentiler kurulu.")));
+    // Kurulu olanlar da listede kalır ("Kurulu" rozetiyle): bölüm hiç boş
+    // görünmez, kullanıcı hangi resmi eklentilerin olduğunu hep görür.
+    resmiListesi.replaceWith(...[
+      rr.hata ? el("div", { class: "kutu kutu-ic soluk" }, rr.hata) : null,
+      rr.eklentiler.length ? el("div", { class: "kutu" }, rr.eklentiler.map(resmiKart)) : null,
+    ].filter(Boolean));
   }
 
   // kurulumDugmesi, resmi eklentinin Kur düğmesini sürmekte olan kurulumu

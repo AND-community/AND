@@ -6313,12 +6313,12 @@
     "fr": "Une autre extension est en cours d'installation ou de suppression ; réessaie quand ce sera fini.",
     "ru": "Другой плагин сейчас устанавливается или удаляется; попробуй снова, когда закончится."
   },
-  "Bütün resmi eklentiler kurulu.": {
-    "en": "All official plugins are installed.",
-    "de": "Alle offiziellen Plugins sind installiert.",
-    "es": "Todos los plugins oficiales están instalados.",
-    "fr": "Toutes les extensions officielles sont installées.",
-    "ru": "Все официальные плагины установлены."
+  "Kurmak için AND'ın kaynak klasöründe bu komutu çalıştır, sonra AND'ı yeniden aç. and başka bir klasördeyse Eklentiler klasörünü onun yanına kopyala.": {
+    "en": "To install it, run this command in AND's source folder, then reopen AND. If and is in another folder, copy the Eklentiler folder next to it.",
+    "de": "Führe zum Installieren diesen Befehl im Quellordner von AND aus und öffne AND danach neu. Liegt and in einem anderen Ordner, kopiere den Ordner Eklentiler daneben.",
+    "es": "Para instalarlo, ejecuta este comando en la carpeta del código fuente de AND y vuelve a abrir AND. Si and está en otra carpeta, copia la carpeta Eklentiler a su lado.",
+    "fr": "Pour l'installer, exécute cette commande dans le dossier source d'AND, puis rouvre AND. Si and se trouve dans un autre dossier, copie le dossier Eklentiler à côté.",
+    "ru": "Чтобы установить, выполни эту команду в папке исходного кода AND и снова открой AND. Если and находится в другой папке, скопируй папку Eklentiler рядом с ним."
   },
   "Eklenti bu bilgisayardan silinir; kendi kaydettiği dosyalar kalır. İstediğin zaman Resmi eklentiler bölümünden yeniden kurabilirsin.": {
     "en": "The plugin is deleted from this computer; files it saved itself are kept. You can reinstall it any time from Official plugins.",

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -108,7 +109,10 @@ type resmiEklentiBilgisi struct {
 	Kategori     string      `json:"kategori"`
 	KategoriKodu string      `json:"kategoriKodu"`
 	Kurulu       bool        `json:"kurulu"`
-	sira         int
+	// Komut doluysa eklenti buradan indirilemez; kaynaktan derlenen AND'da
+	// onu derleyen komuttur.
+	Komut string `json:"komut,omitempty"`
+	sira  int
 }
 
 // resmiKatalog, AND'ın sürümünde yayımlanan resmi eklentilerdir; başarılı
@@ -240,6 +244,45 @@ func (d *cekirdek) kuruluAdlar() map[string]bool {
 	return out
 }
 
+// kaynaktanResmiListe, kaynaktan derlenmiş AND'ın resmi eklenti listesidir.
+// Böyle bir AND kataloğu doğrulayamadığı için indiremez; yine de bütün resmi
+// eklentileri gösterir: kurulu olanları kendi manifestiyle, ötekileri derleme
+// komutuyla. Nedeni ("hata") yalnızca eksik eklenti varsa söylenir.
+func (d *cekirdek) kaynaktanResmiListe() map[string]any {
+	kurulu := map[string]pluginmgr.Plugin{}
+	d.mu.Lock()
+	for _, p := range d.eklentiler {
+		if !p.Harici {
+			kurulu[p.Name()] = p
+		}
+	}
+	d.mu.Unlock()
+	ek := ""
+	if runtime.GOOS == "windows" {
+		ek = ".exe"
+	}
+	yanit := map[string]any{}
+	liste := make([]resmiEklentiBilgisi, 0, len(pluginmgr.ResmiAdlar))
+	for _, ad := range pluginmgr.ResmiAdlar {
+		p, ok := kurulu[ad]
+		if !ok {
+			liste = append(liste, resmiEklentiBilgisi{Ad: ad, Etiket: ad,
+				Komut: "go build -o Eklentiler/" + ad + "/and-plugin-" + ad + ek + " ./Eklentiler/" + ad})
+			yanit["hata"] = resmiHataMetni(updater.ErrResmiSurumDegil)
+			continue
+		}
+		m := p.Manifest
+		kat, _ := kategorisi(p)
+		liste = append(liste, resmiEklentiBilgisi{
+			Ad: ad, Etiket: etiketi(p), Aciklama: pluginui.Safe(m.GorunenAciklama()),
+			Surum: pluginui.Safe(m.Version), Izinler: izinOzetleri(m.Permissions),
+			Kategori: kat, KategoriKodu: m.Category, Kurulu: true,
+		})
+	}
+	yanit["eklentiler"] = liste
+	return yanit
+}
+
 func (u *Uygulama) resmiEklentiListesi(w http.ResponseWriter, r *http.Request, d *cekirdek) {
 	if len(d.ResmiGomulu) > 0 {
 		kurulu := d.kuruluAdlar()
@@ -262,6 +305,10 @@ func (u *Uygulama) resmiEklentiListesi(w http.ResponseWriter, r *http.Request, d
 	ctx, cancel := context.WithTimeout(r.Context(), resmiKatalogSuresi)
 	defer cancel()
 	_, katalog, err := u.resmiKatalog(ctx)
+	if errors.Is(err, updater.ErrResmiSurumDegil) {
+		jsonYaz(w, d.kaynaktanResmiListe())
+		return
+	}
 	if err != nil {
 		jsonYaz(w, map[string]any{"eklentiler": []resmiEklentiBilgisi{}, "hata": resmiHataMetni(err)})
 		return
